@@ -83,7 +83,7 @@ export interface BridgeOptions {
   pluginVersion: string
   helperInfo(): HelperInfo
   /** Requests seen on the wire (answer races, src/actions/requests.ts). */
-  requests: RequestMemory
+  requests: Pick<RequestMemory, 'observe'>
   helperLog(line: HelperLine): void
   onViewport?(viewport: Viewport): void
   onPresence?(presence: Presence): void

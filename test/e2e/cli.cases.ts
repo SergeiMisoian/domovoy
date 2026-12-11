@@ -7,8 +7,37 @@ import { FakeBb } from '../../src/demo/fake-bb.ts'
 import { demoWiring } from '../../src/demo/wiring.ts'
 import { PLUGIN_ID } from '../../src/shared/brand.ts'
 import { evidenceFile } from './criteria.ts'
+import { E2E } from './harness.ts'
 
 const criterion = evidenceFile(import.meta.filename)
+
+criterion('P0-07', 'demo requests and delayed replies never reach the primary SDK', async ({ note }) => {
+  const e2e = await E2E.boot()
+  try {
+    assert.equal((await e2e.cli(['demo', 'plan'])).exitCode, 0)
+    await e2e.advance(5_000)
+    assert.equal(e2e.helper!.snapshot!.requests[0]?.id, 'int_plan')
+    assert.ok((await e2e.intent({ type: 'open', threadId: 'thr_plan' })).ok)
+    const revision = await e2e.intent({ type: 'revisePlan', requestId: 'int_plan', text: 'Сначала тесты' })
+    note(JSON.stringify(revision))
+    assert.ok(revision.ok && revision.flash !== 'ok.deniedReasonFailed')
+    const status = (await e2e.cli(['status', '--json'])).stdout
+    assert.deepEqual(JSON.parse(status).demoActions, ['threads.open', 'resolve/deny', 'send/auto'])
+    assert.doesNotMatch(status, /Сначала тесты/)
+    assert.ok((await e2e.intent({ type: 'presenting', on: true })).ok)
+    await e2e.advance(500)
+    assert.ok((await e2e.snapshotNow()).state.presenting)
+    assert.equal((await e2e.cli(['demo', 'off'])).exitCode, 0)
+    assert.equal((await e2e.snapshotNow()).state.presenting, false)
+    const late = await e2e.intent({ type: 'reply', threadId: 'thr_plan', text: 'Запоздалый ответ', steer: false })
+    assert.deepEqual(late, { ok: false, code: 'expired' })
+    for (const method of ['threads.open', 'threads.interactions.resolve', 'threads.send']) {
+      assert.equal(e2e.fake.callsTo(method).length, 0, method)
+    }
+  } finally {
+    await e2e.close()
+  }
+})
 
 criterion('P0-22', 'CLI schedules builds and swaps isolated scripted models without waiting for either', async ({ note }) => {
   const primary = new FakeBb()

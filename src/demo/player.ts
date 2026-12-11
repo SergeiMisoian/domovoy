@@ -88,6 +88,7 @@ export interface DemoDeps {
 }
 
 export interface Demo {
+  refreshSession(): void
   scenario: Scenario
   fake: FakeBb
   /** The real model on the fake bb; swap it in with SwitchableModel.switchTo(demo.model, demo.sdk). */
@@ -128,6 +129,7 @@ export function createDemo(name: string, deps: DemoDeps): Demo | null {
   }
   return {
     scenario,
+    refreshSession,
     fake,
     model,
     sdk: fake.sdk,

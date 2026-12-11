@@ -17,9 +17,10 @@ import { IntentExecutor } from './src/actions/intents.ts'
 import { RequestMemory } from './src/actions/requests.ts'
 import { SessionStore } from './src/actions/session.ts'
 import { UndoLedger } from './src/actions/undo.ts'
+import { demoWiring } from './src/demo/wiring.ts'
 import { Bridge } from './src/bridge/http.ts'
 import { cliText, createCli, type DemoControl } from './src/cli.ts'
-import type { CreateModel, DomovoyModel, Logger, ModelConfig, SessionInputs, Sdk } from './src/contract/seams.ts'
+import type { CreateModel, DomovoyModel, Logger, ModelConfig, SessionInputs } from './src/contract/seams.ts'
 import { CONTRACT, type Intent, type IntentResult } from './src/contract/v1.ts'
 import type { BuildOptions, BuildResult } from './src/helper/build.ts'
 import { PluginLog, pluginLogPath, tailHelperLines } from './src/helper/logs.ts'
@@ -44,18 +45,16 @@ export interface DemoContext {
   log: Logger
   config(): ModelConfig
   session(): SessionInputs
-  /** Runs an intent against the demo's fake bb (never real threads). */
-  executeIntent(intent: Intent, sdk: Sdk): Promise<IntentResult>
 }
 
-/**
- * The demo seam (WP-7 plugs its SwitchableModel + scenario player in here; see src/demo/** once it exists):
- * `wrap` puts a swappable model behind the DomovoyModel seam, and `demoSdk` routes intents to the demo's fake bb
- * while one runs. Absent → `bb domovoy demo` answers «Демо-сценарии не подключены в этой сборке».
- */
+export interface DemoRuntime extends DemoControl {
+  execute(intent: Intent): Promise<IntentResult> | undefined
+  readonly requests: RequestMemory | null
+}
+
 export interface DemoWiring {
-  wrap(primary: DomovoyModel): DomovoyModel & { readonly demoSdk: Sdk | null }
-  control(model: DomovoyModel, ctx: DemoContext): DemoControl
+  wrap(primary: DomovoyModel): DomovoyModel
+  control(model: DomovoyModel, ctx: DemoContext): DemoRuntime
 }
 
 export interface DomovoyPluginOptions {
@@ -119,7 +118,7 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
     const session = new SessionStore(bb.storage.kv)
     await session.load()
     const primary = makeModel({ sdk: bb.sdk, log: log.model, config: modelConfig(current), session: session.get() })
-    const model: DomovoyModel & { readonly demoSdk?: Sdk | null } = options.demo?.wrap(primary) ?? primary
+    const model = options.demo?.wrap(primary) ?? primary
     model.connectEvents(bb.events)
     session.onChange((next) => model.setSession(next))
 
@@ -131,19 +130,14 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
     })
     const requests = new RequestMemory()
     const undo = new UndoLedger()
-    const intentDeps = (sdk: () => Sdk) => ({
-      get sdk(): Sdk {
-        return sdk()
-      },
-      model,
-      requests,
-      undo,
-      session,
-      log: log.actions,
-    })
+    const demo = options.demo?.control(model, {
+      createModel: makeModel,
+      log: logs.area('demo'),
+      config: () => modelConfig(current),
+      session: () => session.get(),
+    }) ?? null
     const intents = new IntentExecutor({
-      // While a demo runs, intents go to its fake bb: a demo never reaches real threads.
-      ...intentDeps(() => model.demoSdk ?? bb.sdk),
+      sdk: bb.sdk, model: primary, requests, undo, session, log: log.actions,
       setHotkey: async (chord) => {
         const problem = hotkeyProblem(chord)
         if (problem !== null) return problem
@@ -161,13 +155,13 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
       http: bb.http,
       model,
       getToken,
-      executeIntent: (intent) => intents.execute(intent),
+      executeIntent: (intent) => demo?.execute(intent) ?? intents.execute(intent),
       pluginVersion: version,
       helperInfo: () => ({
         pid: helperState.pid,
         uptimeMs: helperState.pid === null || helperState.startedAt === null ? null : Date.now() - helperState.startedAt,
       }),
-      requests,
+      requests: { observe: (message) => (demo?.requests ?? requests).observe(message) },
       helperLog: (line) => logs.helper(line),
       onViewport: (viewport) => usage.setPanelOpen(viewport.surface === 'panel' || viewport.surface === 'card'),
       log: log.bridge,
@@ -227,16 +221,6 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
       }
     })
 
-    // ---- demo (QA, WP-7): the real model code on a scripted fake bb
-    const demo: DemoControl | null =
-      options.demo?.control(model, {
-        createModel: makeModel,
-        log: logs.area('demo'),
-        config: () => modelConfig(current),
-        session: () => session.get(),
-        executeIntent: (intent, fakeSdk) => new IntentExecutor(intentDeps(() => fakeSdk)).execute(intent),
-      }) ?? null
-
     // ---- CLI
     bb.cli.register(
       createCli({
@@ -275,4 +259,4 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
   }
 }
 
-export default createDomovoyPlugin()
+export default createDomovoyPlugin({ demo: demoWiring })

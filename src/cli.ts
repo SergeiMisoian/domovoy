@@ -55,6 +55,7 @@ export function cliText(lang: Lang, key: CopyKey, args: Record<string, string | 
 // Dependencies
 
 export interface DemoControl {
+  actions?(): string[]
   scenarios(): Promise<readonly string[]>
   current(): string | null
   /** Starts a scenario; resolves false for an unknown name. */
@@ -133,6 +134,7 @@ export function statusJson(deps: CliDeps): Record<string, unknown> {
     usage: deps.usageStatus(),
     session: deps.session.get(),
     demo: deps.demo?.current() ?? null,
+    demoActions: deps.demo?.actions?.() ?? [],
   }
 }
 
