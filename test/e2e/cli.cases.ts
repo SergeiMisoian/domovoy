@@ -56,6 +56,21 @@ criterion('P0-07', 'demo requests and delayed replies never reach the primary SD
   }
 })
 
+criterion('P0-16', 'helper presence updates do not end a simulated absence early', async () => {
+  const e2e = await E2E.boot()
+  try {
+    assert.equal((await e2e.cli(['demo', 'away'])).exitCode, 0)
+    await e2e.advance(8_000)
+    await e2e.helper!.presence({ away: false, bbFrontmost: false })
+    await e2e.advance(75_000)
+    assert.equal(e2e.helper!.transients.length, 0)
+    await e2e.advance(107_000)
+    assert.deepEqual(e2e.helper!.transients.map((event) => event.value.kind), ['digest'])
+  } finally {
+    await e2e.close()
+  }
+})
+
 criterion('P0-18', 'changing the primary quiet period keeps demo presentation redacted', async () => {
   const e2e = await E2E.boot()
   try {

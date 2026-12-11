@@ -17,6 +17,7 @@ export class SwitchableModel implements DomovoyModel {
   private inner: DomovoyModel
   private outerRev: number
   private sdk: Sdk | null = null
+  private demoPresence?: (value: Presence) => void
   private readonly patchListeners = new Set<(patch: Patch) => void>()
   private readonly transientListeners = new Set<(transient: Transient) => void>()
   private offs: Array<() => void> = []
@@ -47,12 +48,13 @@ export class SwitchableModel implements DomovoyModel {
   }
 
   /** Shows `model` (a demo) or, with null, the primary model again. Emits one transition patch. */
-  switchTo(model: DomovoyModel | null, sdk: Sdk | null = null): Patch | null {
+  switchTo(model: DomovoyModel | null, sdk: Sdk | null = null, demoPresence?: (value: Presence) => void): Patch | null {
     const next = model ?? this.primary
     if (next === this.inner) return null
     const before = this.snapshot()
     this.unbind()
     this.inner = next
+    this.demoPresence = demoPresence
     this.sdk = model === null ? null : sdk
     this.bind()
     const after = this.inner.snapshot()
@@ -82,7 +84,8 @@ export class SwitchableModel implements DomovoyModel {
 
   setPresence(presence: Presence): void {
     this.primary.setPresence(presence)
-    if (this.inner !== this.primary) this.inner.setPresence(presence)
+    if (this.demoPresence) this.demoPresence(presence)
+    else if (this.inner !== this.primary) this.inner.setPresence(presence)
   }
 
   configure(config: ModelConfig): void {

@@ -90,6 +90,7 @@ export interface DemoDeps {
 
 export interface Demo {
   refreshSession(): void
+  setLivePresence(value: Presence): void
   scenario: Scenario
   fake: FakeBb
   /** The real model on the fake bb; swap it in with SwitchableModel.switchTo(demo.model, demo.sdk). */
@@ -115,8 +116,17 @@ export function createDemo(name: string, deps: DemoDeps): Demo | null {
       ...current, quietUntil: current.quietUntil ?? scriptedQuiet, presenting: current.presenting || scriptedPresenting,
     })
   }
+  let live = presence({})
+  let scripted: Parameters<HelperPort['presence']>[0] = {}
+  const setLivePresence = (value: Presence) => {
+    live = value
+    model.setPresence({ ...live, away: live.away || !!scripted.away, bbFrontmost: scripted.bbFrontmost ?? live.bbFrontmost })
+  }
   const helper: HelperPort = {
-    presence: async (p) => model.setPresence(presence(p)),
+    presence: async (p) => {
+      scripted = p
+      setLivePresence(live)
+    },
     quiet: async (until) => {
       scriptedQuiet = quietUntil(until)
       refreshSession()
@@ -134,6 +144,7 @@ export function createDemo(name: string, deps: DemoDeps): Demo | null {
   return {
     scenario,
     refreshSession,
+    setLivePresence,
     fake,
     model,
     sdk: fake.sdk,

@@ -54,7 +54,7 @@ export const demoWiring: DemoWiring = {
     const swap = (next: typeof active) => {
       active?.dispose()
       active = next
-      model.switchTo(next?.demo.model ?? null, next?.demo.sdk ?? null)
+      model.switchTo(next?.demo.model ?? null, next?.demo.sdk ?? null, next?.demo.setLivePresence)
     }
     return {
       refreshSession: () => active?.demo.refreshSession(),
