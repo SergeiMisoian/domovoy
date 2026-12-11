@@ -17,6 +17,7 @@ criterion('P0-07', 'demo requests and delayed replies never reach the primary SD
     assert.equal((await e2e.cli(['demo', 'plan'])).exitCode, 0)
     await e2e.advance(5_000)
     assert.equal(e2e.helper!.snapshot!.requests[0]?.id, 'int_plan')
+    assert.equal(e2e.helper!.snapshot!.requests[0]?.model, 'gpt-5.5 high')
     assert.ok((await e2e.intent({ type: 'open', threadId: 'thr_plan' })).ok)
     const revision = await e2e.intent({ type: 'revisePlan', requestId: 'int_plan', text: 'Сначала тесты' })
     note(JSON.stringify(revision))

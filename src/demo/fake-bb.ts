@@ -291,7 +291,7 @@ export class FakeBb {
       environmentWorkspaceDisplayKind: 'other',
       workEnvironmentIds: [],
     } as unknown as ListRow
-    this.threads.set(spec.id, { row, model: spec.model ?? (row.providerId === 'codex' ? 'gpt-5.5 high' : 'claude-opus-5-5'), failedTurn: null, openItem: null, turn: 1, queued: 0 })
+    this.threads.set(spec.id, { row, model: spec.model ?? (row.providerId === 'codex' ? 'gpt-5.5' : 'claude-opus-5-5'), failedTurn: null, openItem: null, turn: 1, queued: 0 })
     this.eventsByThread.set(spec.id, [])
     await this.announce('thread.created', { thread: this.dto(spec.id) })
     this.publish(spec.id, ['thread-created'], true)
@@ -318,7 +318,7 @@ export class FakeBb {
         environmentHostLifecycle: null, environmentProviderId: null, environmentIsWorktree: null,
         environmentWorkspaceDisplayKind: 'other', workEnvironmentIds: [],
       } as unknown as ListRow
-      this.threads.set(spec.id, { row, model: spec.model ?? 'gpt-5.5 high', failedTurn: null, openItem: null, turn: 1, queued: 0 })
+      this.threads.set(spec.id, { row, model: spec.model ?? 'gpt-5.5', failedTurn: null, openItem: null, turn: 1, queued: 0 })
       this.eventsByThread.set(spec.id, [])
     }
   }
