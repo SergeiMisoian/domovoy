@@ -2,25 +2,40 @@ import AppKit
 import SwiftUI
 
 // `--render <snapshot.json> <outdir> [--geometry thisMac|mbp14|mbp16|external|all] [--modes a,b,…]`
-// Offscreen PNGs (2×) of every presentation for a contract snapshot fixture, drawn where AppKit would place the
-// stage: wallpaper, menu bar, hardware notch, then StageRoot. Transient fixtures next to the snapshot
-// (transient-alert.json, transient-failure.json, transient-toast-single.json, transient-toast-batch.json,
-// transient-digest.json) drive the neck presentations. Never opens a window, never needs bb.
-// Owned by WP-3 (native-window-shell); WP-0 rebuilt it on the v1 seams so WP-5 / WP-6 can render from minute one.
+// Offscreen PNGs (2×) of EVERY presentation for a contract snapshot fixture, drawn where AppKit would place the stage:
+// wallpaper, a window, the menu bar with status items, the real hardware notch silhouette, then the stage exactly as
+// the live helper hosts it (StageHost + StageRoot). Default: all four reference geometries (this Mac 166×29/M30,
+// 14″ 185×32/M33, 16″, external 1920×1080 without a notch → capsule + detached cards).
+// Variants: dormant · ears (as in the snapshot + every L/R row, quiet, fuel, E 28/36/44) · nod frames · alert per
+// request (every kind / approval subject / danger) + pager + failure · toast single / batch · digest (+ folded) · peek ·
+// panel per lane (+ keyboard-armed) · card per request / result / failure · capsule · quiet · presenting · offline ·
+// Reduce Motion / Increase Contrast. Transient fixtures next to the snapshot drive the neck presentations.
+// Two passes per image: the first collects the views' size reports, the second draws with them. `--modes` filters by
+// slug prefix (`alert` → every alert-*). Never opens a window, never needs bb. Owned by WP-3 (native-window-shell).
 @MainActor
 enum Renderer {
     struct Variant {
         var slug: String
         var mode: Presentation
-        var transient: Transient?
+        var transient: Transient? = nil
+        /// Snapshot edits (synthetic ears, quiet, presenting).
+        var edit: ((inout Snapshot) -> Void)? = nil
+        /// The bridge has been down > 5 s.
+        var offline = false
+        /// How the panel / card was opened (keycap hints when `.hotkey`).
+        var source: OpenSource? = nil
+        var nod: NodState? = nil
+        var accessibility = StageAccessibility()
+        /// A card opened from the panel (back chevron «‹ Все»).
+        var fromPanel = false
     }
 
     static let allModes = ["dormant", "ears", "nod", "alert", "failure", "toast", "toast-batch", "digest", "peek",
-                           "panel", "card", "card-result", "capsule"]
+                           "panel", "card", "capsule", "quiet", "presenting", "offline", "a11y"]
 
     static func run(arguments: [String]) -> Int32 {
         var positional: [String] = []
-        var geometryArg = "mbp14,thisMac,external"
+        var geometryArg = "all"
         var modesArg: String?
         var index = 0
         while index < arguments.count {
@@ -60,7 +75,7 @@ enum Renderer {
         let named: [String: StageGeometry] = ["thisMac": .thisMac, "mbp14": .mbp14, "mbp16": .mbp16, "external": .external]
         let geometryNames = geometryArg == "all" ? ["thisMac", "mbp14", "mbp16", "external"]
             : geometryArg.split(separator: ",").map(String.init)
-        let wanted = Set(modesArg?.split(separator: ",").map(String.init) ?? allModes)
+        let wanted = modesArg?.split(separator: ",").map(String.init)
         let name = fixtureURL.deletingPathExtension().lastPathComponent
         let transients = loadTransients(near: fixtureURL)
 
@@ -70,7 +85,8 @@ enum Renderer {
                 fail("unknown geometry \(geometryName)")
                 return HelperExit.usage.rawValue
             }
-            for variant in variants(snapshot: snapshot, transients: transients, geometry: geometry) where wanted.contains(variant.slug) {
+            for variant in variants(snapshot: snapshot, transients: transients, geometry: geometry)
+            where selected(variant.slug, wanted) {
                 guard let image = render(snapshot: snapshot, geometry: geometry, variant: variant,
                                          caption: "\(name) · \(geometryName) · \(variant.slug)") else {
                     fail("render failed: \(variant.slug)")
@@ -82,7 +98,14 @@ enum Renderer {
             }
         }
         for path in written { print(path) }
+        FileHandle.standardError.write(Data("rendered \(written.count) PNGs into \(outDir.path)\n".utf8))
         return HelperExit.ok.rawValue
+    }
+
+    /// `--modes a,b`: exact slug or slug prefix (`alert` selects `alert-*`).
+    static func selected(_ slug: String, _ wanted: [String]?) -> Bool {
+        guard let wanted, !wanted.isEmpty else { return true }
+        return wanted.contains { slug == $0 || slug.hasPrefix("\($0)-") }
     }
 
     static func loadTransients(near fixture: URL) -> [String: Transient] {
@@ -97,58 +120,220 @@ enum Renderer {
         return out
     }
 
-    static func variants(snapshot: Snapshot, transients: [String: Transient], geometry: StageGeometry) -> [Variant] {
-        var out: [Variant] = [Variant(slug: "dormant", mode: .dormant)]
-        if geometry.hasNotch {
-            out.append(Variant(slug: "ears", mode: .ears))
-            out.append(Variant(slug: "nod", mode: .nod))
-        } else {
-            out.append(Variant(slug: "capsule", mode: .capsule))
+    // MARK: Variants
+
+    /// Short, file-safe slug part of a request: kind, approval subject, danger.
+    static func requestSlug(_ r: Request) -> String {
+        var parts = [r.kind.rawValue]
+        if let approval = r.approval {
+            parts.append(approval.subject.rawValue.replacingOccurrences(of: "_", with: ""))
+            if let danger = approval.danger { parts.append("danger\(danger.rawValue.prefix(1).uppercased())\(danger.rawValue.dropFirst())") }
         }
-        // Alert: the fixture's alert ids that exist in this snapshot, else the oldest two requests.
+        if r.isHoisted { parts.append("child") }
+        let id = r.id.replacingOccurrences(of: "req_", with: "")
+        return (parts + [id]).joined(separator: "-")
+    }
+
+    static func variants(snapshot: Snapshot, transients: [String: Transient], geometry: StageGeometry) -> [Variant] {
+        let notch = geometry.hasNotch
+        let resting: Presentation = notch ? .ears : .capsule
+        var out: [Variant] = [Variant(slug: "dormant", mode: .dormant, edit: { $0.ears = .none })]
+
+        // Ears (D1) — or the capsule (D9) on a screen without a notch — as in the snapshot, then every row of §4.2.
+        out.append(Variant(slug: notch ? "ears" : "capsule", mode: resting))
+        for (slug, ears) in syntheticEars() {
+            out.append(Variant(slug: "\(notch ? "ears" : "capsule")-\(slug)", mode: resting, edit: { $0.ears = ears }))
+        }
+
+        // Кивок (D2): frames of the 420 ms nod; failure tint; Reduce Motion = glint only.
+        if notch {
+            for (label, t) in [("1-30ms", 0.03), ("2-80ms", 0.08), ("3-120ms-bottom", 0.12), ("4-200ms", 0.20),
+                               ("5-300ms", 0.30), ("6-420ms", 0.42)] {
+                out.append(Variant(slug: "nod-\(label)", mode: .nod, nod: Presenter.nodFrame(at: t)))
+            }
+            out.append(Variant(slug: "nod-failure-120ms", mode: .nod, nod: Presenter.nodFrame(at: 0.12, tint: .coral)))
+            out.append(Variant(slug: "nod-reduceMotion-150ms", mode: .nod,
+                               nod: Presenter.nodFrame(at: 0.15, reduceMotion: true),
+                               accessibility: StageAccessibility(reduceMotion: true)))
+        }
+
+        // Сигнал (D3): every request alone (kind / subject / danger / hoisted), the batch with a pager, the failure.
+        for request in snapshot.requests {
+            out.append(Variant(slug: "alert-\(requestSlug(request))", mode: .alert(ids: [request.id], index: 0)))
+        }
         var alertIds: [String] = []
         if case .alert(let ids, _, _, _)? = transients["transient-alert"]?.kind {
             alertIds = ids.filter { snapshot.request($0) != nil }
         }
-        if alertIds.isEmpty { alertIds = Array(snapshot.requests.prefix(2).map(\.id)) }
-        if !alertIds.isEmpty { out.append(Variant(slug: "alert", mode: .alert(ids: alertIds, index: 0))) }
+        if alertIds.count < 2 { alertIds = Array(snapshot.requests.prefix(2).map(\.id)) }
+        if alertIds.count > 1 {
+            out.append(Variant(slug: "alert-pager-1of\(alertIds.count)", mode: .alert(ids: alertIds, index: 0)))
+            out.append(Variant(slug: "alert-pager-2of\(alertIds.count)", mode: .alert(ids: alertIds, index: 1)))
+        }
         if let t = transients["transient-failure"], case .failure(let familyId, _, _) = t.kind, snapshot.family(familyId) != nil {
             out.append(Variant(slug: "failure", mode: .failure(id: t.id), transient: t))
         }
+
+        // Итог (D4), Сводка (D8) — including the helper's own overflow digest.
         if let t = transients["transient-toast-single"] { out.append(Variant(slug: "toast", mode: .toast(id: t.id), transient: t)) }
         if let t = transients["transient-toast-batch"] { out.append(Variant(slug: "toast-batch", mode: .toast(id: t.id), transient: t)) }
         if let t = transients["transient-digest"] { out.append(Variant(slug: "digest", mode: .digest(id: t.id), transient: t)) }
+        let fold = Transient(id: "fold:1", at: snapshot.now,
+                             kind: .digest(awayMs: 0, counts: Presenter.digestCounts(needs: 2, done: 1, failed: 1), cue: nil))
+        out.append(Variant(slug: "digest-folded", mode: .digest(id: fold.id), transient: fold))
+
+        // Взгляд (D5), Панель (D6) per lane and keyboard-armed, Карточка (D7) per target.
         out.append(Variant(slug: "peek", mode: .peek))
-        out.append(Variant(slug: "panel", mode: .panel(lane: .all, selection: nil)))
-        if let oldest = snapshot.requests.first { out.append(Variant(slug: "card", mode: .card(.request(oldest.id)))) }
-        if let done = snapshot.families.first(where: { $0.lane == .done }) {
-            out.append(Variant(slug: "card-result", mode: .card(.result(done.id))))
+        out.append(Variant(slug: "panel", mode: .panel(lane: .all, selection: nil), source: .click))
+        out.append(Variant(slug: "panel-hotkey-hints", mode: .panel(lane: .all, selection: snapshot.requests.first?.id),
+                           source: .hotkey))
+        for lane in [Lane.needs, .working, .done] {
+            out.append(Variant(slug: "panel-lane-\(lane.rawValue)", mode: .panel(lane: lane, selection: nil), source: .click))
+        }
+        for request in snapshot.requests {
+            out.append(Variant(slug: "card-\(requestSlug(request))", mode: .card(.request(request.id)), source: .hotkey))
+        }
+        if let first = snapshot.requests.first {
+            out.append(Variant(slug: "card-fromPanel", mode: .card(.request(first.id)), source: .click, fromPanel: true))
+        }
+        for family in snapshot.families where family.lane == .done || family.state == .done {
+            out.append(Variant(slug: "card-result-\(family.id)", mode: .card(.result(family.id)), source: .click))
+        }
+        for family in snapshot.families where family.state == .failed {
+            out.append(Variant(slug: "card-failure-\(family.id)", mode: .card(.failure(family.id)), source: .click))
+        }
+
+        // Тишина (§4.12): the moon in the right ear; the panel works normally.
+        let quiet: (inout Snapshot) -> Void = { s in
+            s.ears.quiet = true
+            s.state.quietUntil = InstantFormat.string((s.now.date ?? Date()).addingTimeInterval(3600))
+        }
+        out.append(Variant(slug: "quiet-\(notch ? "ears" : "capsule")", mode: resting, edit: quiet))
+        out.append(Variant(slug: "quiet-panel", mode: .panel(lane: .all, selection: nil), edit: quiet, source: .click))
+
+        // Режим показа (§4.14): titles «Тред · {tag}», texts «Скрыто»; the ears are unaffected.
+        let presenting: (inout Snapshot) -> Void = { $0.state.presenting = true }
+        out.append(Variant(slug: "presenting-\(notch ? "ears" : "capsule")", mode: resting, edit: presenting))
+        if let first = snapshot.requests.first {
+            out.append(Variant(slug: "presenting-alert", mode: .alert(ids: [first.id], index: 0), edit: presenting))
+            out.append(Variant(slug: "presenting-card", mode: .card(.request(first.id)), edit: presenting, source: .click))
+        }
+        out.append(Variant(slug: "presenting-peek", mode: .peek, edit: presenting))
+        out.append(Variant(slug: "presenting-panel", mode: .panel(lane: .all, selection: nil), edit: presenting, source: .click))
+
+        // Нет связи (§4.15): stale ears (40 %, dashed rim), banners in peek and panel.
+        out.append(Variant(slug: "offline-\(notch ? "ears" : "capsule")", mode: resting, offline: true))
+        out.append(Variant(slug: "offline-empty", mode: resting, edit: { $0.ears = .none }, offline: true))
+        out.append(Variant(slug: "offline-peek", mode: .peek, offline: true))
+        out.append(Variant(slug: "offline-panel", mode: .panel(lane: .all, selection: nil), offline: true, source: .click))
+
+        // Accessibility (§7.9): Increase Contrast rim / text; Reduce Transparency.
+        let contrast = StageAccessibility(increaseContrast: true, reduceTransparency: true)
+        out.append(Variant(slug: "a11y-contrast-panel", mode: .panel(lane: .all, selection: nil), source: .click,
+                           accessibility: contrast))
+        if let first = snapshot.requests.first {
+            out.append(Variant(slug: "a11y-contrast-alert", mode: .alert(ids: [first.id], index: 0), accessibility: contrast))
         }
         return out
     }
 
-    static func render(snapshot: Snapshot, geometry: StageGeometry, variant: Variant, caption: String) -> CGImage? {
+    /// Every row of §4.2 (left L1–L4 × right R1–R3) plus the modifiers and the three ear widths.
+    static func syntheticEars() -> [(String, Ears)] {
+        [
+            ("L1-question-R1", Ears(left: .needs(glyph: .question, count: 2), right: .work(count: 3, progress: 0.62), fuel: nil, quiet: false)),
+            ("L1-plan", Ears(left: .needs(glyph: .plan, count: 1), right: .work(count: 2, progress: nil), fuel: nil, quiet: false)),
+            ("L1-approval", Ears(left: .needs(glyph: .approval, count: 1), right: .work(count: 3, progress: 0.3), fuel: nil, quiet: false)),
+            ("L1-form-R3", Ears(left: .needs(glyph: .form, count: 1), right: .none, fuel: nil, quiet: false)),
+            ("L2-failed", Ears(left: .failed(count: 1), right: .work(count: 2, progress: 0.5), fuel: nil, quiet: false)),
+            ("L3-done", Ears(left: .done(count: 3), right: .work(count: 4, progress: 0.75), fuel: nil, quiet: false)),
+            ("L4-dozing-R1", Ears(left: .none, right: .work(count: 3, progress: 0.4), fuel: nil, quiet: false)),
+            ("R2-stalled", Ears(left: .none, right: .stalled(count: 2), fuel: nil, quiet: false)),
+            ("fuel-amber", Ears(left: .needs(glyph: .question, count: 2), right: .work(count: 3, progress: 0.62), fuel: .amber, quiet: false)),
+            ("fuel-coral", Ears(left: .none, right: .work(count: 1, progress: nil), fuel: .coral, quiet: false)),
+            ("quiet-moon", Ears(left: .failed(count: 1), right: .work(count: 2, progress: 0.5), fuel: nil, quiet: true)),
+            ("quiet-moon-only", Ears(left: .done(count: 1), right: .none, fuel: nil, quiet: true)),
+            ("E36-two-digits", Ears(left: .needs(glyph: .question, count: 12), right: .work(count: 42, progress: 0.2), fuel: nil, quiet: false)),
+            ("E44-99plus", Ears(left: .needs(glyph: .approval, count: 120), right: .work(count: 7, progress: 0.9), fuel: nil, quiet: false)),
+        ]
+    }
+
+    // MARK: Drawing
+
+    static func render(snapshot base: Snapshot, geometry: StageGeometry, variant: Variant, caption: String) -> CGImage? {
+        var snapshot = base
+        variant.edit?(&snapshot)
         let store = Store(snapshot: snapshot)
-        let presenter = Presenter(store: store)
+        let captured = snapshot.now.date ?? Date()
+        store.now = { captured }
+        if variant.offline { store.conn = .stale(since: captured.addingTimeInterval(-120)) }
+        let presenter = Presenter(store: store, clock: ManualClock())
         presenter.capsuleMode = !geometry.hasNotch
-        if let t = variant.transient { presenter.handle(t) }
+        presenter.accessibility = variant.accessibility
+        presenter.reduceMotion = variant.accessibility.reduceMotion
+        if let t = variant.transient { presenter.keep(t) }
+        if variant.fromPanel { presenter.open(.panel(lane: .all, selection: nil), source: variant.source ?? .click) }
+        if let source = variant.source {
+            if case .card(let target) = variant.mode {
+                presenter.open(.card(target), source: source)
+            } else if case .panel(let lane, let selection) = variant.mode {
+                presenter.open(.panel(lane: lane, selection: selection), source: source)
+            }
+        }
         presenter.mode = variant.mode
+        if let nod = variant.nod { presenter.showNodFrame(nod) }
         let strings = Strings(lang: snapshot.state.lang)
         let bus = IntentBus(store: store, transport: DryRunTransport())
-        let ear = StageLayout.earWidth(for: snapshot.ears)
-        let spec = StageLayout.spec(for: variant.mode, geometry: geometry, ear: ear, content: 0, store: store,
-                                    presenter: presenter)
-        let scene = RenderScene(geometry: geometry, stageHeight: spec.height, caption: caption) {
-            StageRoot()
-                .environment(store)
-                .environment(presenter)
-                .environment(strings)
-                .environment(bus)
-                .environment(\.stageGeometry, geometry)
+
+        func image(scale: CGFloat) -> CGImage? {
+            let spec = StageLayout.currentSpec(store: store, presenter: presenter, geometry: geometry)
+            let extra = geometry.hasNotch ? 0 : ShapeSpec.detachedTop(geometry)
+            let scene = RenderScene(geometry: geometry, stageHeight: max(spec.bottom, extra), caption: caption) {
+                StageHost(store: store, presenter: presenter, strings: strings, bus: bus, geometry: geometry) {
+                    StageRoot()
+                }
+            }
+            let renderer = ImageRenderer(content: scene.frame(width: scene.size.width, height: scene.size.height))
+            renderer.scale = scale
+            return renderer.cgImage
         }
+        // Pass 1 lets the views report their content height / capsule width into the presenter; pass 2 draws with it.
+        autoreleasepool { _ = image(scale: 1) }
+        return autoreleasepool { image(scale: 2) }
+    }
+
+    /// The same scene without the stage (wallpaper, menu bar, hardware notch): P0-01 "dormant draws nothing" compares
+    /// the dormant render against this pixel by pixel.
+    static func renderBackdrop(geometry: StageGeometry, stageHeight: CGFloat, caption: String) -> CGImage? {
+        let scene = RenderScene(geometry: geometry, stageHeight: stageHeight, caption: caption) { EmptyView() }
         let renderer = ImageRenderer(content: scene.frame(width: scene.size.width, height: scene.size.height))
         renderer.scale = 2
         return renderer.cgImage
+    }
+
+    /// Horizontal extent (in points) of the black silhouette on one row of a render, searched ±`reach` pt around the
+    /// notch centre: the menu-bar band measurement of P0-02 / P0-03 done on the PNG itself.
+    static func blackExtent(_ image: CGImage, geometry: StageGeometry, y: CGFloat, reach: CGFloat = 330) -> CGFloat? {
+        let scale = CGFloat(image.width) / min(geometry.screen.frame.width, 960).rounded()
+        let width = min(geometry.screen.frame.width, 960).rounded()
+        let cropX = min(max(geometry.screen.frame.minX, geometry.cx - width / 2), geometry.screen.frame.maxX - width)
+        let cx = (geometry.cx - cropX) * scale
+        let row = Int((y * scale).rounded(.down))
+        guard row >= 0, row < image.height,
+              let strip = image.cropping(to: CGRect(x: 0, y: row, width: image.width, height: 1)) else { return nil }
+        let rep = NSBitmapImageRep(cgImage: strip)
+        var first: Int?
+        var last: Int?
+        let from = max(0, Int(cx - reach * scale)), to = min(image.width - 1, Int(cx + reach * scale))
+        for x in from...to {
+            guard let color = rep.colorAt(x: x, y: 0)?.usingColorSpace(.deviceRGB) else { continue }
+            let maxChannel = max(color.redComponent, color.greenComponent, color.blueComponent)
+            if maxChannel <= 6.0 / 255.0 {
+                if first == nil { first = x }
+                last = x
+            }
+        }
+        guard let first, let last else { return 0 }
+        return CGFloat(last - first + 1) / scale
     }
 
     static func writePNG(_ image: CGImage, to url: URL) -> Bool {
@@ -168,7 +353,8 @@ enum Renderer {
     }
 }
 
-/// The top strip of a screen: wallpaper, menu bar, the hardware notch, and the stage centred on cx.
+/// The top strip of a screen: wallpaper, a window, the menu bar with status items, the hardware notch, and the stage
+/// centred on cx — the same composition AppKit produces (stage window 720 wide, top-aligned).
 struct RenderScene<Stage: View>: View {
     let geometry: StageGeometry
     let stageHeight: CGFloat
@@ -177,7 +363,7 @@ struct RenderScene<Stage: View>: View {
 
     var size: CGSize {
         let width = min(geometry.screen.frame.width, 960)
-        let height = max(140, stageHeight + Tokens.Shadow.margin + 70)
+        let height = min(geometry.screen.frame.height, max(150, stageHeight + Tokens.Shadow.margin + 70))
         return CGSize(width: width.rounded(), height: height.rounded())
     }
 
@@ -190,6 +376,7 @@ struct RenderScene<Stage: View>: View {
     var body: some View {
         let menuBar = geometry.menuBar
         let localCx = geometry.cx - cropX
+        let stageLeft = geometry.stageFrame.minX - cropX
         ZStack(alignment: .topLeading) {
             RenderWallpaper()
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -200,14 +387,15 @@ struct RenderScene<Stage: View>: View {
             RenderMenuBar(height: menuBar, width: size.width, notchMinX: geometry.hasNotch ? localCx - geometry.notch.width / 2 : nil,
                           notchMaxX: geometry.hasNotch ? localCx + geometry.notch.width / 2 : nil, gap: geometry.gapRight ?? 55)
             if geometry.hasNotch {
+                // The hardware housing: a black rect with the bottom radius the compact silhouette uses (r 9).
                 NotchShape(spec: .dormant(geometry))
                     .fill(Color.black)
                     .frame(width: geometry.notch.width + 2 * Tokens.Geometry.ears.s, height: geometry.notch.height)
                     .offset(x: localCx - geometry.notch.width / 2 - Tokens.Geometry.ears.s)
             }
             stage
-                .frame(width: Tokens.Geometry.stageWidth, alignment: .top)
-                .offset(x: localCx - Tokens.Geometry.stageWidth / 2)
+                .frame(width: Tokens.Geometry.stageWidth, height: size.height, alignment: .top)
+                .offset(x: stageLeft)
             Text(caption)
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .foregroundStyle(Color.white.opacity(0.55))

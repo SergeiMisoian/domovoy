@@ -13,7 +13,11 @@ enum ProcessLifecycle {
             Log.error("lifecycle", "stdin closed before the handshake")
             return nil
         }
-        return parseHandshake(line)
+        switch validate(line) {
+        case .success(let handshake): return handshake
+        case .failure(.contract): terminate(.contractMismatch, "incompatible handshake contract")
+        case .failure: return nil
+        }
     }
 
     enum HandshakeProblem: Error, Equatable {
@@ -52,7 +56,7 @@ enum ProcessLifecycle {
     static func takeLock(at url: URL) -> Bool {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let fd = open(url.path, O_CREAT | O_RDWR, 0o600)
-        guard fd >= 0 else { return true } // cannot create the lock file: do not block startup on it
+        guard fd >= 0 else { return false }
         if flock(fd, LOCK_EX | LOCK_NB) != 0 {
             close(fd)
             return false

@@ -133,6 +133,40 @@ struct StageGeometry: Equatable, Sendable {
         return CGRect(x: (cx - w / 2).rounded(.down), y: screen.frame.maxY - h, width: w, height: h)
     }
 
+    /// The notch centre inside the stage window (the stage is 720 wide, its x origin rounded down).
+    var stageCx: CGFloat { cx - stageFrame.minX }
+
+    /// Global AppKit point → stage coordinates (x from the stage's left edge, y down from the screen's top edge).
+    func stagePoint(_ global: CGPoint) -> CGPoint {
+        CGPoint(x: global.x - stageFrame.minX, y: screen.frame.maxY - global.y)
+    }
+
+    /// Stage coordinates → global AppKit point.
+    func globalPoint(_ stage: CGPoint) -> CGPoint {
+        CGPoint(x: stage.x + stageFrame.minX, y: screen.frame.maxY - stage.y)
+    }
+
+    /// Stage-coordinate rect (y down) → global AppKit rect.
+    func globalRect(_ stage: CGRect) -> CGRect {
+        CGRect(x: stage.minX + stageFrame.minX, y: screen.frame.maxY - stage.maxY, width: stage.width,
+               height: stage.height)
+    }
+
+    /// HotZoneWindow frame (§3.4): the notch rect plus the visible ears (current E), plus a 4 pt lip below.
+    /// Capsule mode: the capsule itself while it is visible (`capsuleWidth`), else nil (nothing to hover; the hotkey
+    /// still works). `ear` = 0 when the ears are not shown (dormant).
+    func hotZone(ear: CGFloat, capsuleWidth: CGFloat? = nil) -> CGRect? {
+        let lip = Tokens.Geometry.hotZoneLip
+        if hasNotch {
+            let w = notch.width + 2 * max(0, ear)
+            let h = notch.height + lip
+            return CGRect(x: cx - w / 2, y: screen.frame.maxY - h, width: w, height: h).integral
+        }
+        guard let capsuleWidth, capsuleWidth > 0 else { return nil }
+        let spec = ShapeSpec.capsule(self, width: capsuleWidth)
+        return globalRect(CGRect(x: stageCx - spec.bodyW / 2, y: spec.top, width: spec.bodyW, height: spec.height + lip))
+    }
+
     /// For the client hello / status (contract `Geometry`).
     func report(ear: CGFloat) -> Geometry {
         Geometry(mode: hasNotch ? .notch : .capsule,
@@ -166,8 +200,10 @@ struct StageGeometry: Equatable, Sendable {
     /// P0 screen policy (§4.10): the built-in notched screen, else the menu-bar screen in capsule mode.
     static func choose(_ screens: [ScreenInfo]) -> StageGeometry? {
         let notched = screens.map { StageGeometry(screen: $0) }.filter(\.hasNotch)
-        if let builtIn = notched.first(where: { $0.screen.isBuiltIn }) ?? notched.first { return builtIn }
-        guard let primary = screens.first(where: { $0.isPrimary }) ?? screens.first else { return nil }
+        if let builtIn = notched.first(where: { $0.screen.isBuiltIn }) { return builtIn }
+        guard var primary = screens.first(where: { $0.isPrimary }) ?? screens.first else { return nil }
+        primary.auxiliaryTopLeft = nil
+        primary.auxiliaryTopRight = nil
         return StageGeometry(screen: primary)
     }
 }

@@ -50,6 +50,13 @@ enum KeyCommand: Hashable, Sendable {
     case help
     /// Esc: peel one layer
     case escape
+
+    var allowsRepeat: Bool {
+        switch self {
+        case .next, .prev, .expand, .collapse, .pageNext, .pagePrev: return true
+        default: return false
+        }
+    }
 }
 
 /// Context the key arrives in (row vs card changes ← / →).

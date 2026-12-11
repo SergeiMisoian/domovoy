@@ -3,6 +3,8 @@ import SwiftUI
 // One SwiftUI Shape draws all three silhouettes (SPEC §3.2): compact (ears), neck (everything that appears on its
 // own) and shoulders (the panel you opened). Every transition is one morph of `ShapeSpec`, never a view swap.
 // Owned by WP-3 (native-window-shell); WP-0 froze `ShapeSpec`, the factories and `bandWidth` as the seam.
+// WP-3 added detached surfaces for capsule mode (SPEC §3.3, §4.10): `top` moves the silhouette below the menu bar and
+// `topR` gives it convex top corners (no shoulders). Attached silhouettes keep `top = 0, topR = 0`.
 
 /// Animatable parameters of the notch silhouette. Frame origin top-left, y grows down; the shape is centred on
 /// the frame's midX (the stage window is centred on the notch centre cx).
@@ -25,30 +27,54 @@ struct ShapeSpec: Equatable, Sendable, Animatable {
     var r: CGFloat
     /// Appeared on its own (alert, toast, digest, peek, voice HUD): must obey the neck rule. Not animated.
     var unsolicited: Bool
+    /// y of the top edge. 0 = attached to the screen's top edge (ears, neck, shoulders); detached surfaces (the capsule
+    /// and the cards under it) start below the menu bar.
+    var top: CGFloat = 0
+    /// Convex top corner radius of a detached surface. 0 = attached: concave top shoulders of radius `s` instead.
+    var topR: CGFloat = 0
 
     typealias Pair = AnimatablePair<CGFloat, CGFloat>
-    var animatableData: AnimatablePair<AnimatablePair<Pair, Pair>, AnimatablePair<Pair, Pair>> {
+    var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<Pair, Pair>, AnimatablePair<Pair, Pair>>, Pair> {
         get {
-            AnimatablePair(AnimatablePair(Pair(neckW, bodyW), Pair(neckBottom, height)),
-                           AnimatablePair(Pair(s, f), Pair(rt, r)))
+            AnimatablePair(AnimatablePair(AnimatablePair(Pair(neckW, bodyW), Pair(neckBottom, height)),
+                                          AnimatablePair(Pair(s, f), Pair(rt, r))),
+                           Pair(top, topR))
         }
         set {
-            neckW = newValue.first.first.first
-            bodyW = newValue.first.first.second
-            neckBottom = newValue.first.second.first
-            height = newValue.first.second.second
-            s = newValue.second.first.first
-            f = newValue.second.first.second
-            rt = newValue.second.second.first
-            r = newValue.second.second.second
+            neckW = newValue.first.first.first.first
+            bodyW = newValue.first.first.first.second
+            neckBottom = newValue.first.first.second.first
+            height = newValue.first.first.second.second
+            s = newValue.first.second.first.first
+            f = newValue.first.second.first.second
+            rt = newValue.first.second.second.first
+            r = newValue.first.second.second.second
+            top = newValue.second.first
+            topR = newValue.second.second
         }
     }
 
     /// Body wider than the neck: the concave flare and convex top corners exist.
-    var hasFlare: Bool { bodyW > neckW + 0.5 }
+    var hasFlare: Bool { !isDetached && bodyW > neckW + 0.5 }
+
+    /// A detached surface (capsule mode): a rounded rect below the menu bar, no neck, no shoulders.
+    var isDetached: Bool { topR > 0.01 }
 
     /// The widest extent including the top shoulders.
-    var outerWidth: CGFloat { max(neckW + 2 * s, bodyW) }
+    var outerWidth: CGFloat { isDetached ? bodyW : max(neckW + 2 * s, bodyW) }
+
+    /// y of the bottom edge (the stage draws `bottom + 1` pt tall to keep the overscan).
+    var bottom: CGFloat { top + height }
+
+    /// Draws nothing (dormant in capsule mode, or a zero notch).
+    var isEmpty: Bool { height <= 0.01 || outerWidth <= 0.01 }
+
+    /// Hit test in stage coordinates: `point.y` grows down from the screen's top edge, `cx` is the stage's centre.
+    func contains(_ point: CGPoint, cx: CGFloat) -> Bool {
+        guard !isEmpty else { return false }
+        let w = bandWidth(self, point.y)
+        return w > 0 && abs(point.x - cx) <= w / 2
+    }
 }
 
 extension ShapeSpec {
@@ -86,10 +112,40 @@ extension ShapeSpec {
         silhouette(Tokens.Geometry.panel, neckW: P, bodyW: P, neckBottom: g.bandHeight, height: height,
                    unsolicited: false)
     }
+
+    /// D9 Капсула: a 26 pt pill, 6 pt below the menu bar, width 44…240 hugging its content. Never a fake notch.
+    static func capsule(_ g: StageGeometry, width: CGFloat) -> ShapeSpec {
+        let T = Tokens.Geometry.self
+        let w = min(max(width, T.capsuleMinWidth), T.capsuleMaxWidth)
+        return ShapeSpec(neckW: w, bodyW: w, neckBottom: 0, height: T.capsuleHeight, s: 0, f: 0, rt: 0,
+                         r: T.capsuleRadius, unsolicited: false, top: g.menuBar + T.capsuleGap, topR: T.capsuleRadius)
+    }
+
+    /// Capsule mode at rest with nothing to say: nothing drawn, no hot zone.
+    static func hidden(_ g: StageGeometry) -> ShapeSpec {
+        ShapeSpec(neckW: 0, bodyW: 0, neckBottom: 0, height: 0, s: 0, f: 0, rt: 0, r: 0, unsolicited: false,
+                  top: g.menuBar + Tokens.Geometry.capsuleGap, topR: 0.02)
+    }
+
+    /// y where detached cards start: under the capsule, 6 pt gap.
+    static func detachedTop(_ g: StageGeometry) -> CGFloat {
+        let T = Tokens.Geometry.self
+        return g.menuBar + T.capsuleGap + T.capsuleHeight + T.detachedGap
+    }
+
+    /// Under a capsule, peek / alert / toast / digest / panel / card render as detached cards: same widths, radius 18,
+    /// 6 pt below the capsule, no neck (§3.3). `content` is the card's full height.
+    static func detached(_ g: StageGeometry, width: CGFloat, content: CGFloat, unsolicited: Bool) -> ShapeSpec {
+        let R = Tokens.Geometry.detachedRadius
+        return ShapeSpec(neckW: width, bodyW: width, neckBottom: 0, height: max(content, 2 * R), s: 0, f: 0, rt: 0,
+                         r: R, unsolicited: unsolicited, top: detachedTop(g), topR: R)
+    }
 }
 
 /// Width of the silhouette at depth `y` (pt below the top edge). Pure; the neck rule and hit-testing use it.
-func bandWidth(_ spec: ShapeSpec, _ y: CGFloat) -> CGFloat {
+func bandWidth(_ spec: ShapeSpec, _ yAbsolute: CGFloat) -> CGFloat {
+    if spec.isDetached { return detachedWidth(spec, yAbsolute - spec.top) }
+    let y = yAbsolute - spec.top
     guard y >= -1, y <= spec.height else { return 0 }
     // Top shoulder: concave fillet from neckW + 2s at y = −1 to neckW at y = s.
     if y < spec.s {
@@ -122,6 +178,22 @@ func bandWidth(_ spec: ShapeSpec, _ y: CGFloat) -> CGFloat {
         width -= 2 * inset
     }
     return max(0, width)
+}
+
+/// Width of a detached rounded rect at local y (0 = its top edge).
+private func detachedWidth(_ spec: ShapeSpec, _ y: CGFloat) -> CGFloat {
+    guard y >= 0, y <= spec.height, spec.bodyW > 0 else { return 0 }
+    let topR = min(spec.topR, spec.height / 2, spec.bodyW / 2)
+    let r = min(spec.r, spec.height / 2, spec.bodyW / 2)
+    var inset: CGFloat = 0
+    if y < topR {
+        let dy = topR - y
+        inset = topR - max(0, topR * topR - dy * dy).squareRoot()
+    } else if y > spec.height - r {
+        let dy = y - (spec.height - r)
+        inset = r - max(0, r * r - dy * dy).squareRoot()
+    }
+    return max(0, spec.bodyW - 2 * inset)
 }
 
 /// The neck rule (SPEC §3.2, P0-03) as code.
@@ -160,7 +232,9 @@ struct NotchShape: Shape {
     func path(in rect: CGRect) -> Path {
         let p = spec
         let cx = rect.midX
-        let top = rect.minY
+        if p.isEmpty { return Path() }
+        if p.isDetached { return Self.detachedPath(p, cx: cx, top: rect.minY + p.top) }
+        let top = rect.minY + p.top
         let k: CGFloat = 0.5523 // cubic approximation of a quarter circle
         let L = cx - p.neckW / 2
         let B = p.hasFlare ? cx - p.bodyW / 2 : L
@@ -200,6 +274,30 @@ struct NotchShape: Shape {
                 path.addLine(to: mirror(target))
             }
         }
+        path.closeSubpath()
+        return path
+    }
+
+    /// A rounded rect with convex top corners `topR` and bottom corners `r` (capsule, detached cards).
+    private static func detachedPath(_ p: ShapeSpec, cx: CGFloat, top: CGFloat) -> Path {
+        let k: CGFloat = 0.5523
+        let L = cx - p.bodyW / 2, R = cx + p.bodyW / 2, B = top + p.height
+        let tr = max(0, min(p.topR, p.height / 2, p.bodyW / 2))
+        let br = max(0, min(p.r, p.height / 2, p.bodyW / 2))
+        var path = Path()
+        path.move(to: CGPoint(x: L + tr, y: top))
+        path.addLine(to: CGPoint(x: R - tr, y: top))
+        path.addCurve(to: CGPoint(x: R, y: top + tr), control1: CGPoint(x: R - tr + k * tr, y: top),
+                      control2: CGPoint(x: R, y: top + tr - k * tr))
+        path.addLine(to: CGPoint(x: R, y: B - br))
+        path.addCurve(to: CGPoint(x: R - br, y: B), control1: CGPoint(x: R, y: B - br + k * br),
+                      control2: CGPoint(x: R - br + k * br, y: B))
+        path.addLine(to: CGPoint(x: L + br, y: B))
+        path.addCurve(to: CGPoint(x: L, y: B - br), control1: CGPoint(x: L + br - k * br, y: B),
+                      control2: CGPoint(x: L, y: B - br + k * br))
+        path.addLine(to: CGPoint(x: L, y: top + tr))
+        path.addCurve(to: CGPoint(x: L + tr, y: top), control1: CGPoint(x: L, y: top + tr - k * tr),
+                      control2: CGPoint(x: L + tr - k * tr, y: top))
         path.closeSubpath()
         return path
     }

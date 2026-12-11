@@ -7,7 +7,8 @@ import SwiftUI
 // Modes:
 //   (no args)                         supervised: stdin handshake, lock, bridge, stage — NEVER run by hand while
 //                                     the user works; the plugin's helper service launches it
-//   --selftest [fixturesDir]          offscreen checks (contract fixtures, geometry, keys, strings, tokens, bridge)
+//   --selftest [fixturesDir]          offscreen checks (WP-7's runner; the shell registers ShellSelfTest)
+//   --selftest-shell [fixturesDir]    = --selftest --only shell (the shell's suites in Shell/ShellSelfTests.swift)
 //   --render <snapshot.json> <outdir> [--geometry thisMac|mbp14|mbp16|external|all] [--modes a,b]
 //                                     offscreen PNGs of every presentation (designer QA)
 //   --brand / --version               names for native/build.sh
@@ -19,7 +20,11 @@ enum HelperMain {
         switch args.first {
         case "--selftest":
             Log.quiet = true
+            if args.dropFirst().starts(with: ["--only", "shell"]) { ShellFixtures.runAndExit(args.dropFirst(3).first) }
             SelfTest.runAndExit(arguments: Array(args.dropFirst()))
+        case "--selftest-shell":
+            Log.quiet = true
+            ShellFixtures.runAndExit(args.dropFirst().first)
         case "--render":
             Log.quiet = true
             exit(Renderer.run(arguments: Array(args.dropFirst())))
@@ -35,8 +40,9 @@ enum HelperMain {
             exit(HelperExit.ok.rawValue)
         case "--help", "-h":
             print("""
-                usage: \(Brand.helperName) [--selftest [fixturesDir] | --render <snapshot.json> <outdir> \
-                [--geometry thisMac|mbp14|mbp16|external|all] [--modes a,b] | --brand | --version]
+                usage: \(Brand.helperName) [--selftest [fixturesDir] | --selftest-shell [fixturesDir] | \
+                --render <snapshot.json> <outdir> [--geometry thisMac|mbp14|mbp16|external|all] [--modes a,b] | \
+                --brand | --version]
                 Without arguments, reads the \(Contract.id) handshake as one JSON line on stdin (plugin-supervised).
                 """)
             exit(HelperExit.ok.rawValue)
@@ -84,21 +90,27 @@ enum HelperMain {
     }
 }
 
-/// Wires bridge → store → presenter / audio / stage / hotkey in supervised mode.
-/// TODO(WP-3): observers (lock / sleep / wake / screens / frontmost → presence), HotZone, MouseRouter, KeyRouter.
+/// Wires bridge → store → presenter / audio / stage / hotkey / observers in supervised mode.
 @MainActor
 final class HelperAppDelegate: NSObject, NSApplicationDelegate {
     private let handshake: Handshake
+    private let clock = LiveClock.shared
     private let store = Store()
     private let strings: Strings
-    private lazy var presenter = Presenter(store: store)
+    private lazy var presenter = Presenter(store: store, clock: clock)
     private let audio = AudioService()
+    private let observers = SystemObservers(clock: LiveClock.shared)
+    private lazy var activator = BBActivator(clock: clock)
     private var bridge: BridgeClient?
     private var bus: IntentBus?
     private var viewport: ViewportReporter?
-    private var stage: StageWindowController?
+    private var coordinator: StageCoordinator?
     private var geometry = StageGeometry.mbp14
     private var hotkeyChord = ""
+    private var away = false
+    private var bbFrontmost = false
+    private var presence: PresenceReporter?
+    private var wakeTimer: ShellTimer?
 
     init(handshake: Handshake) {
         self.handshake = handshake
@@ -113,47 +125,68 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
         bridge.helperHash = HelperMain.buildHash
         let bus = IntentBus(store: store, transport: bridge)
         self.bus = bus
-        viewport = ViewportReporter { [weak bridge] in bridge?.send(.viewport($0)) }
+        let viewport = ViewportReporter { [weak bridge] in bridge?.send(.viewport($0)) }
+        self.viewport = viewport
+        let presence = PresenceReporter(wakeDelay: .zero) { [weak bridge] in bridge?.send(.presence($0)) }
+        self.presence = presence
+        bridge.bind(store: store, viewport: viewport, presence: presence)
 
         geometry = StageGeometry.choose(ScreenInfo.current()) ?? .mbp14
-        presenter.capsuleMode = !geometry.hasNotch
+        let accessibility = SystemObservers.accessibilityNow()
+        presenter.accessibility = accessibility
+        presenter.reduceMotion = accessibility.reduceMotion
+        bbFrontmost = SystemObservers.frontmostBundleId == Brand.bbBundleIdentifier
+        presenter.actions = ShellActions(
+            openThread: { [weak self] in self?.openThread($0) },
+            undo: { [weak self] in self?.undo() },
+            stop: { [weak self] id, family in
+                guard let self, let bus = self.bus else { return }
+                let running = self.store.family(id)?.rollup?.live ?? 1
+                Task { _ = await bus.stop(threadId: id, family: family, running: running) }
+            })
 
-        bridge.onMessage = { [weak self] in self?.store.handle($0) }
         bridge.helloInfo = { [weak self] in
             guard let self else { return (nil, nil) }
             return (self.geometry.report(ear: StageLayout.earWidth(for: self.store.snap.ears)), HotKeyCenter.shared.report)
         }
-        bridge.onConnected = { [weak self] in
-            self?.sendPresence()
-            self?.viewport?.resend()
-        }
-        store.onResync = { [weak bridge] rev in bridge?.resync(from: rev) }
-        store.onTransient = { [weak self] transient in
-            guard let self else { return }
-            self.presenter.handle(transient)
-            if let cue = transient.kind.cue {
-                self.audio.play(cue, familyId: nil, context: self.cueContext())
-            }
-        }
+        store.onTransient = { [weak self] transient in self?.transient(transient) }
         store.onFactsChanged = { [weak self] in self?.factsChanged() }
 
-        let root = StageRoot()
-            .environment(store)
-            .environment(presenter)
-            .environment(strings)
-            .environment(bus)
-        let stage = StageWindowController(geometry: geometry, root: root)
-        self.stage = stage
-        stage.show()
-        observePresenter()
+        let coordinator = StageCoordinator(store: store, presenter: presenter, strings: strings, bus: bus,
+                                           geometry: geometry, viewport: viewport, clock: clock)
+        coordinator.menuActions = ShellMenu.Actions(send: { [weak self] in self?.send($0) },
+                                                    openBB: { [weak self] in self?.activator.activateBB() })
+        self.coordinator = coordinator
+
+        observers.onAway = { [weak self] in self?.setAway($0) }
+        observers.onScreensChanged = { [weak self] in self?.screensChanged() }
+        observers.onFrontmost = { [weak self] id in
+            guard let self else { return }
+            let front = id == Brand.bbBundleIdentifier
+            if front != self.bbFrontmost {
+                self.bbFrontmost = front
+                self.sendPresence()
+            }
+        }
+        observers.onAccessibility = { [weak self] value in
+            guard let self else { return }
+            self.presenter.accessibility = value
+            if self.presenter.reduceMotion != value.reduceMotion { self.presenter.reduceMotion = value.reduceMotion }
+            self.sendPresence()
+        }
+        observers.start()
+        away = observers.isAway
+        coordinator.start(away: away)
+
         registerHotKey(store.settings.hotkey)
         bridge.start()
     }
 
-    private func cueContext() -> CueContext {
-        let state = store.snap.state
-        return CueContext(sound: state.settings.sound, volume: state.settings.volume, quiet: state.isQuiet(at: Date()),
-                          presenting: state.presenting, away: false, showMode: false)
+    // MARK: Transients and facts
+
+    private func transient(_ t: Transient) {
+        presenter.handle(t)
+        audio.play(t, store: store, context: CueContext(store: store, away: away, bbFrontmost: bbFrontmost))
     }
 
     private func factsChanged() {
@@ -162,42 +195,87 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
         if store.settings.hotkey != hotkeyChord { registerHotKey(store.settings.hotkey) }
     }
 
+    // MARK: Hotkey (§5.3, §10.11)
+
     private func registerHotKey(_ chord: String) {
         hotkeyChord = chord
         HotKeyCenter.shared.register(chord) { [weak self] in
-            guard let self else { return }
-            if self.presenter.mode.isOpened {
-                self.presenter.collapse()
-            } else {
-                self.presenter.open(.oldestRequestOrPanel, source: .hotkey)
-                self.stage?.makeKey()
-            }
+            guard let self, !self.away else { return }
+            self.presenter.hotkey()
+        }
+        presenter.hotkeyReport = HotKeyCenter.shared.report
+        if let report = presenter.hotkeyReport, !report.ok {
+            let key = report.error == "taken" ? "err.hotkeyTaken" : "err.hotkeyReserved"
+            Log.warn("hotkey", Strings.text(key, ["chord": HotKeyParser.parse(chord)?.display ?? chord], lang: .ru))
         }
         sendPresence()
     }
 
+    // MARK: Presence (§4.13, §4.17)
+
     private func sendPresence() {
-        bridge?.send(.presence(Presence(away: false, bbFrontmost: false, fullscreen: nil,
-                                        reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-                                        hotkey: HotKeyCenter.shared.report)))
+        presence?.update {
+            $0.away = away
+            $0.bbFrontmost = bbFrontmost
+            $0.reduceMotion = presenter.reduceMotion
+            $0.hotkey = HotKeyCenter.shared.report
+        }
     }
 
-    /// Re-runs whenever the presenter's mode changes: click-through only while compact.
-    private func observePresenter() {
-        withObservationTracking {
-            _ = presenter.mode
-        } onChange: { [weak self] in
-            Task { @MainActor in
+    /// Lock / sleep: hide at once, presence away; unlock / wake: wait 1.5 s, then show and report back (§4.13).
+    private func setAway(_ value: Bool) {
+        wakeTimer?.cancel()
+        wakeTimer = nil
+        if value {
+            away = true
+            coordinator?.setAway(true)
+            audio.stop()
+            sendPresence()
+        } else {
+            wakeTimer = clock.schedule(after: Tokens.Timing.wakeDelay) { [weak self] in
                 guard let self else { return }
-                self.stage?.setInteractive(!self.presenter.mode.isCompact)
-                self.observePresenter()
+                self.wakeTimer = nil
+                self.away = false
+                self.screensChanged()
+                self.coordinator?.setAway(false)
+                self.sendPresence()
             }
         }
     }
 
+    private func screensChanged() {
+        guard let next = StageGeometry.choose(ScreenInfo.current()) else { return }
+        geometry = next
+        coordinator?.update(geometry: next)
+    }
+
+    // MARK: Actions the shell performs (§10.8, §5.5)
+
+    private func send(_ intent: Intent) {
+        guard let bus else { return }
+        Task { _ = await bus.send(intent, hold: nil) }
+    }
+
+    /// `open` → bb navigates; bb comes forward at once (the click's activation is fresh); `delivered = 0` → launch.
+    private func openThread(_ threadId: String) {
+        activator.activateBB()
+        guard let bus else { return }
+        Task { [weak self] in
+            let result = await bus.send(.open(threadId: threadId), hold: nil)
+            if case .ok(let success) = result, success.delivered == 0 { self?.activator.launchBB() }
+        }
+    }
+
+    /// ⌘Z: the intent still in its unsend window, else the last undo token within 8 s.
+    private func undo() {
+        guard let bus else { return }
+        Task { _ = await bus.undo() }
+    }
+
     func shutdown() {
+        observers.stop()
         bridge?.stop()
-        stage?.close()
+        coordinator?.close()
         audio.stop()
         HotKeyCenter.shared.unregister()
     }
