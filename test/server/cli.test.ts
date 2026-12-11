@@ -100,6 +100,26 @@ describe('CLI timing (P0-22: no handler > 2 s)', () => {
     await t.host.harness.lifecycle.dispose()
   })
 
+  it('discards the previous helper presentation when the data source changes', async () => {
+    let current: string | null = null
+    const t = await setup({
+      demo: {
+        current: () => current, scenarios: async () => ['question'],
+        async start(name) { current = name; return true },
+        stop() { current = null },
+      },
+    })
+    try {
+      t.helperState.phase = 'running'
+      for (const name of ['question', 'off']) {
+        assert.equal((await t.run(['demo', name])).exitCode, 0)
+        assert.equal(await t.control.wait(AbortSignal.timeout(500)), 'restart')
+      }
+    } finally {
+      await t.host.harness.lifecycle.dispose()
+    }
+  })
+
   it('every other command answers at once; rebuild and restart only signal the helper service', async () => {
     const t = await setup()
     const timings: Record<string, number> = {}

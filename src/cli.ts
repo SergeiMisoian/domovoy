@@ -509,12 +509,15 @@ export function createCli(deps: CliDeps) {
           if (demo === null) return { exitCode: 1, stdout: cliText(lang, 'demo.missing') }
           const name = positionals.scenario
           if (name === 'off') {
+            const changed = demo.current() !== null
             demo.stop()
+            if (changed && deps.helperState.phase === 'running') deps.control.request('restart')
             return { exitCode: 0, stdout: cliText(lang, 'demo.off') }
           }
           if (!(await demo.start(name))) {
             return { exitCode: 2, stdout: cliText(lang, 'demo.unknown', { name, list: (await demo.scenarios()).join(', ') }) }
           }
+          if (deps.helperState.phase === 'running') deps.control.request('restart')
           return { exitCode: 0, stdout: cliText(lang, 'demo.on', { name }) }
         },
       }),
