@@ -28,6 +28,7 @@ final class StageCoordinator {
     private var lastConn: ConnState?
     private var lastViewport: Viewport?
     private var requestedFocus = false
+    private var loggedDormant = false
 
     init(store: Store, presenter: Presenter, strings: Strings, bus: IntentBus, geometry: StageGeometry,
          viewport: ViewportReporter?, clock: ShellClock) {
@@ -181,6 +182,12 @@ final class StageCoordinator {
             stage.setInteractive(false)
             if mouse.insideShape { mouse.refresh() }
         }
+
+        let dormant = mode == .dormant && store.hasSnapshot
+        if dormant && !loggedDormant {
+            Log.info("stage", "dormant mouseMonitors=\(mouse.monitorsInstalled ? "on" : "off")")
+        }
+        loggedDormant = dormant
 
         // Focus (§5.2): key only when the user opened the panel / card by click or hotkey; otherwise give it back.
         let wantsFocus = mode.isOpened && presenter.armed
