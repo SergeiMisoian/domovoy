@@ -16,10 +16,12 @@ criterion('P0-07', 'demo requests and delayed replies never reach the primary SD
   try {
     assert.equal((await e2e.cli(['demo', 'plan'])).exitCode, 0)
     await e2e.advance(5_000)
+    const threadId = e2e.helper!.snapshot!.requests[0]!.threadId
+    assert.match(threadId, /^thr_demo_.+_thr_plan$/)
     const requestId = e2e.helper!.snapshot!.requests[0]!.id
     assert.match(requestId, /^int_demo_.+_int_plan$/)
     assert.equal(e2e.helper!.snapshot!.requests[0]?.model, 'gpt-5.5 high')
-    assert.ok((await e2e.intent({ type: 'open', threadId: 'thr_plan' })).ok)
+    assert.ok((await e2e.intent({ type: 'open', threadId })).ok)
     const revision = await e2e.intent({ type: 'revisePlan', requestId, text: 'Сначала тесты' })
     note(JSON.stringify(revision))
     assert.ok(revision.ok && revision.flash !== 'ok.deniedReasonFailed')
@@ -37,7 +39,8 @@ criterion('P0-07', 'demo requests and delayed replies never reach the primary SD
     assert.ok((await e2e.snapshotNow()).state.presenting)
     assert.equal((await e2e.cli(['demo', 'off'])).exitCode, 0)
     assert.equal((await e2e.snapshotNow()).state.presenting, false)
-    const late = await e2e.intent({ type: 'reply', threadId: 'thr_plan', text: 'Запоздалый ответ', steer: false })
+    await e2e.reload()
+    const late = await e2e.intent({ type: 'reply', threadId, text: 'Запоздалый ответ', steer: false })
     assert.deepEqual(late, { ok: false, code: 'expired' })
     for (const method of ['threads.open', 'threads.interactions.resolve', 'threads.send']) {
       assert.equal(e2e.fake.callsTo(method).length, 0, method)
@@ -93,7 +96,7 @@ criterion('P0-22', 'CLI schedules builds and swaps isolated scripted models with
       await sleep(50)
       current = await snapshot()
     }
-    assert.equal(current.families[0]?.id, 'thr_deploy')
+    assert.match(current.families[0]!.id, /^thr_demo_.+_thr_deploy$/)
     assert.equal(primary.threads.size, 0)
     assert.notEqual((await behavior.runCli(['demo', 'missing'])).exitCode, 0)
     assert.match(await run('status'), /demo question/)

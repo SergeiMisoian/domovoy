@@ -103,7 +103,7 @@ export interface Demo {
 export function createDemo(name: string, deps: DemoDeps): Demo | null {
   const scenario = findScenario(name)
   if (scenario === undefined) return null
-  const fake = new FakeBb({ interactionPrefix: `int_demo_${randomUUID()}_` })
+  const fake = new FakeBb({ demoId: randomUUID() })
   scenario.seed?.(fake)
   const model = deps.createModel({ sdk: fake.sdk, log: deps.log, config: deps.config, session: deps.session })
   model.connectEvents(fake.events)

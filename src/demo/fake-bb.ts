@@ -147,14 +147,24 @@ export class FakeBb {
   readonly sdk: Sdk
   readonly events: PluginEvents
 
-  private readonly interactionPrefix: string
+  private readonly demoId?: string
 
   interactionId(id: string): string {
-    return this.interactionPrefix + id
+    return this.demoId ? `int_demo_${this.demoId}_${id}` : id
   }
 
-  constructor(options: { deliver?: Deliver; interactionPrefix?: string } = {}) {
-    this.interactionPrefix = options.interactionPrefix ?? ''
+  threadId(id: string): string {
+    if (!this.demoId || id.startsWith('thr_demo_')) return id
+    return `thr_demo_${this.demoId}_${id}`
+  }
+
+  private scope(spec: ThreadSpec): ThreadSpec {
+    if (!this.demoId) return spec
+    return { ...spec, id: this.threadId(spec.id), parent: spec.parent ? this.threadId(spec.parent) : spec.parent }
+  }
+
+  constructor(options: { deliver?: Deliver; demoId?: string } = {}) {
+    this.demoId = options.demoId
     this.deliver = options.deliver ?? ((event, payload) => this.deliverOwn(event, payload))
     this.sdk = this.buildSdk()
     this.events = {
@@ -175,6 +185,7 @@ export class FakeBb {
   // Inspection
 
   row(id: string): ListRow {
+    id = this.threadId(id)
     const thread = this.threads.get(id)
     if (thread === undefined) throw new Error(`fake bb: no thread ${id}`)
     return thread.row
@@ -254,6 +265,7 @@ export class FakeBb {
   // Scenario verbs (each returns after bb's announcements were delivered)
 
   async spawn(spec: ThreadSpec): Promise<void> {
+    spec = this.scope(spec)
     const now = this.now()
     const created = now - (spec.createdAgoMs ?? 60_000)
     const updated = now - (spec.updatedAgoMs ?? spec.createdAgoMs ?? 60_000)
@@ -307,7 +319,8 @@ export class FakeBb {
 
   /** A batch of threads created long ago (sweep only; no announcements): idle history for hygiene and «Спят». */
   seed(specs: ThreadSpec[]): void {
-    for (const spec of specs) {
+    for (const item of specs) {
+      const spec = this.scope(item)
       const now = this.now()
       const created = now - (spec.createdAgoMs ?? 86_400_000)
       const updated = now - (spec.updatedAgoMs ?? spec.createdAgoMs ?? 86_400_000)
@@ -331,6 +344,7 @@ export class FakeBb {
   }
 
   async start(id: string): Promise<void> {
+    id = this.threadId(id)
     const t = this.thread(id)
     t.failedTurn = null
     t.turn += 1
@@ -341,12 +355,14 @@ export class FakeBb {
 
   /** The concurrency queue / provisioning / host waits (SPEC §6.5). */
   async queue(id: string, status: 'pending' | 'provisioning' | 'waiting-for-host' = 'pending'): Promise<void> {
+    id = this.threadId(id)
     this.setStatus(id, status)
     this.publish(id, ['status-changed'], true)
   }
 
   /** The agent starts an item (completing the previous open one): drives «Сейчас» and stall detection. */
   async work(id: string, item: FakeItem): Promise<void> {
+    id = this.threadId(id)
     const t = this.thread(id)
     const types: string[] = []
     if (t.openItem !== null) {
@@ -364,6 +380,7 @@ export class FakeBb {
 
   /** A pending interaction (question, approval, plan, form) on `threadId`. */
   async ask(threadId: string, payload: Record<string, unknown>, options: { id?: string; expiresInMs?: number | null; providerId?: string } = {}): Promise<PendingInteraction> {
+    threadId = this.threadId(threadId)
     const now = this.now()
     const id = this.interactionId(options.id ?? `int_${++this.interactionSeq}`)
     const interaction = {
@@ -399,6 +416,7 @@ export class FakeBb {
 
   /** The user reads the thread in bb (or `threads.markRead`). */
   async read(id: string): Promise<void> {
+    id = this.threadId(id)
     const t = this.thread(id)
     t.row = { ...t.row, lastReadAt: Math.max(this.now(), t.row.latestAttentionAt) }
     await this.announce('experimental_thread.read', { thread: this.dto(id) })
@@ -407,6 +425,7 @@ export class FakeBb {
 
   /** The turn completes: idle + unread attention + lastAssistantText. */
   async finish(id: string, lastAssistantText: string | null): Promise<void> {
+    id = this.threadId(id)
     const t = this.thread(id)
     if (t.openItem !== null) {
       this.appendEvent(id, 'item/completed', { ...t.openItem, status: 'completed' })
@@ -427,6 +446,7 @@ export class FakeBb {
 
   /** The turn dies; `rateLimit` makes it the limit variant (no cue, «Повторить после сброса»). */
   async fail(id: string, error: string, options: { rateLimit?: { resetsAtMs: number | null; label?: string } } = {}): Promise<void> {
+    id = this.threadId(id)
     const t = this.thread(id)
     t.openItem = null
     const turnRequestId = `treq_${id}_${t.turn}`
@@ -449,6 +469,7 @@ export class FakeBb {
   }
 
   async archive(id: string): Promise<string[]> {
+    id = this.threadId(id)
     const ids = [id, ...this.descendantsOf(id)]
     const now = this.now()
     for (const tid of ids) {
@@ -463,6 +484,7 @@ export class FakeBb {
   }
 
   async setActivity(id: string, activity: Partial<Activity>): Promise<void> {
+    id = this.threadId(id)
     const t = this.thread(id)
     t.row = { ...t.row, activity: { ...t.row.activity, ...activity } }
     this.publish(id, ['status-changed'], true)

@@ -47,12 +47,8 @@ export const demoWiring: DemoWiring = {
   control(model, ctx) {
     if (!(model instanceof SwitchableModel)) throw new TypeError('Expected SwitchableModel')
     let active: ReturnType<typeof prepare> = null
-    const retired = new Set<string>()
     const swap = (next: typeof active) => {
-      if (active) {
-        for (const id of active.demo.fake.threads.keys()) retired.add(id)
-        active.dispose()
-      }
+      active?.dispose()
       active = next
       model.switchTo(next?.demo.model ?? null, next?.demo.sdk ?? null)
     }
@@ -70,12 +66,13 @@ export const demoWiring: DemoWiring = {
       execute(intent) {
         if ('requestId' in intent && intent.requestId.startsWith('int_demo_') &&
           !active?.demo.fake.interactionsById.has(intent.requestId)) return Promise.resolve({ ok: false, code: 'expired' })
-        if (active) return active.execute(intent)
         const targets = 'threadIds' in intent ? intent.threadIds
           : 'threadId' in intent ? [intent.threadId] : 'rootId' in intent ? [intent.rootId]
-          : 'requestId' in intent ? [intent.requestId] : []
-        if (targets.some((id) => retired.has(id))) return Promise.resolve({ ok: false, code: 'expired' })
-        return undefined
+          : []
+        if (targets.some((id) => id.startsWith('thr_demo_') && !active?.demo.fake.threads.has(id))) {
+          return Promise.resolve({ ok: false, code: 'expired' })
+        }
+        return active?.execute(intent)
       },
       stop: () => swap(null),
       async start(name) {

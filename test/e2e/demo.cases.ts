@@ -114,7 +114,7 @@ describe('bb domovoy demo: the real model on a fake bb, swapped in without a gap
       assert.ok(swap && swap.rev === before + 1, 'one transition patch, rev + 1')
       assert.equal(primary.demoActive, true)
       assert.equal(primary.demoSdk, demo.sdk, 'intents go to the fake bb while the demo runs')
-      assert.ok(primary.snapshot().families.some((f) => f.id === 'thr_ocr'), 'the demo families are visible')
+      assert.ok(primary.snapshot().families.some((f) => f.id === demo.fake.threadId('thr_ocr')), 'the demo families are visible')
       const back = primary.switchTo(null)
       assert.ok(back && back.ops.some((o) => o.op === 'familyRemove'), 'switching off removes the demo families')
       assert.deepEqual(patches, patches.slice().sort((a, b) => a - b), 'outer revisions only grow')
