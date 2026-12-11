@@ -1,11 +1,11 @@
 // Shared TypeScript seams (SPEC §11.2 "WP-1 interfaces"), frozen by WP-0 before parallel work.
 //
 // WP-1 (plugin-model) IMPLEMENTS `DomovoyModel` (src/model/**); WP-2 (plugin-server) CONSUMES it in server.ts,
-// src/bridge/** and src/actions/** and never reaches into model internals. Today the implementation is the temporary
-// adapter src/model/v1.ts (foundation v0 logic → v1 payloads); WP-1 replaces it behind this interface.
+// src/bridge/** and src/actions/** and never reaches into model internals. The implementation is `Model` in
+// src/model/model.ts (`createModel`, re-exported by src/model/v1.ts). WP-1 added the optional `setUsage` (meters).
 // Changing this file goes through the lead, like the contract.
 import type { BbPluginApi } from '@get-bb/plugin-sdk'
-import type { Lang, Patch, Presence, Request, Snapshot, Transient, Viewport } from './v1.ts'
+import type { Lang, Meter, Patch, Presence, Request, Snapshot, Transient, Viewport } from './v1.ts'
 import type { Timers } from '../shared/schedule.ts'
 
 export type Sdk = BbPluginApi['sdk']
@@ -87,6 +87,11 @@ export interface DomovoyModel {
   configure(config: ModelConfig): void
   /** Quiet / presenting / pinned changed; quiet end may emit a digest. */
   setSession(session: SessionInputs): void
+  /**
+   * Meters from src/usage (provider-usage-local, SPEC §6.9); null = plugin missing or failing. Drives `snapshot.usage`
+   * (when `config.meters`) and the ears' fuel line. Added by WP-1 (additive, optional so stubs need not implement it).
+   */
+  setUsage?(usage: Meter[] | null): void
   /** A pending request by id (intents re-check it with interactions.get before resolving). */
   request(requestId: string): Request | undefined
   /** Hint after an action touched a thread (re-read its row soon). */

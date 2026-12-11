@@ -255,9 +255,9 @@ export function fakeSdk(initial: { rows?: ListRow[]; interactions?: PendingInter
   const visible = (row: ListRow) => row.archivedAt === null && row.visibility === 'visible'
   const sdk = {
     threads: {
-      list: async (args: { limit: number; offset?: number; threadIds?: readonly string[] }) => {
+      list: async (args: { limit: number; offset?: number; threadIds?: readonly string[]; includeHidden?: boolean }) => {
         record('threads.list', args)
-        let rows = [...state.rows.values()].filter(visible)
+        let rows = [...state.rows.values()].filter((row) => visible(row) || (args.includeHidden === true && row.archivedAt === null))
         if (args.threadIds !== undefined) rows = rows.filter((row) => args.threadIds?.includes(row.id))
         const offset = args.offset ?? 0
         return rows.slice(offset, offset + args.limit)
@@ -267,6 +267,28 @@ export function fakeSdk(initial: { rows?: ListRow[]; interactions?: PendingInter
         const row = state.rows.get(args.threadId)
         if (row === undefined) throw Object.assign(new Error('thread not found'), { status: 404 })
         return { ...row, failedTurn: state.failedTurns.has(row.id) ? { inputAccepted: true, turnRequestId: 'tr', ...state.failedTurns.get(row.id) } : null }
+      },
+      // added by WP-1: the settle check reads every descendant (hidden workers included) — SPEC §10.4
+      experimental_listDescendants: async (args: { threadIds: readonly string[]; includeHidden?: boolean }) => {
+        record('threads.experimental_listDescendants', args)
+        const childrenOf = (id: string) =>
+          [...state.rows.values()].filter(
+            (row) => row.parentThreadId === id && row.archivedAt === null && (args.includeHidden === true || row.visibility === 'visible'),
+          )
+        const walk = (id: string, out: string[]) => {
+          for (const child of childrenOf(id)) {
+            out.push(child.id)
+            walk(child.id, out)
+          }
+          return out
+        }
+        return { threads: args.threadIds.map((threadId) => ({ threadId, descendantIds: walk(threadId, []) })) }
+      },
+      experimental_backgroundTasks: {
+        list: async (args: { threadId: string }) => {
+          record('threads.experimental_backgroundTasks.list', args)
+          return { backgroundTasks: [] }
+        },
       },
       interactions: {
         list: async (args: { threadId: string }) => {
