@@ -16,7 +16,11 @@ const CHORD_RE = /^(?:(ctrl|option|cmd|shift)\+)+[a-z0-9]$/
 
 /** Normalises modifier order and aliases: "Option+Ctrl+K" → "ctrl+option+k". */
 export function normalizeChord(chord: string): string {
-  const parts = chord.trim().toLowerCase().split('+').filter(Boolean)
+  const parts = chord
+    .toLowerCase()
+    .split('+')
+    .map((part) => part.trim())
+    .filter(Boolean)
   const key = parts.pop() ?? ''
   const alias: Record<string, string> = { control: 'ctrl', alt: 'option', opt: 'option', command: 'cmd' }
   const order = ['ctrl', 'option', 'shift', 'cmd']
@@ -28,8 +32,8 @@ export function normalizeChord(chord: string): string {
 export function hotkeyProblem(chord: string): string | null {
   const normalized = normalizeChord(chord)
   const reserved = RESERVED_CHORDS[normalized]
-  if (reserved === 'layout') return `${chord} переключает раскладку — выберите другое`
-  if (reserved === 'taken') return `${chord} занято — выберите другое`
+  if (reserved === 'layout') return `${chord.trim()} переключает раскладку — выберите другое`
+  if (reserved === 'taken') return `${chord.trim()} занято — выберите другое`
   if (!CHORD_RE.test(normalized)) return 'Формат: модификаторы через «+» и клавиша, например ctrl+option+k'
   if (!/(^|\+)(ctrl|cmd)\+/.test(normalized)) return 'Сочетание должно включать ctrl или cmd'
   return null

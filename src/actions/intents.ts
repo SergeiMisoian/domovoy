@@ -11,6 +11,7 @@
 //   quiet / presenting / pin — runtime state in kv (session.ts).
 // Never throws: bb refusals become `{ok:false, code}`. Never logs thread text, answers or tokens.
 import type { DomovoyModel, Logger } from '../contract/seams.ts'
+import { isUnread } from '../model/classify.ts'
 import type { AnswerValue, FlashKey, Intent, IntentErrorCode, IntentResult } from '../contract/v1.ts'
 import { realTimers, withTimeout, type Timers } from '../shared/schedule.ts'
 import type { ListRow, PendingInteraction, Sdk } from '../shared/sdk-types.ts'
@@ -78,10 +79,6 @@ export function sdkFailure(error: unknown, resolving = false): IntentResult {
 function isRunning(row: Pick<ListRow, 'runtime' | 'status'> | undefined): boolean {
   if (row === undefined) return false
   return BUSY.has(row.runtime?.displayStatus ?? row.status)
-}
-
-function isUnread(row: Pick<ListRow, 'lastReadAt' | 'latestAttentionAt'>): boolean {
-  return row.lastReadAt === null || row.lastReadAt < row.latestAttentionAt
 }
 
 export class IntentExecutor {

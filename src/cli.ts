@@ -309,6 +309,18 @@ export async function doctorChecks(deps: CliDeps): Promise<Check[]> {
         : L(`для ${build.hash} ещё не собран (служба соберёт; журнал ${build.logPath})`, `not built for ${build.hash} yet (the service builds it; log ${build.logPath})`),
     )
     if (build.lastLog !== null) add('note', L('журнал сборки', 'build log'), build.lastLog)
+    // The connected helper names its build hash in hello; a different one means it runs older sources.
+    const running = deps.bridgeStats().hello?.helper ?? null
+    if (running !== null && running !== 'dev' && running !== build.hash) {
+      add(
+        'warn',
+        L('версия помощника', 'helper version'),
+        L(
+          `работает сборка ${running}, исходники уже ${build.hash} — bb domovoy rebuild`,
+          `running build ${running}, sources are at ${build.hash} — bb domovoy rebuild`,
+        ),
+      )
+    }
   }
   if (h.buildFailure !== null) {
     const tail = h.buildFailure.tail.filter((line) => /error:/.test(line)).slice(0, 2)

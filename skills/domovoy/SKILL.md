@@ -16,17 +16,19 @@ Every command answers within 2 s; nothing here waits for a build.
 | `bb domovoy status [--json]` | See the helper (phase, pid, uptime, build hash, restarts, last exit with its last stderr lines, last error, build log), the contract, bridge connections, the hotkey registration, the notch geometry the helper reported, load counters (events/s, detail reads/s, patches/s, wire patches/s), meters and quiet / presenting state. `--json` for scripts and load checks. |
 | `bb domovoy snapshot [--json] [--limit 1..60]` | Read exactly what the helper sees: the ears, pending requests (oldest first, with request ids, breadcrumbs of hoisted child requests and danger flags) and ranked families. `--json` prints the `Snapshot` the helper receives. |
 | `bb domovoy doctor` | Check Command Line Tools and Swift, the build and its log, the helper process, contract, socket, hotkey registration, notch geometry, provider-usage-local, bb events, and whether island or bb banners also notify. Exit 1 when a check fails. It only recommends. |
-| `bb domovoy logs [-n 200] [--build]` | Last helper log lines kept by the plugin, or the newest build log. |
+| `bb domovoy logs [-n 200] [--build]` | The last helper lines (`[domovoy:helper] …`) from bb's plugin log, or the newest build log. The full plugin log is `bb plugin logs domovoy`. |
 | `bb domovoy quiet 1h\|morning\|off` | Тишина: no sounds, nods, alerts or toasts; the ears keep updating; «morning» is 09:00. |
 | `bb domovoy present on\|off` | Режим показа: thread texts in the notch are hidden and cues are muted. |
 | `bb domovoy restart` | Respawn the helper (it rebuilds only if its sources changed). |
 | `bb domovoy rebuild` | Force a fresh Swift compile, then restart; prints the build log path. Follow with `status`. |
-| `bb domovoy demo <scenario>\|off` | QA only: the helper shows a scripted scenario (`question`, `approval-danger`, `plan`, `failure`, …) on a fake bb; real threads are never touched. `off` returns to real data. |
+| `bb domovoy demo <scenario>\|off` | QA only: the helper shows a scripted scenario (`fan-out-6`, `fanout-24`, `question`, `approval-danger`, `plan`, `failure`, `toast-batch`, `away`) on a fake bb; real threads are never touched. `off` returns to real data. A build without the scenarios answers «Демо-сценарии не подключены в этой сборке». |
 
 ## Procedure: the notch looks wrong
 
 1. Run `bb domovoy status`. If the helper phase is `error`, read `last error`, the last stderr lines and the build log
    path (`bb domovoy logs --build`). If it is `disabled`, the user turned the setting off — leave it unless asked.
+   `stopped` (the helper exited normally) and `error` after exit 64 / 73 do not restart by themselves:
+   `bb domovoy restart` starts the helper again.
 2. Run `bb domovoy doctor` and address the first `FAIL` line. A missing toolchain needs `xcode-select --install` by
    the user. A hotkey line in Russian means another app holds the chord; suggest another one in the settings.
 3. Compare `bb domovoy snapshot` with what the user sees. Archived and hidden (workflow worker) threads never show;
