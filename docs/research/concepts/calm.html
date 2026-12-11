@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1512">
+<title>Кивок · спокойная чёлка для bb — макет 1512×982</title>
+<style>
+:root{
+  --amber:#FFB547; --coral:#FF6B5E; --mint:#5CE0A8;
+  --t1:rgba(255,255,255,.96); --t2:rgba(255,255,255,.62); --t3:rgba(255,255,255,.46);
+  --fill:rgba(255,255,255,.07); --fill2:rgba(255,255,255,.11); --sep:rgba(255,255,255,.08);
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Arial,sans-serif;
+  --round:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+  --p-hub:#8FA3D9; --p-alp:#B39DDB; --p-fnd:#8CB4C9;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#07080d}
+body{position:relative;width:1512px;height:982px;overflow:hidden;font-family:var(--sans);color:var(--t1);
+  -webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1100px 680px at 16% 4%, rgba(92,84,200,.50), transparent 62%),
+    radial-gradient(900px 640px at 88% 12%, rgba(176,72,146,.34), transparent 60%),
+    radial-gradient(1000px 720px at 58% 108%, rgba(18,124,132,.32), transparent 60%),
+    linear-gradient(180deg,#141629 0%,#0c0d18 55%,#07080d 100%);}
+svg{display:block}
+.ic{width:16px;height:16px;flex:none}
+.amber{color:var(--amber)} .coral{color:var(--coral)} .mint{color:var(--mint)} .dim{color:var(--t2)} .faint{color:var(--t3)}
+
+/* ---------- menu bar (macOS 26, transparent) ---------- */
+.menubar{position:absolute;top:0;left:0;right:0;height:32px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 16px 0 20px;font-size:13px;color:rgba(255,255,255,.93);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.menubar .l,.menubar .r{display:flex;align-items:center;gap:19px}
+.menubar .app{font-weight:700}
+.menubar .apple{font-size:15px}
+.menubar .r svg{color:rgba(255,255,255,.93)}
+
+/* ---------- the notch-merged shape ---------- */
+.hw{position:absolute;top:0;width:185px;height:32px;background:#000;border-radius:0 0 10px 10px}
+.shape{position:absolute;top:0;background:#000;border-radius:0 0 var(--r) var(--r)}
+.shape::before,.shape::after{content:"";position:absolute;top:0;width:var(--s);height:var(--s)}
+.shape::before{left:calc(-1 * var(--s));background:radial-gradient(circle at 0 100%,transparent calc(var(--s) - .6px),#000 var(--s))}
+.shape::after{right:calc(-1 * var(--s));background:radial-gradient(circle at 100% 100%,transparent calc(var(--s) - .6px),#000 var(--s))}
+.rim{position:absolute;inset:0;border:1px solid rgba(255,255,255,.08);border-top:0;border-radius:inherit;pointer-events:none}
+.rim.amb{border-color:rgba(255,181,71,.32)}
+.lift{box-shadow:0 26px 60px -14px rgba(0,0,0,.78),0 4px 14px rgba(0,0,0,.35)}
+.cam{position:absolute;top:12px;left:50%;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#2b3654,#0b0f1a 70%);opacity:.9}
+/* band items hug the camera (12 pt gap from the notch edge) */
+.band{position:absolute;top:0;height:32px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap}
+.bl{right:calc(50% + 104.5px)} .br{left:calc(50% + 104.5px)}
+/* compact ears: 28 pt each */
+.eL,.eR{position:absolute;top:0;width:28px;height:32px;display:flex;align-items:center;justify-content:center;gap:2px}
+.eL{left:0} .eR{right:0}
+.cnt{font:600 13px/1 var(--round);font-variant-numeric:tabular-nums}
+
+/* ---------- shared bits ---------- */
+.kc{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border-radius:5px;
+  background:rgba(255,255,255,.10);box-shadow:inset 0 -1px 0 rgba(255,255,255,.05);font:600 10px/1 var(--sans);color:var(--t2);flex:none}
+.pv{display:inline-flex;align-items:center;height:15px;padding:0 5px;border-radius:4px;border:1px solid rgba(255,255,255,.17);
+  font-size:9.5px;font-weight:600;color:var(--t2);letter-spacing:.2px;flex:none}
+.tag{font-size:10.5px;font-weight:600;color:var(--t3);letter-spacing:.3px;flex:none}
+.dot{display:inline-block;width:6px;height:6px;border-radius:50%;flex:none}
+.sd{color:var(--t3)}
+.mono{font-family:var(--mono)}
+.btn{flex:1;height:30px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:7px;
+  font-size:12.5px;font-weight:600;background:rgba(255,255,255,.09);color:var(--t1)}
+.btn.pri{background:#F5F5F7;color:#000}
+.btn.pri .kc{background:rgba(0,0,0,.09);color:rgba(0,0,0,.55);box-shadow:none}
+.cmd{height:30px;border-radius:8px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between;
+  padding:0 10px;font:500 11.5px var(--mono);color:var(--t1)}
+.cmd .cwd{color:var(--t3);font-size:10.5px}
+.chip{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;white-space:nowrap;flex:none;border-radius:10px;background:var(--fill);font-size:11px;color:var(--t1)}
+.chip svg{width:12px;height:12px}
+
+/* ---------- expanded panel (Панель) ---------- */
+.seg{position:absolute;top:42px;left:18px;right:18px;height:26px;display:flex;align-items:center;gap:3px}
+.seg span.s{height:24px;padding:0 10px;border-radius:8px;font-size:11.5px;font-weight:500;color:var(--t2);display:flex;align-items:center;gap:5px}
+.seg span.s.on{background:var(--fill2);color:var(--t1)}
+.seg .n{color:var(--t3);font-variant-numeric:tabular-nums}
+.search{margin-left:auto;width:156px;height:24px;border-radius:8px;background:var(--fill);display:flex;align-items:center;gap:6px;padding:0 6px 0 8px;color:var(--t3);font-size:11.5px}
+.search svg{width:12px;height:12px}
+.search .kc{margin-left:auto;height:15px;min-width:15px;font-size:9.5px}
+.list{position:absolute;top:76px;left:8px;right:8px}
+.sh{height:24px;padding:0 10px 5px;display:flex;align-items:flex-end;font-size:11px;font-weight:600;color:var(--t3);letter-spacing:.2px}
+.sh .n{margin-left:6px;font-weight:500}
+.sh .aside{margin-left:auto;font-weight:500}
+.row{position:relative;height:46px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:12px}
+.row.sel{background:var(--fill)}
+.row .g{width:18px;display:flex;justify-content:center;flex:none}
+.row .g svg.ic{width:17px;height:17px}
+.mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.t{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap;min-width:0}
+.t .tx{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mt{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--t2);white-space:nowrap;min-width:0}
+.mt>*{flex:none}
+.mt>.fx{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mt .q{color:rgba(255,255,255,.84)}
+.rt{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.age{font:500 11px var(--mono);color:var(--t3);white-space:nowrap}
+.ctx{display:inline-flex;align-items:center;gap:3px;font:500 10.5px var(--mono);color:var(--t2)}
+.row.ch{height:40px;margin-left:26px}
+.row.ch .t{font-size:12.5px}
+.row.ch::before,.more::before{content:"";position:absolute;left:-7px;top:-20px;height:calc(50% + 20px);width:13px;
+  border-left:1px solid rgba(255,255,255,.15);border-bottom:1px solid rgba(255,255,255,.15);border-bottom-left-radius:7px}
+.row.ch.c1::before{top:-14px;height:calc(50% + 14px)}
+.more{position:relative;height:24px;margin-left:26px;padding-left:10px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--t3)}
+.more::before{top:-20px;height:calc(50% + 20px)}
+.sleep{height:28px;margin-top:2px;padding:0 10px;display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--t2)}
+.sleep .hy{margin-left:auto;color:var(--t3);font-size:11px}
+.foot{position:absolute;left:0;right:0;bottom:0;height:40px;border-top:1px solid var(--sep);display:flex;align-items:center;gap:14px;padding:0 18px;font-size:11px;color:var(--t2)}
+.meter{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.bar{width:38px;height:4px;border-radius:2px;background:rgba(255,255,255,.13);overflow:hidden}
+.bar i{display:block;height:100%;background:rgba(255,255,255,.62);border-radius:2px}
+.hints{margin-left:auto;display:flex;gap:9px;align-items:center;color:var(--t3);white-space:nowrap}
+.hints span{display:flex;gap:4px;align-items:center}
+
+/* ---------- frames (side vignettes) ---------- */
+.frame{position:absolute;width:440px;border-radius:14px;overflow:hidden;
+  background:
+    radial-gradient(420px 220px at 18% 0%, rgba(92,84,200,.40), transparent 70%),
+    radial-gradient(380px 220px at 100% 30%, rgba(176,72,146,.24), transparent 70%),
+    linear-gradient(180deg,#1a1c33,#0f1020);
+  box-shadow:0 0 0 1px rgba(255,255,255,.08),0 14px 34px -10px rgba(0,0,0,.6)}
+.mmb{position:absolute;top:0;left:0;right:0;height:32px;display:flex;justify-content:space-between;align-items:center;padding:0 12px;font-size:12px;color:rgba(255,255,255,.55)}
+.mmb .l,.mmb .r{display:flex;gap:12px;align-items:center}
+.mmb .r svg{color:rgba(255,255,255,.55)}
+.cap{position:absolute;left:14px;right:14px;bottom:10px;font-size:11px;line-height:1.38;color:var(--t2)}
+.cap b{display:flex;align-items:baseline;gap:7px;font-size:12px;font-weight:600;color:var(--t1);margin-bottom:2px}
+.cap b i{font-style:normal;font-weight:500;color:var(--t3);font-size:10.5px}
+.glass{background:rgba(24,24,32,.46);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.24),inset 0 1px 0 rgba(255,255,255,.14),0 8px 22px rgba(0,0,0,.38)}
+
+/* ---------- card internals ---------- */
+.crumb{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--t2);white-space:nowrap}
+.qtext{font:600 15px/21px var(--sans);color:var(--t1)}
+.opt{height:46px;border-radius:12px;background:rgba(255,255,255,.055);display:flex;align-items:center;gap:11px;padding:0 12px;margin-top:6px}
+.opt.focus{background:rgba(255,255,255,.10);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.opt .kc{min-width:20px;height:20px;font-size:11px;color:var(--t1);background:rgba(255,255,255,.12)}
+.opt .ol{font-size:13px;font-weight:500;color:var(--t1)}
+.opt .od{font-size:11px;color:var(--t2);margin-top:2px}
+.field{height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.035);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--t3);font-size:12px;margin-top:10px}
+
+/* ---------- info block ---------- */
+.under{position:absolute;left:466px;width:580px;top:618px;text-align:center;font-size:11px;color:var(--t3)}
+.info{position:absolute;left:476px;top:652px;width:560px}
+.brand{display:flex;align-items:baseline;gap:10px}
+.wm{font:700 30px/1 var(--sans);letter-spacing:-.6px}
+.wm2{font-size:13px;color:var(--t3)}
+.tagline{margin-top:9px;font-size:13px;color:var(--t2);line-height:1.45}
+.cols{margin-top:16px;display:grid;grid-template-columns:1.08fr .92fr 1fr;gap:16px}
+.col h4{font-size:11px;font-weight:600;color:var(--t3);margin-bottom:6px;letter-spacing:.2px}
+.li{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--t2);height:21px;white-space:nowrap}
+.li b{color:var(--t1);font-weight:500}
+.li .kc{min-width:30px}
+</style>
+</head>
+<body>
+
+<!-- ======= SF-Symbols-like glyphs (original drawings) ======= -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="g-q" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.3" fill="currentColor"/><path d="M5.9 6.1a2.15 2.15 0 1 1 3.3 1.8c-.75.45-1.2.85-1.2 1.6v.3" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="11.9" r="1" fill="#000"/></symbol>
+    <symbol id="g-hand" viewBox="0 0 16 16"><g fill="currentColor"><rect x="4.3" y="3.6" width="1.8" height="6.4" rx=".9"/><rect x="6.35" y="1.9" width="1.8" height="7.6" rx=".9"/><rect x="8.4" y="2.4" width="1.8" height="7.2" rx=".9"/><rect x="10.45" y="3.8" width="1.8" height="6" rx=".9"/><rect x="4.3" y="7.2" width="7.95" height="7.4" rx="3.3"/><rect x="2.2" y="7.4" width="1.8" height="4.8" rx=".9" transform="rotate(-32 3.1 9.8)"/></g></symbol>
+    <symbol id="g-plan" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 3.9l1.2 1.2 2-2.3"/><path d="M1.8 8.4l1.2 1.2 2-2.3"/><path d="M7.4 4h6.8M7.4 8.5h6.8M7.4 13h6.8"/></g><circle cx="3.2" cy="12.9" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="g-tri" viewBox="0 0 16 16"><path d="M8 1.5c.5 0 .95.27 1.2.72l5.75 10.3c.5.9-.15 2-1.2 2H2.25c-1.05 0-1.7-1.1-1.2-2L6.8 2.22C7.05 1.77 7.5 1.5 8 1.5z" fill="currentColor"/><rect x="7.15" y="5.3" width="1.7" height="4.9" rx=".85" fill="#000"/><circle cx="8" cy="12.1" r="1" fill="#000"/></symbol>
+    <symbol id="g-check" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.3" fill="currentColor"/><path d="M4.9 8.2l2.1 2.1 4.1-4.5" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-orbit" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/><circle cx="8" cy="2.4" r="2.1" fill="currentColor"/></symbol>
+    <symbol id="g-moon" viewBox="0 0 16 16"><path d="M10.6 1.6a6.6 6.6 0 1 0 3.9 9.6A5.4 5.4 0 0 1 10.6 1.6z" fill="currentColor"/></symbol>
+    <symbol id="g-dots" viewBox="0 0 16 16"><g fill="currentColor"><circle cx="3.2" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="12.8" cy="8" r="1.4"/></g></symbol>
+    <symbol id="g-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.4 10.4l3.6 3.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="g-chev-d" viewBox="0 0 16 16"><path d="M4 6.2l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-chev-r" viewBox="0 0 16 16"><path d="M6.2 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-pencil" viewBox="0 0 16 16"><path d="M10.8 2.6l2.6 2.6-7.6 7.6-3.3.7.7-3.3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+    <symbol id="g-open" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.3 9.7l4-4M6.8 5.6h3.6v3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-gauge" viewBox="0 0 16 16"><path d="M2.2 11.8a6 6 0 1 1 11.6 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M8 10.6l3-3.9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="10.6" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="g-wifi" viewBox="0 0 16 16"><path d="M1.5 6.2a9.5 9.5 0 0 1 13 0M3.9 8.7a6 6 0 0 1 8.2 0M6.3 11.1a2.6 2.6 0 0 1 3.4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1" fill="currentColor"/></symbol>
+    <symbol id="g-batt" viewBox="0 0 26 14"><rect x=".75" y=".75" width="21.5" height="12.5" rx="3.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2"/><rect x="2.6" y="2.6" width="15.2" height="8.8" rx="2" fill="currentColor"/><rect x="23.3" y="4.8" width="1.8" height="4.4" rx=".9" fill="currentColor" fill-opacity=".55"/></symbol>
+    <symbol id="g-cc" viewBox="0 0 16 16"><rect x="1" y="2.2" width="14" height="5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="12.4" cy="4.7" r="1.5" fill="currentColor"/><rect x="1" y="8.8" width="14" height="5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="3.6" cy="11.3" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="g-cal" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="11.4" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.8 6.4h12.4M5.2 1.6v2.4M10.8 1.6v2.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<!-- ======================= REAL MENU BAR ======================= -->
+<div class="menubar">
+  <div class="l"><span class="app">bb</span><span>Файл</span><span>Правка</span><span>Вид</span><span>Тред</span><span>Окно</span><span>Справка</span></div>
+  <div class="r">
+    <span style="display:flex;align-items:center;gap:6px"><svg class="ic" style="width:14px;height:14px"><use href="#g-cal"/></svg>Созвон с отелями · 25 мин</span>
+    <svg class="ic"><use href="#g-wifi"/></svg>
+    <svg style="width:25px;height:13px"><use href="#g-batt"/></svg>
+    <svg class="ic"><use href="#g-cc"/></svg>
+    <span>Пт 11 дек. 17:42</span>
+  </div>
+</div>
+
+<!-- ======================= HERO: expanded panel hanging from the real notch ======================= -->
+<div class="shape lift" style="left:476px;width:560px;height:606px;--s:10px;--r:26px">
+  <div class="rim"></div>
+  <div class="cam"></div>
+  <!-- band: the ears grew into the header -->
+  <div class="band bl amber"><svg class="ic"><use href="#g-q"/></svg><span>2 ждут</span></div>
+  <div class="band br dim"><span>2 работают</span><svg class="ic" style="width:14px;height:14px;margin-left:8px;color:var(--t3)"><use href="#g-dots"/></svg></div>
+
+  <div class="seg">
+    <span class="s on">Все <span class="n">12</span></span>
+    <span class="s">Ждут <span class="n">2</span></span>
+    <span class="s">Работают <span class="n">2</span></span>
+    <span class="s">Готово <span class="n">2</span></span>
+    <div class="search"><svg><use href="#g-search"/></svg><span>Поиск по тредам</span><span class="kc">/</span></div>
+  </div>
+
+  <div class="list">
+    <div class="sh">Ждут тебя<span class="n">2</span></div>
+
+    <div class="row sel">
+      <div class="g amber"><svg class="ic"><use href="#g-q"/></svg></div>
+      <div class="mid">
+        <div class="t"><span class="tx">Судья r1 · таймаут</span></div>
+        <div class="mt"><i class="dot" style="background:var(--p-alp)"></i><span>Alpina AI</span><span class="sd">·</span><span>из research: Judge eval harness</span><span class="sd">·</span><span class="fx q">Поднять таймаут до 120 с?</span></div>
+      </div>
+      <div class="rt"><span class="age">ждёт 3 мин</span><span class="kc">Space</span></div>
+    </div>
+
+    <div class="row">
+      <div class="g amber"><svg class="ic"><use href="#g-hand"/></svg></div>
+      <div class="mid">
+        <div class="t"><span class="tag">fix</span><span class="tx">worktree merge conflict</span><span class="pv">Claude</span></div>
+        <div class="mt"><i class="dot" style="background:var(--p-fnd)"></i><span>Foundeo</span><span class="sd">·</span><span class="fx mono q" style="font-size:10.5px">git merge origin/main --no-edit</span></div>
+      </div>
+      <div class="rt"><span class="age">ждёт 1 мин</span></div>
+    </div>
+
+    <div class="sh" style="margin-top:4px">Работают<span class="n">2</span></div>
+
+    <div class="row">
+      <div class="g">
+        <svg width="18" height="18" viewBox="0 0 18 18"><g transform="rotate(-90 9 9)" fill="none" stroke-width="2.4">
+          <circle cx="9" cy="9" r="7" pathLength="12" stroke="rgba(255,255,255,.18)" stroke-dasharray=".74 .26"/>
+          <circle cx="9" cy="9" r="7" pathLength="12" stroke="#5CE0A8" stroke-dasharray=".74 .26 .74 .26 .74 .26 .74 .26 .74 .26 .74 .26 .74 5.26"/>
+          <circle cx="9" cy="9" r="7" pathLength="12" stroke="#FF6B5E" stroke-dasharray="0 7 .74 4.26"/>
+          <circle cx="9" cy="9" r="7" pathLength="12" stroke="rgba(255,255,255,.86)" stroke-dasharray="0 8 .74 .26 .74 2.26"/>
+        </g></svg>
+      </div>
+      <div class="mid">
+        <div class="t"><span class="tag">ops</span><span class="tx">Review pending tasks and releases</span></div>
+        <div class="mt"><i class="dot" style="background:var(--p-hub)"></i><span>Рабочий хаб</span><span class="sd">·</span><span class="fx">7/12 готово · 2 работают · 1 сбой</span></div>
+      </div>
+      <div class="rt"><span class="age">48 мин</span><svg class="ic" style="width:12px;height:12px;color:var(--t3)"><use href="#g-chev-d"/></svg></div>
+    </div>
+
+    <div class="row ch c1">
+      <div class="g dim"><svg class="ic" style="width:15px;height:15px;transform:rotate(130deg)"><use href="#g-orbit"/></svg></div>
+      <div class="mid">
+        <div class="t"><span class="tx">Alpina AI · OpenRouter → MR</span></div>
+        <div class="mt"><i class="dot" style="background:var(--p-alp)"></i><span class="fx">Запускает <span class="mono" style="font-size:10.5px">npm test</span></span>
+          <span class="ctx"><svg width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2"/><circle cx="6" cy="6" r="4.5" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2" pathLength="100" stroke-dasharray="71 29" transform="rotate(-90 6 6)"/></svg>71 %</span></div>
+      </div>
+      <div class="rt"><span class="age">6 мин</span></div>
+    </div>
+
+    <div class="row ch">
+      <div class="g dim"><svg class="ic" style="width:15px;height:15px;transform:rotate(250deg)"><use href="#g-orbit"/></svg></div>
+      <div class="mid">
+        <div class="t"><span class="tx">Alpina AI · Prompt cache → MR</span></div>
+        <div class="mt"><i class="dot" style="background:var(--p-alp)"></i><span class="fx">Правит <span class="mono" style="font-size:10.5px">src/cache/keys.ts</span></span></div>
+      </div>
+      <div class="rt"><span class="age">4 мин</span></div>
+    </div>
+
+    <div class="more"><span>ещё 10: 7 готово, 2 в очереди, 1 сбой</span><svg class="ic" style="width:11px;height:11px"><use href="#g-chev-r"/></svg></div>
+
+    <div class="row">
+      <div class="g dim"><svg class="ic" style="transform:rotate(40deg)"><use href="#g-orbit"/></svg></div>
+      <div class="mid">
+        <div class="t"><span class="tag">ops</span><span class="tx">Reschedule overdue Asana tasks</span></div>
+        <div class="mt"><i class="dot" style="background:var(--p-hub)"></i><span>Рабочий хаб</span><span class="sd">·</span><span class="fx">Asana: переносит 4 из 12 задач</span></div>
+      </div>
+      <div class="rt"><span class="age">2 мин</span></div>
+    </div>
+
+    <div class="sh" style="margin-top:4px">Готово<span class="n">2</span></div>
+
+    <div class="row">
+      <div class="g mint"><svg class="ic"><use href="#g-check"/></svg></div>
+      <div class="mid">
+        <div class="t"><span class="tag">ops</span><span class="tx">Сводка встречи с отелями</span></div>
+        <div class="mt"><i class="dot" style="background:var(--p-hub)"></i><span>Рабочий хаб</span><span class="sd">·</span><span class="fx">6 задач создано в Asana, 2 письма — черновики</span></div>
+      </div>
+      <div class="rt"><span class="age">14 мин назад</span></div>
+    </div>
+
+    <div class="row">
+      <div class="g mint"><svg class="ic"><use href="#g-check"/></svg></div>
+      <div class="mid">
+        <div class="t"><span class="tag">research</span><span class="tx">OpenRouter latency vs cost</span></div>
+        <div class="mt"><i class="dot" style="background:var(--p-alp)"></i><span>Alpina AI</span><span class="sd">·</span><span class="fx">Таблица: 9 моделей, лучшая по цене — 4-я</span></div>
+      </div>
+      <div class="rt"><span class="age">25 мин назад</span></div>
+    </div>
+
+    <div class="sleep"><svg class="ic" style="width:12px;height:12px;color:var(--t3)"><use href="#g-chev-r"/></svg><span>Спят</span><span class="faint">6 тредов</span><span class="hy">14 тредов без дела дольше 7 дн · Убрать…</span></div>
+  </div>
+
+  <div class="foot">
+    <span class="meter">Codex · 5 ч <span class="bar"><i style="width:62%"></i></span><span class="mono">62 %</span><span class="faint">↻ 19:10</span></span>
+    <span class="meter">Claude · 7 дн <span class="bar"><i style="width:41%"></i></span><span class="mono">41 %</span></span>
+    <span class="hints"><span><span class="kc">⏎</span>открыть</span><span><span class="kc">E</span>прочитано</span></span>
+  </div>
+</div>
+
+<div class="under">Панель: клик, свайп вниз или ⌃⌥K · семья — одна строка с кольцом · блокер ребёнка — наверху</div>
+
+<!-- ======================= INFO BLOCK ======================= -->
+<div class="info">
+  <div class="brand"><span class="wm">Кивок</span><span class="wm2">Kivok · спокойная чёлка для bb · концепт «Calm glance»</span></div>
+  <p class="tagline">Невидим, пока ничего не важно. Кивает один раз, когда ты нужен.<br>Отвечаешь одним нажатием — фокус остаётся в твоём приложении.</p>
+  <div class="cols">
+    <div class="col">
+      <h4>Состояния: цвет + форма</h4>
+      <div class="li"><span class="amber" style="display:flex;gap:3px"><svg class="ic" style="width:13px;height:13px"><use href="#g-q"/></svg><svg class="ic" style="width:13px;height:13px"><use href="#g-hand"/></svg><svg class="ic" style="width:13px;height:13px"><use href="#g-plan"/></svg></span><b>Ждёт тебя</b> — янтарь</div>
+      <div class="li"><svg class="ic coral" style="width:13px;height:13px"><use href="#g-tri"/></svg><b>Сбой</b> — коралл, только корни</div>
+      <div class="li"><svg class="ic mint" style="width:13px;height:13px"><use href="#g-check"/></svg><b>Готово</b> — мята, 30 мин в ушках</div>
+      <div class="li"><svg class="ic dim" style="width:13px;height:13px;transform:rotate(60deg)"><use href="#g-orbit"/></svg><b>Работает</b> — без цвета</div>
+      <div class="li"><svg width="13" height="13" viewBox="0 0 18 18"><g transform="rotate(-90 9 9)" fill="none" stroke-width="2.6"><circle cx="9" cy="9" r="7" pathLength="12" stroke="rgba(255,255,255,.2)" stroke-dasharray=".74 .26"/><circle cx="9" cy="9" r="7" pathLength="12" stroke="#5CE0A8" stroke-dasharray=".74 .26 .74 .26 .74 .26 .74 8.26"/><circle cx="9" cy="9" r="7" pathLength="12" stroke="#FFB547" stroke-dasharray="0 4 .74 7.26"/></g></svg><b>Семья</b> — кольцо из сегментов</div>
+      <div class="li"><svg class="ic faint" style="width:12px;height:12px"><use href="#g-moon"/></svg><b>Тишина</b> — видно, но не слышно</div>
+    </div>
+    <div class="col">
+      <h4>Клавиши (всего 20)</h4>
+      <div class="li"><span class="kc">⌃⌥K</span>открыть / ответить</div>
+      <div class="li"><span class="kc">1–9</span>вариант ответа</div>
+      <div class="li"><span class="kc">⏎</span>разрешить · открыть</div>
+      <div class="li"><span class="kc">⌘⌫</span>отклонить</div>
+      <div class="li"><span class="kc">R</span>ответить / направить</div>
+      <div class="li"><span class="kc">E</span>прочитано · <span class="kc" style="min-width:17px">A</span> архив</div>
+    </div>
+    <div class="col">
+      <h4>Движение и звук</h4>
+      <div class="li"><b>Кивок:</b> 6 pt, 420 мс, 1 раз</div>
+      <div class="li">Пружина 0,45 с / 0,82</div>
+      <div class="li">Покой: ноль анимаций</div>
+      <div class="li">3 звука: кивок, готово, сбой</div>
+      <div class="li">Дети молчат за семью</div>
+      <div class="li">Замок и показ — тишина</div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= LEFT COLUMN ======================= -->
+
+<!-- 1. Покой -->
+<div class="frame" style="left:24px;top:48px;height:84px">
+  <div class="mmb"><div class="l"><b style="color:rgba(255,255,255,.75)">bb</b><span>Файл</span></div><div class="r"><svg style="width:21px;height:11px"><use href="#g-batt"/></svg><span>17:42</span></div></div>
+  <div class="hw" style="left:127.5px"><div class="cam"></div></div>
+  <div class="cap"><b>Покой<i>compact idle · dormant</i></b>Ничего не ждёт и не работает — ни пикселя сверх «железа».</div>
+</div>
+
+<!-- 2. Фон -->
+<div class="frame" style="left:24px;top:144px;height:84px">
+  <div class="mmb"><div class="l"><b style="color:rgba(255,255,255,.75)">bb</b><span>Файл</span></div><div class="r"><svg style="width:21px;height:11px"><use href="#g-batt"/></svg><span>17:42</span></div></div>
+  <div class="shape" style="left:99.5px;width:241px;height:32px;--s:6px;--r:10px">
+    <div class="cam"></div>
+    <div class="eL dim"><svg class="ic" style="width:15px;height:15px;transform:rotate(130deg)"><use href="#g-orbit"/></svg></div>
+    <div class="eR dim"><span class="cnt">2</span></div>
+  </div>
+  <div class="cap"><b>Фон: работают 2<i>compact idle · ambient</i></b>Без цвета: точка на орбите шагает, только когда агент действует.</div>
+</div>
+
+<!-- 3. Ждут тебя + кивок -->
+<div class="frame" style="left:24px;top:240px;height:150px">
+  <div class="mmb"><div class="l"><b style="color:rgba(255,255,255,.75)">bb</b><span>Файл</span></div><div class="r"><svg style="width:21px;height:11px"><use href="#g-batt"/></svg><span>17:42</span></div></div>
+  <div class="shape" style="left:99.5px;width:241px;height:32px;--s:6px;--r:10px">
+    <div class="cam"></div>
+    <div class="eL amber"><svg class="ic"><use href="#g-q"/></svg></div>
+    <div class="eR amber"><span class="cnt">2</span></div>
+  </div>
+  <!-- nod timeline -->
+  <div style="position:absolute;left:24px;right:24px;top:47px;height:1px;background:rgba(255,255,255,.16)"></div>
+  <div class="shape" style="top:48px;left:28px;width:104px;height:16px;--s:3px;--r:6px">
+    <div style="position:absolute;left:9px;top:4px;width:8px;height:8px;border-radius:50%;background:var(--amber)"></div>
+    <div style="position:absolute;right:9px;top:2px;font:600 9px/12px var(--round);color:var(--amber)">2</div>
+  </div>
+  <div class="shape" style="top:48px;left:168px;width:104px;height:22px;--s:3px;--r:7px">
+    <div class="rim amb" style="border-color:rgba(255,181,71,.7)"></div>
+    <div style="position:absolute;left:9px;top:9px;width:8px;height:8px;border-radius:50%;background:var(--amber)"></div>
+    <div style="position:absolute;right:9px;top:7px;font:600 9px/12px var(--round);color:var(--amber)">2</div>
+  </div>
+  <div class="shape" style="top:48px;left:308px;width:104px;height:16px;--s:3px;--r:6px">
+    <div style="position:absolute;left:9px;top:4px;width:8px;height:8px;border-radius:50%;background:var(--amber)"></div>
+    <div style="position:absolute;right:9px;top:2px;font:600 9px/12px var(--round);color:var(--amber)">2</div>
+  </div>
+  <div style="position:absolute;top:76px;left:28px;width:104px;text-align:center;font-size:10px;color:var(--t3)">0 мс</div>
+  <div style="position:absolute;top:76px;left:148px;width:144px;text-align:center;font-size:10px;color:var(--t2)">120 мс · вниз на 6 pt</div>
+  <div style="position:absolute;top:76px;left:308px;width:104px;text-align:center;font-size:10px;color:var(--t3)">420 мс · на месте</div>
+  <div class="cap"><b>Ждут тебя: 2 · кивок<i>compact · 2 need you</i></b>Чёлка кивает один раз и замирает. Значок держится, пока не ответишь.</div>
+</div>
+
+<!-- 4. Готово — моргание -->
+<div class="frame" style="left:24px;top:402px;height:136px">
+  <div class="shape lift" style="left:30px;width:380px;height:80px;--s:8px;--r:18px">
+    <div class="rim"></div><div class="cam"></div>
+    <div class="band bl mint"><svg class="ic"><use href="#g-check"/></svg></div>
+    <div class="band br faint" style="font-weight:500;font-size:11px">за 14 мин</div>
+    <div style="position:absolute;left:16px;right:16px;top:38px;display:flex;align-items:center;gap:10px">
+      <div style="flex:1;min-width:0">
+        <div class="t"><span class="tag">ops</span><span class="tx">Сводка встречи с отелями</span></div>
+        <div class="mt" style="margin-top:3px"><span class="fx">Готово · 6 задач создано в Asana, 2 письма — черновики</span></div>
+      </div>
+      <span class="kc">E</span><span class="kc">⏎</span>
+    </div>
+  </div>
+  <div class="cap"><b>Готово — «моргание»<i>completion toast</i></b>4 с под чёлкой и обратно в ушки. Только корни и семьи целиком.</div>
+</div>
+
+<!-- 5. Тишина -->
+<div class="frame" style="left:24px;top:550px;height:84px">
+  <div class="mmb"><div class="l"><b style="color:rgba(255,255,255,.75)">bb</b><span>Файл</span></div><div class="r"><svg style="width:21px;height:11px"><use href="#g-batt"/></svg><span>17:42</span></div></div>
+  <div class="shape" style="left:99.5px;width:241px;height:32px;--s:6px;--r:10px">
+    <div class="cam"></div>
+    <div class="eL amber"><svg class="ic"><use href="#g-q"/></svg></div>
+    <div class="eR"><svg class="ic faint" style="width:8px;height:8px"><use href="#g-moon"/></svg><span class="cnt amber">2</span></div>
+  </div>
+  <div class="cap"><b>Тишина до 19:00<i>quiet · DND</i></b>Ни звука, ни кивка, ни полосок — только значок в ушках.</div>
+</div>
+
+<!-- 6. Пока тебя не было -->
+<div class="frame" style="left:24px;top:646px;height:136px">
+  <div class="shape lift" style="left:18px;width:404px;height:78px;--s:8px;--r:20px">
+    <div class="rim"></div><div class="cam"></div>
+    <div class="band bl amber"><svg class="ic"><use href="#g-q"/></svg></div>
+    <div class="band br faint" style="font-weight:500;font-size:11px">47 мин</div>
+    <div style="position:absolute;left:16px;right:16px;top:38px;display:flex;align-items:center;gap:6px">
+      <span style="font-size:12.5px;font-weight:600;margin-right:4px;white-space:nowrap;flex:none">Пока тебя не было</span>
+      <span class="chip"><svg class="amber"><use href="#g-q"/></svg>2 ждут</span>
+      <span class="chip"><svg class="mint"><use href="#g-check"/></svg>3 готово</span>
+      <span class="chip"><svg class="coral"><use href="#g-tri"/></svg>1 сбой</span>
+      <span class="kc" style="margin-left:auto">⏎</span>
+    </div>
+  </div>
+  <div class="cap"><b>Пока тебя не было<i>after lock · quiet · fullscreen</i></b>Одна сводка на 6 с вместо очереди из десятков уведомлений.</div>
+</div>
+
+<!-- 7. Полный экран -->
+<div class="frame" style="left:24px;top:794px;height:88px;background:linear-gradient(180deg,#000 0,#000 32px,#1d2231 32px,#141823 100%)">
+  <div class="shape" style="left:99.5px;width:241px;height:32px;--s:6px;--r:10px">
+    <div class="cam"></div>
+    <div class="eL amber"><svg class="ic"><use href="#g-q"/></svg></div>
+    <div class="eR amber"><span class="cnt">2</span></div>
+  </div>
+  <div class="cap"><b>Полный экран<i>fullscreen app</i></b>Ушки тонут в чёрной полосе — виден только значок.</div>
+</div>
+
+<!-- ======================= RIGHT COLUMN ======================= -->
+
+<!-- 8. Разрешение: кивок + полоска -->
+<div class="frame" style="left:1048px;top:48px;height:222px">
+  <div class="shape lift" style="left:18px;width:404px;height:164px;--s:8px;--r:22px">
+    <div class="rim amb"></div><div class="cam"></div>
+    <div class="band bl amber"><svg class="ic"><use href="#g-hand"/></svg></div>
+    <div class="band br faint" style="font-weight:500;font-size:11px">1 из 2</div>
+    <div style="position:absolute;left:16px;right:16px;top:40px">
+      <div class="t" style="justify-content:space-between"><span style="display:flex;gap:6px;align-items:center;min-width:0"><span class="tag">fix</span><span class="tx">worktree merge conflict</span></span><span class="pv">Claude</span></div>
+      <div class="mt" style="margin-top:4px"><span>Хочет выполнить команду</span><span class="sd">·</span><i class="dot" style="background:var(--p-fnd)"></i><span>Foundeo</span><span class="sd">·</span><span class="faint">ждёт 1 мин</span></div>
+      <div class="cmd" style="margin-top:10px"><span><span class="faint">$</span> git merge origin/main --no-edit</span><span class="cwd">foundeo-platform</span></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <div class="btn">Отклонить <span class="kc">⌘⌫</span></div>
+        <div class="btn">На сессию <span class="kc">⌥⏎</span></div>
+        <div class="btn pri">Разрешить <span class="kc">⏎</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="cap"><b>Запрос разрешения: кивок + полоска<i>approval alert</i></b>Кнопки работают без фокуса. Через 10 с полоска сворачивается в ушки — запрос не теряется.</div>
+</div>
+
+<!-- 9. Карточка вопроса (масштаб 76 %) -->
+<div class="frame" style="left:1048px;top:282px;height:334px">
+  <div style="position:absolute;left:0;top:0;width:580px;height:388px;transform:scale(.7586);transform-origin:0 0">
+    <div class="mmb" style="font-size:12px"><div class="l"><b style="color:rgba(255,255,255,.75)">bb</b><span>Файл</span><span>Правка</span></div><div class="r"><svg style="width:21px;height:11px"><use href="#g-batt"/></svg><span>17:42</span></div></div>
+    <div class="shape lift" style="left:10px;width:560px;height:372px;--s:10px;--r:26px">
+      <div class="rim amb"></div><div class="cam"></div>
+      <div class="band bl amber"><svg class="ic"><use href="#g-q"/></svg><span>Вопрос</span></div>
+      <div class="band br faint" style="font-weight:500;font-size:11.5px;gap:10px"><span>1 из 2</span><span style="display:flex;gap:2px;color:var(--t2)"><svg class="ic" style="width:12px;height:12px;transform:scaleX(-1)"><use href="#g-chev-r"/></svg><svg class="ic" style="width:12px;height:12px"><use href="#g-chev-r"/></svg></span></div>
+      <div style="position:absolute;left:18px;right:18px;top:44px">
+        <div class="crumb"><i class="dot" style="background:var(--p-alp)"></i><span>Alpina AI</span><span class="sd">›</span><span>research: Judge eval harness</span><span class="sd">›</span><span style="color:var(--t1)">Судья r1 · таймаут</span><span class="age" style="margin-left:auto">ждёт 3 мин</span></div>
+        <div class="qtext" style="margin-top:12px">Судья r1 упирается в таймаут 60 с на 14 из 40 кейсов. Что делаем?</div>
+        <div style="margin-top:8px">
+          <div class="opt focus"><span class="kc">1</span><div><div class="ol">Поднять таймаут до 120 с</div><div class="od">Прогон займёт ~25 мин вместо 15</div></div></div>
+          <div class="opt"><span class="kc">2</span><div><div class="ol">Пропустить медленные кейсы</div><div class="od">14 кейсов попадут в отчёт как «нет ответа»</div></div></div>
+          <div class="opt"><span class="kc">3</span><div><div class="ol">Сменить модель судьи на быструю</div><div class="od">Быстрее, но оценки будут грубее</div></div></div>
+        </div>
+        <div class="field"><svg class="ic" style="width:13px;height:13px"><use href="#g-pencil"/></svg><span>Свой ответ…</span><span class="kc" style="margin-left:auto">R</span></div>
+        <div style="display:flex;align-items:center;margin-top:14px;font-size:12px;color:var(--t3)">
+          <span style="display:flex;gap:6px;align-items:center"><span class="kc">⎋</span>позже</span>
+          <span style="margin-left:auto;display:flex;gap:6px;align-items:center;color:var(--t2)"><svg class="ic" style="width:13px;height:13px"><use href="#g-open"/></svg>Открыть в bb <span class="kc">O</span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cap"><b>Карточка вопроса<i>question card · масштаб 76 %</i></b>⌃⌥K → «1» — и ответ ушёл. Карточка сжимается в ✓ и показывает следующий запрос.</div>
+</div>
+
+<!-- 10. Взгляд (наведение) -->
+<div class="frame" style="left:1048px;top:628px;height:196px">
+  <div class="shape lift" style="left:18px;width:404px;height:140px;--s:8px;--r:20px">
+    <div class="rim"></div><div class="cam"></div>
+    <div class="band bl amber"><svg class="ic"><use href="#g-q"/></svg><span>2 ждут</span></div>
+    <div class="band br dim" style="font-weight:500"><svg class="ic" style="width:14px;height:14px;transform:rotate(130deg)"><use href="#g-orbit"/></svg><span>2 работают</span></div>
+    <div style="position:absolute;left:10px;right:10px;top:40px">
+      <div style="height:30px;display:flex;align-items:center;gap:9px;padding:0 6px">
+        <svg class="ic amber" style="width:14px;height:14px"><use href="#g-q"/></svg>
+        <span style="font-size:12.5px;font-weight:600;flex:none">Судья r1 · таймаут</span>
+        <span style="font-size:11.5px;color:var(--t2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Поднять таймаут до 120 с?</span>
+        <span class="age">3 мин</span>
+      </div>
+      <div style="height:30px;display:flex;align-items:center;gap:9px;padding:0 6px">
+        <svg class="ic amber" style="width:14px;height:14px"><use href="#g-hand"/></svg>
+        <span style="font-size:12.5px;font-weight:600;flex:none"><span class="tag">fix</span> worktree merge…</span>
+        <span class="mono" style="font-size:10.5px;color:var(--t2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">git merge origin/main</span>
+        <span class="age">1 мин</span>
+      </div>
+      <div style="height:30px;display:flex;align-items:center;gap:9px;padding:0 6px">
+        <svg width="14" height="14" viewBox="0 0 18 18"><g transform="rotate(-90 9 9)" fill="none" stroke-width="2.6"><circle cx="9" cy="9" r="7" pathLength="12" stroke="rgba(255,255,255,.18)" stroke-dasharray=".74 .26"/><circle cx="9" cy="9" r="7" pathLength="12" stroke="#5CE0A8" stroke-dasharray=".74 .26 .74 .26 .74 .26 .74 .26 .74 .26 .74 .26 .74 5.26"/><circle cx="9" cy="9" r="7" pathLength="12" stroke="#FF6B5E" stroke-dasharray="0 7 .74 4.26"/><circle cx="9" cy="9" r="7" pathLength="12" stroke="rgba(255,255,255,.86)" stroke-dasharray="0 8 .74 .26 .74 2.26"/></g></svg>
+        <span style="font-size:12.5px;font-weight:600;flex:none"><span class="tag">ops</span> Review pending tasks…</span>
+        <span style="font-size:11.5px;color:var(--t2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">7/12 · 2 работают</span>
+        <span class="age">48 мин</span>
+      </div>
+    </div>
+  </div>
+  <div class="cap"><b>Взгляд — наведение 150 мс<i>hover peek</i></b>Три самых срочных строки. Наведение не открывает bb, не отмечает прочитанным, не берёт фокус.</div>
+</div>
+
+<!-- 11. Внешний дисплей -->
+<div class="frame" style="left:1048px;top:836px;height:108px">
+  <div class="mmb"><div class="l"><b style="color:rgba(255,255,255,.75)">bb</b><span>Файл</span><span>Правка</span><span>Вид</span><span>Окно</span></div><div class="r"><svg class="ic" style="width:13px;height:13px"><use href="#g-wifi"/></svg><svg style="width:21px;height:11px"><use href="#g-batt"/></svg><span>Пт 17:42</span></div></div>
+  <div class="glass" style="position:absolute;top:38px;left:50%;transform:translateX(-50%);height:26px;border-radius:13px;display:flex;align-items:center;gap:7px;padding:0 12px 0 8px;font-size:12px;white-space:nowrap">
+    <svg class="ic amber" style="width:15px;height:15px"><use href="#g-q"/></svg><span class="cnt amber" style="font-size:12.5px">2</span>
+    <span style="width:1px;height:12px;background:rgba(255,255,255,.18)"></span>
+    <span style="font-weight:600">Судья r1 · таймаут</span><span class="age">3 мин</span>
+  </div>
+  <div class="cap"><b>Внешний дисплей — капсула<i>external display</i></b>Стеклянная капсула под строкой меню; никакой «фальшивой чёлки».</div>
+</div>
+
+</body>
+</html>
