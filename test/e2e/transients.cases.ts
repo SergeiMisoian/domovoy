@@ -10,6 +10,20 @@ import type { Snapshot } from '../../src/contract/v1.ts'
 
 const criterion = evidenceFile(import.meta.filename)
 
+criterion('P0-14', 'one toast including the last family even when no work remains', async ({ note }) => {
+  const e2e = await E2E.boot()
+  try {
+    await e2e.play(findScenario('toast-batch')!)
+    const toasts = e2e.helper!.transientsOf('toast')
+    note(JSON.stringify(toasts.map(({ at, value }) => ({ at, count: value.items.length, cue: value.cue }))))
+    assert.equal(toasts.length, 1)
+    assert.equal(toasts[0]!.value.cue, 'done')
+    assert.deepEqual(toasts[0]!.value.items.map((item) => item.familyId).sort(), ['thr_bridge', 'thr_landing', 'thr_overdue'])
+  } finally {
+    await e2e.close()
+  }
+})
+
 describe('P0-14 three completions within 20 s while another family runs', () => {
   let e2e: E2E
   let toasted: Snapshot | null = null

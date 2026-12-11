@@ -217,7 +217,7 @@ describe('completion (SPEC §10.4, §6.6)', () => {
     return [...rows, ...extra]
   }
 
-  it('a 6-child fan-out is one row; its last child settling → after 2.5 s one toast with the Итог and one cue; children never chime', async () => {
+  it('a 6-child fan-out is one row; after the settle and batch window one toast with the Итог and one cue; children never chime', async () => {
     const w = await start({ rows: fanOut(6), outputs: { fan: 'Готово: прогнал 6 судей.\n\nhttps://github.com/o/r/pull/412' } })
     const before = snapshotOf(w)
     assert.equal(before.families.length, 1)
@@ -227,6 +227,8 @@ describe('completion (SPEC §10.4, §6.6)', () => {
     await w.timers.advance(2_400)
     assert.equal(w.transients.length, 0, 'settle window')
     await w.timers.advance(4_000)
+    assert.equal(w.transients.length, 0, 'the batch stays open for other completions')
+    await w.timers.advance(20_000)
     assert.deepEqual(kinds(w), ['toast'])
     const toast = w.transients[0]
     assert.ok(toast?.kind === 'toast')

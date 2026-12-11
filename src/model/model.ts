@@ -88,7 +88,6 @@ export class Model implements DomovoyModel {
   private lastFlushAt = Number.NEGATIVE_INFINITY
   private readonly runStart = new Map<string, number>()
   private readonly wasLive = new Set<string>()
-  private anyLive = false
 
   /** startup / reconnect quiet baseline: nothing found by a sweep alerts */
   private baseline = true
@@ -161,7 +160,6 @@ export class Model implements DomovoyModel {
       familyDoneUnread: (familyId) => this.current().info.get(familyId)?.state === 'done',
       familyFailed: (familyId) => this.current().info.get(familyId)?.state === 'failed',
       failureStands: (candidate) => this.failureStands(candidate),
-      anyLive: () => this.anyLive,
       emit: (transient) => this.emitTransient(transient),
     })
     this.settle = new SettleWatcher({
@@ -489,10 +487,8 @@ export class Model implements DomovoyModel {
   }
 
   private trackRuns(d: Derived): void {
-    let anyLive = false
     for (const [id, family] of d.info) {
       if (family.live) {
-        anyLive = true
         if (!this.wasLive.has(id)) {
           this.wasLive.add(id)
           this.runStart.set(id, family.liveSince)
@@ -500,10 +496,6 @@ export class Model implements DomovoyModel {
       } else this.wasLive.delete(id)
     }
     for (const id of this.runStart.keys()) if (!d.info.has(id)) this.runStart.delete(id)
-    if (anyLive !== this.anyLive) {
-      this.anyLive = anyLive
-      this.engine.liveChanged()
-    }
   }
 
   private fingerprint(d: Derived): Published {

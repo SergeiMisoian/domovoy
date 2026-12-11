@@ -21,8 +21,6 @@ export const ALERT_MAX_WAIT_MS = 3_200
 export const NOD_FAMILY_GAP_MS = 120_000
 export const CUE_GAP_MS = 4_000
 export const TOAST_BATCH_MS = 20_000
-/** A batch with nothing else live that could still complete flushes early (after this grace). */
-export const TOAST_IDLE_FLUSH_MS = 1_500
 export const TOAST_MAX_ITEMS = 10
 export const DIGEST_MIN_AWAY_MS = 60_000
 
@@ -67,8 +65,6 @@ export interface TransientEnv {
   familyFailed(familyId: string): boolean
   /** The failure a candidate announces still stands (the family, or for a quiet child alert the child, failed). */
   failureStands(candidate: FailureCandidate): boolean
-  /** Any family still live (a completion may follow soon). */
-  anyLive(): boolean
   emit(transient: Transient): void
 }
 
@@ -108,7 +104,7 @@ export class TransientEngine {
   /** open alert batches, oldest first; a batch takes joiners for 2 s and flushes when the last joiner's gate ends */
   private alertBatches: AlertBatch[] = []
   private readonly failureGates = new Map<string, { candidate: FailureCandidate; arrivedAt: number; timer: unknown }>()
-  private toastBatch: { firstAt: number; items: Map<string, ToastItem>; timer: unknown; idleTimer: unknown } | null = null
+  private toastBatch: { firstAt: number; items: Map<string, ToastItem>; timer: unknown } | null = null
   private readonly announced = new Set<string>()
   private readonly lastNod = new Map<string, number>()
   private lastCueAt = Number.NEGATIVE_INFINITY
@@ -279,37 +275,15 @@ export class TransientEngine {
       return
     }
     if (this.env.bbFrontmost()) return
-    const now = this.timers.now()
     let batch = this.toastBatch
     if (batch === null) {
-      batch = { firstAt: now, items: new Map(), timer: null, idleTimer: null }
+      batch = { firstAt: this.timers.now(), items: new Map(), timer: null }
       batch.timer = this.timers.setTimeout(() => this.flushToasts(), TOAST_BATCH_MS)
       this.toastBatch = batch
     }
     batch.items.delete(item.familyId)
     batch.items.set(item.familyId, item)
-    if (batch.items.size >= TOAST_MAX_ITEMS) {
-      this.flushToasts()
-      return
-    }
-    this.scheduleIdleFlush()
-  }
-
-  /** Re-evaluates the early flush (call when families stop being live). */
-  liveChanged(): void {
-    if (this.toastBatch !== null) this.scheduleIdleFlush()
-  }
-
-  private scheduleIdleFlush(): void {
-    const batch = this.toastBatch
-    if (batch === null) return
-    if (batch.idleTimer !== null) this.timers.clearTimeout(batch.idleTimer)
-    batch.idleTimer = null
-    if (this.env.anyLive()) return
-    batch.idleTimer = this.timers.setTimeout(() => {
-      if (this.toastBatch === batch) batch.idleTimer = null
-      if (!this.env.anyLive()) this.flushToasts()
-    }, TOAST_IDLE_FLUSH_MS)
+    if (batch.items.size >= TOAST_MAX_ITEMS) this.flushToasts()
   }
 
   private flushToasts(): void {
@@ -317,7 +291,6 @@ export class TransientEngine {
     this.toastBatch = null
     if (batch === null || this.disposed) return
     this.timers.clearTimeout(batch.timer)
-    if (batch.idleTimer !== null) this.timers.clearTimeout(batch.idleTimer)
     const items = [...batch.items.values()].filter((item) => this.env.familyDoneUnread(item.familyId))
     if (items.length === 0) return
     if (muted(this.env.mutes())) {
@@ -362,7 +335,6 @@ export class TransientEngine {
       for (const familyId of this.toastBatch?.items.keys() ?? []) this.accumulate('done', familyId)
       if (this.toastBatch !== null) {
         this.timers.clearTimeout(this.toastBatch.timer)
-        if (this.toastBatch.idleTimer !== null) this.timers.clearTimeout(this.toastBatch.idleTimer)
       }
       this.toastBatch = null
     }
@@ -440,7 +412,6 @@ export class TransientEngine {
     for (const gate of this.failureGates.values()) this.timers.clearTimeout(gate.timer)
     if (this.toastBatch !== null) {
       this.timers.clearTimeout(this.toastBatch.timer)
-      if (this.toastBatch.idleTimer !== null) this.timers.clearTimeout(this.toastBatch.idleTimer)
     }
     this.alertBatches = []
     this.toastBatch = null

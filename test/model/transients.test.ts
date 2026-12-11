@@ -40,7 +40,6 @@ function setup(overrides: { config?: Partial<ModelConfig>; helper?: Partial<Mode
     readAt: new Map<string, number>(),
     done: new Set<string>(),
     failed: new Set<string>(),
-    live: true,
   }
   const engine = new TransientEngine({
     timers,
@@ -53,7 +52,6 @@ function setup(overrides: { config?: Partial<ModelConfig>; helper?: Partial<Mode
     familyDoneUnread: (id) => world.done.has(id),
     familyFailed: (id) => world.failed.has(id),
     failureStands: (c) => world.failed.has(c.quiet ? c.threadId : c.familyId),
-    anyLive: () => world.live,
     emit: (t) => {
       TransientSchema.parse(t)
       emitted.push(t)
@@ -312,19 +310,19 @@ describe('toasts (completions)', () => {
     }
   })
 
-  it('flushes early when nothing else is live; a read family drops out; repeats of a settle key are ignored', async () => {
+  it('keeps the window open through the last settle, drops read families and ignores duplicate keys', async () => {
     const { timers, emitted, engine, world } = setup()
-    world.live = false
     world.done.add('f1')
     engine.completion(toast('f1'), 'f1:1')
     engine.completion(toast('f1'), 'f1:1')
     await timers.advance(1_500)
-    assert.equal(emitted.length, 1)
+    assert.equal(emitted.length, 0)
     world.done.add('f2')
     engine.completion(toast('f2'), 'f2:1')
     world.done.delete('f2') // read in bb meanwhile
-    await timers.advance(2_000)
+    await timers.advance(TOAST_BATCH_MS - 1_500)
     assert.equal(emitted.length, 1)
+    assert.deepEqual(emitted.flatMap((e) => e.kind === 'toast' ? e.items.map((item) => item.familyId) : []), ['f1'])
   })
 
   it('bb frontmost mutes completion toasts and cues', async () => {
