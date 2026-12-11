@@ -36,3 +36,11 @@ Nothing was installed, enabled or reloaded in bb. The old `island` is still runn
 - `/Users/work/Projects/newapp` — abandoned standalone-IDE scaffold from an earlier misunderstanding (not installed). Its
   `resources/helpers/dictation.swift` (on-device RU dictation) may be reused for the voice phase.
 - Research for that IDE: `/Users/work/.bb/thread-storage/thr_nun4km6u3q/research/` (bb-inventory.md, landscape.md, protocol guides).
+
+## Update 2026-12-11 ~22:30 — sequential mode
+WP-0 had in fact FINISHED before the first pause (report: docs/WP0-REPORT.md; base verified green: tsc 0, 113/113 tests,
+Swift build OK, selftest 418 PASS). Packages now run ONE AT A TIME (user's request, to save limits), each committing its own
+paths on branch `wp0-lead` when the whole build is green. Order: WP-1 → WP-2 → WP-4 → WP-3 → WP-5 → WP-6 → WP-7.
+Workflow script: workflows/scripts/domovoy-sequential-wf_6ba62106-664.js (run id wf_6ba62106-664; resume with resumeFromRunId —
+finished packages are cached). Partial edits of the interrupted parallel run are backed up on branch `wip-parallel-2`.
+To see progress: `git log --oneline wp0-lead`.
