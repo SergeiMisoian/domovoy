@@ -1,220 +1,299 @@
 import SwiftUI
 
-// SEAM: owned by WP-5 (native-views-compact) — implement here.
-// StageRoot composes every presentation inside ONE NotchShape (SPEC §3.2, §10.14): the silhouette morphs, the
-// content inside it changes. It reads Store, Presenter and Strings from the environment and the geometry from
-// `\.stageGeometry`; the shell (StageLayout) decides the ShapeSpec, views report content height through
-// `StageContentHeightKey`. WP-0 ships a placeholder so `--render` and the live stage work from day one:
-// the silhouette per presentation, simple ears, and text-only neck content.
-// TODO(WP-5): EarsView (all L/R rows, modifiers, fuel line, numeric transitions), NodEffect, AlertView (5 types,
-// chips, buttons, pager), PeekView, ToastView (single / batch, fold), DigestView, CapsuleView, detached cards.
+// StageRoot (WP-5, SPEC §3.2, §4, §10.14): composes every presentation inside ONE NotchShape — the silhouette
+// morphs (compact ⇄ neck ⇄ shoulders), the content inside it changes. It reads Store, Presenter and Strings from the
+// environment and the geometry from `\.stageGeometry`; the shell hosts it in `StageHost`.
+//
+// Sizing: the ShapeSpec comes from the shell (`StageLayout.spec`, WP-3). For the neck surfaces its height is taken
+// from the stage's own layout pass — `StageSilhouetteLayout` measures the content and sizes the silhouette in the
+// same pass — so the silhouette is exact on the first frame (live and in `--render`), with no fallback-then-jump.
+// The content still reports its height through `StageContentHeightKey` (the shell keeps it per presentation for
+// hit-testing); panel and card heights are the shell's (WP-6 reports them).
+//
+// Motion (§4.16): the presenter changes `mode` inside `withAnimation` with the §4.16 curve, so the silhouette morphs
+// and the content here only declares its insertion (text rises 6 pt and fades in after 90 ms). The nod is
+// `Presenter.nod`; a toast folds its ✓ into the left ear by matchedGeometry; Reduce Motion → crossfades.
+// Capsule mode (no notch): the capsule plus detached cards under it (§4.10).
 
 struct StageRoot: View {
     @Environment(Store.self) private var store
     @Environment(Presenter.self) private var presenter
-    @Environment(Strings.self) private var strings
     @Environment(\.stageGeometry) private var geometry
-    @State private var contentHeight: CGFloat = 0
+    @Environment(\.stageAccessibility) private var a11y
+
+    @Namespace private var namespace
+    /// The presentation before the current one (for the toast fold's first frame).
+    @State private var previous: Presentation = .dormant
+    /// The toast's ✓ is landing in the left ear.
+    @State private var folding = false
 
     var body: some View {
         let mode = presenter.mode
         let ear = StageLayout.earWidth(for: store.snap.ears)
-        let spec = StageLayout.spec(for: mode, geometry: geometry, ear: ear, content: contentHeight, store: store,
-                                    presenter: presenter)
-        ZStack(alignment: .top) {
-            if mode == .capsule {
-                CapsulePlaceholder()
+        Group {
+            if geometry.hasNotch {
+                notchStage(mode, ear: ear)
             } else {
-                NotchShape(spec: spec)
-                    .fill(Tokens.Palette.black.color)
-                    .overlay(NotchShape(spec: spec).stroke(rimColor(mode).color, lineWidth: Tokens.Rim.width))
-                    .shadow(color: mode.isCompact ? .clear : Tokens.Shadow.color.color,
-                            radius: mode.isCompact ? 0 : Tokens.Shadow.blur / 2, y: mode.isCompact ? 0 : Tokens.Shadow.y)
-                    .frame(width: Tokens.Geometry.stageWidth, height: spec.height + 1, alignment: .top)
-                content(mode, spec: spec, ear: ear)
+                capsuleStage(mode)
             }
         }
         .frame(width: Tokens.Geometry.stageWidth, alignment: .top)
         .environment(\.earWidth, ear)
-        .onPreferenceChange(StageContentHeightKey.self) { contentHeight = $0 }
         .environment(\.colorScheme, .dark)
+        .onAppear { previous = mode }
+        .onChange(of: presenter.mode) { old, new in modeChanged(from: old, to: new) }
     }
 
-    private func rimColor(_ mode: Presentation) -> Tokens.RGBA {
+    private var reduceMotion: Bool { CompactEnv.reduceMotion(a11y, presenter) }
+
+    /// The ✓ ghost shows from the very frame the toast leaves (so matchedGeometry pairs it with the toast's ✓) until
+    /// it has landed.
+    private var foldGhost: Bool {
+        guard !reduceMotion else { return false }
+        if folding { return true }
+        if case .toast = previous, presenter.mode.isCompact { return true }
+        return false
+    }
+
+    private func modeChanged(from old: Presentation, to new: Presentation) {
+        previous = new
+        guard case .toast = old, new.isCompact, !reduceMotion, !CompactEnv.isOffscreen else { return }
+        folding = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(Int(Tokens.Motion.toastFold.response * 1000)))
+            withAnimation(.easeOut(duration: Tokens.Motion.glyphCrossfade)) { folding = false }
+        }
+    }
+
+    // MARK: - Notch screens
+
+    @ViewBuilder
+    private func notchStage(_ mode: Presentation, ear: CGFloat) -> some View {
+        let spec = silhouetteSpec(mode, ear: ear)
+        StageSilhouetteLayout(contentTop: contentTop(mode, spec: spec), fixedHeight: fixedHeight(mode, spec: spec)) {
+            silhouette(mode, spec: spec)
+            content(for: mode, spec: spec)
+        }
+        .overlay(alignment: .top) {
+            if showsEars(mode) {
+                EarsView(showsWork: mode != .ears || store.settings.showWork == .always, foldGhost: foldGhost,
+                         namespace: namespace)
+                    .transition(.asymmetric(
+                        insertion: .opacity.animation(reduceMotion ? .easeOut(duration: Tokens.Motion.reducedCrossfade)
+                            : .easeOut(duration: Tokens.Motion.earsContentFade).delay(Tokens.Motion.earsContentDelay)),
+                        removal: .opacity.animation(.easeOut(duration: Tokens.Motion.earsToDormantFadeOut))))
+            }
+        }
+    }
+
+    /// Use the same nod frame as the shell.
+    private func silhouetteSpec(_ mode: Presentation, ear: CGFloat) -> ShapeSpec {
+        if mode == .nod {
+            return .ears(geometry, ear: ear, dip: reduceMotion ? 0 : presenter.nod.dip)
+        }
+        return StageLayout.spec(for: mode, geometry: geometry, ear: ear, content: 0, store: store, presenter: presenter)
+    }
+
+    private func contentTop(_ mode: Presentation, spec: ShapeSpec) -> CGFloat {
         switch mode {
-        case .dormant, .ears, .nod, .capsule: return Tokens.RGBA(0, 0, 0, 0)
-        case .alert(let ids, let index):
-            let id = ids.indices.contains(index) ? ids[index] : ids.first
-            return id.flatMap({ store.request($0) })?.approval?.isDangerous == true ? Tokens.Rim.danger : Tokens.Rim.needsYou
-        case .card(.request(let id)):
-            return store.request(id)?.approval?.isDangerous == true ? Tokens.Rim.danger : Tokens.Rim.needsYou
-        default: return Tokens.Rim.standard
+        case .alert, .failure, .toast, .digest, .peek:
+            return spec.neckBottom + spec.f + Tokens.Geometry.neckContentTopInset
+        case .panel, .card:
+            return geometry.bandHeight
+        default:
+            return spec.height
+        }
+    }
+
+    /// Compact silhouettes have a known height.
+    private func fixedHeight(_ mode: Presentation, spec: ShapeSpec) -> CGFloat? {
+        switch mode {
+        case .alert, .failure, .toast, .digest, .peek, .panel, .card: return nil
+        default: return spec.height
+        }
+    }
+
+    private func showsEars(_ mode: Presentation) -> Bool {
+        switch mode {
+        case .ears: return !store.snap.ears.isEmpty || CompactEnv.isStale(store)
+        case .nod, .alert, .failure, .toast, .digest, .peek: return true
+        default: return false
+        }
+    }
+
+    // MARK: Silhouette
+
+    private func silhouette(_ mode: Presentation, spec: ShapeSpec) -> some View {
+        let compact = mode.isCompact
+        let stale = CompactEnv.isStale(store)
+        return ZStack {
+            MeasuredNotchShape(spec: spec).fill(Tokens.Palette.black.color)
+            if !compact {
+                SilhouetteRim(spec: spec, color: rimColor(mode))
+            }
+            if mode == .nod {
+                NodEffect.Glint(spec: spec, nod: presenter.nod)
+            }
+            if compact && stale && mode != .dormant {
+                SilhouetteRim(spec: spec, color: Tokens.Rim.stale, width: Tokens.Rim.staleWidth, dash: Tokens.Rim.staleDash)
+            }
+        }
+        .compositingGroup()
+        .shadow(color: compact ? .clear : Tokens.Shadow.color.color, radius: compact ? 0 : Tokens.Shadow.blur / 2,
+                y: compact ? 0 : Tokens.Shadow.y)
+        .allowsHitTesting(!compact)
+        .accessibilityHidden(true)
+    }
+
+    /// §3.5: white 9 % (Increase Contrast 30 %), a needs-you alert / card amber 30 %, a dangerous approval coral 45 %.
+    private func rimColor(_ mode: Presentation) -> Tokens.RGBA {
+        if case .alert(let ids, let index) = mode {
+            // The page actually shown (a resolved request is skipped).
+            let request = AlertView.page(ids: ids, index: index, store: store).request
+            if request?.approval?.isDangerous == true { return Tokens.Rim.danger }
+            return a11y.increaseContrast ? Tokens.Rim.highContrast : Tokens.Rim.needsYou
+        }
+        let rim = StageLayout.rim(for: mode, store: store, increaseContrast: a11y.increaseContrast)
+        if a11y.increaseContrast, rim == Tokens.Rim.needsYou { return Tokens.Rim.highContrast }
+        return rim
+    }
+
+    // MARK: Content
+
+    @ViewBuilder
+    private func content(for mode: Presentation, spec: ShapeSpec) -> some View {
+        switch mode {
+        case .alert, .failure, .toast, .digest, .peek:
+            let inset = mode == .peek ? Tokens.Space.peekInset : Tokens.Space.neckInset
+            let bottom = mode == .peek ? CompactMetric.peekBottomInset : CompactMetric.neckBottomInset
+            neckBody(mode)
+                .frame(width: spec.bodyW - 2 * inset, alignment: .topLeading)
+                .padding(.bottom, bottom)
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: StageContentHeightKey.self,
+                                           value: Tokens.Geometry.neckContentTopInset + proxy.size.height)
+                })
+                .id(mode.layoutKey)
+                .transition(.asymmetric(insertion: insertion, removal: .identity))
+        case .panel(let lane, let selection):
+            PanelView(lane: lane, selection: selection)
+                .frame(width: spec.bodyW, alignment: .top)
+                .transition(.asymmetric(insertion: insertion, removal: .identity))
+        case .card(let target):
+            CardView(target: target)
+                .frame(width: spec.bodyW, alignment: .top)
+                .id(mode.layoutKey)
+                .transition(.asymmetric(insertion: cardInsertion, removal: .identity))
+        case .dormant, .ears, .nod, .capsule:
+            EmptyView()
         }
     }
 
     @ViewBuilder
-    private func content(_ mode: Presentation, spec: ShapeSpec, ear: CGFloat) -> some View {
+    private func neckBody(_ mode: Presentation) -> some View {
         switch mode {
-        case .dormant, .capsule:
-            EmptyView()
-        case .ears, .nod:
-            EarsPlaceholder(ears: store.snap.ears, notch: geometry.notch, ear: ear)
-        case .alert, .failure, .toast, .digest, .peek:
-            NeckPlaceholder(lines: neckLines(mode))
-                .frame(width: spec.bodyW - 2 * Tokens.Space.neckInset, alignment: .leading)
-                .background(GeometryReader { proxy in
-                    // Content height below the flare: top inset + text + bottom inset (the seam's sizing path).
-                    Color.clear.preference(key: StageContentHeightKey.self,
-                                           value: Tokens.Geometry.neckContentTopInset + proxy.size.height + Tokens.Space.neckInset)
-                })
-                .padding(.top, spec.neckBottom + spec.f + Tokens.Geometry.neckContentTopInset)
-        case .panel(let lane, let selection):
-            PanelView(lane: lane, selection: selection)
-                .frame(width: spec.bodyW)
-                .padding(.top, geometry.bandHeight)
-        case .card(let target):
-            CardView(target: target)
-                .frame(width: spec.bodyW)
-                .padding(.top, geometry.bandHeight)
+        case .alert(let ids, let index): AlertView(ids: ids, index: index)
+        case .failure(let id): FailureAlertView(transientId: id)
+        case .toast(let id): ToastView(transientId: id, namespace: namespace)
+        case .digest(let id): DigestView(transientId: id)
+        case .peek: PeekView()
+        default: EmptyView()
         }
     }
 
-    private func neckLines(_ mode: Presentation) -> [String] {
-        switch mode {
-        case .alert(let ids, let index):
-            let id = ids.indices.contains(index) ? ids[index] : ids.first
-            guard let request = id.flatMap({ store.request($0) }) else { return [] }
-            let kind = strings.t(Tokens.State.request(request.kind).key)
-            var lines = ["\(kind) · \(request.title.text)"]
-            if let crumb = request.breadcrumb.first { lines.append(strings.t("row.from", ["root": crumb.title.text])) }
-            if let q = request.question?.questions.first { lines.append(q.prompt) }
-            if let command = request.approval?.command { lines.append(command.text) }
-            if let danger = request.approval?.danger {
-                lines.append(strings.t("card.danger", ["reason": strings.t("danger.\(danger.rawValue)")]))
+    /// Text rises 6 pt and fades in over 180 ms after a 90 ms delay (§4.16); Reduce Motion: a 150 ms crossfade.
+    private var insertion: AnyTransition {
+        if reduceMotion { return .opacity.animation(.easeOut(duration: Tokens.Motion.reducedCrossfade)) }
+        return AnyTransition.opacity.combined(with: .offset(y: Tokens.Motion.textRise))
+            .animation(.easeOut(duration: Tokens.Motion.textFade).delay(Tokens.Motion.textDelay))
+    }
+
+    /// Панель ↔ Карточка: content crossfade 160 ms with scale 0.98 → 1.
+    private var cardInsertion: AnyTransition {
+        if reduceMotion { return .opacity.animation(.easeOut(duration: Tokens.Motion.reducedCrossfade)) }
+        return AnyTransition.opacity.combined(with: .scale(scale: Tokens.Motion.cardScaleFrom, anchor: .top))
+            .animation(.easeOut(duration: Tokens.Motion.cardCrossfade))
+    }
+
+    // MARK: - Capsule screens (no notch, §4.10)
+
+    @ViewBuilder
+    private func capsuleStage(_ mode: Presentation) -> some View {
+        VStack(spacing: Tokens.Geometry.detachedGap) {
+            if presenter.capsuleVisible {
+                CapsuleView(mode: mode)
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: StageCapsuleWidthKey.self, value: proxy.size.width)
+                    })
+                    .transition(.opacity.animation(.easeOut(duration: Tokens.Motion.earsContentFade)))
             }
-            if ids.count > 1 { lines.append(strings.t("pager", ["i": index + 1, "n": ids.count])) }
-            return lines
-        case .failure(let id):
-            guard case .failure(let familyId, _, _)? = presenter.transient(id)?.kind, let family = store.family(familyId) else {
-                return [strings.t("kind.failed")]
-            }
-            return ["\(strings.t("kind.failed")) · \(family.title.text)",
-                    strings.t("alert.failed", ["reason": family.error?.text ?? ""])]
-        case .toast(let id):
-            guard case .toast(let items, _)? = presenter.transient(id)?.kind else { return [strings.t("toast.done")] }
-            if items.count == 1, let item = items.first { return ["\(strings.t("toast.done")) · \(item.title.text)", item.result.line] }
-            return [strings.t("toast.batch", ["n": items.count])] + items.prefix(3).map { "\($0.title.text) — \($0.result.line)" }
-        case .digest(let id):
-            guard case .digest(let awayMs, let counts, _)? = presenter.transient(id)?.kind else { return [] }
-            return [strings.t("digest.title", ["t": strings.t("time.min", ["n": awayMs / 60_000])]),
-                    [strings.t("digest.needs", ["n": counts.needs]), strings.t("digest.done", ["n": counts.done]),
-                     strings.t("digest.failed", ["n": counts.failed])].joined(separator: " · ")]
-        case .peek:
-            let requests = store.requests.prefix(3).map { "\($0.title.text)" }
-            let families = store.families.filter { $0.lane == .working || $0.lane == .done }.prefix(3 - requests.count)
-                .map { $0.title.text }
-            return requests + families
-        default:
-            return []
+            detachedBody(mode)
         }
-    }
-}
-
-/// Placeholder ears: glyph + count on the left, ring / hourglass + count on the right (WP-5 replaces).
-private struct EarsPlaceholder: View {
-    let ears: Ears
-    let notch: CGSize
-    let ear: CGFloat
-
-    var body: some View {
-        ZStack {
-            left.frame(width: ear, height: notch.height).offset(x: -(notch.width / 2 + ear / 2))
-            right.frame(width: ear, height: notch.height).offset(x: notch.width / 2 + ear / 2)
-        }
-        .frame(width: Tokens.Geometry.stageWidth, height: notch.height)
-    }
-
-    @ViewBuilder private var left: some View {
-        switch ears.left {
-        case .needs(let glyph, let count): EarLabel(symbol: Tokens.State.request(glyph).symbol, count: count, color: Tokens.Palette.amber)
-        case .failed(let count): EarLabel(symbol: Tokens.State.failed.symbol, count: count, color: Tokens.Palette.coral)
-        case .done(let count): EarLabel(symbol: Tokens.State.done.symbol, count: count, color: Tokens.Palette.mint)
-        case .none:
-            if ears.right != .none { DomovoyMark(mood: .dozing, dim: true, size: 14) }
-        }
-    }
-
-    @ViewBuilder private var right: some View {
-        switch ears.right {
-        case .work(let count, let progress):
-            HStack(spacing: Tokens.Geometry.earGlyphGap) {
-                if ears.quiet {
-                    Image(systemName: "moon.fill").font(.system(size: Tokens.Geometry.moonSize)).foregroundStyle(Tokens.Palette.quietMoon.color)
-                } else {
-                    ZStack {
-                        Circle().stroke(Tokens.Palette.ringTrack.color, lineWidth: Tokens.Geometry.ringStroke)
-                        Circle().trim(from: 0, to: progress ?? 0)
-                            .stroke(Tokens.Palette.work.color, style: StrokeStyle(lineWidth: Tokens.Geometry.ringStroke, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                    }
-                    .frame(width: Tokens.Geometry.ringSize, height: Tokens.Geometry.ringSize)
-                }
-                Text("\(count)").font(Tokens.Typography.earCount.font).foregroundStyle(Tokens.Palette.work.color)
-            }
-        case .stalled(let count): EarLabel(symbol: "hourglass", count: count, color: Tokens.Palette.work)
-        case .none:
-            if ears.quiet {
-                Image(systemName: "moon.fill").font(.system(size: Tokens.Geometry.moonSize)).foregroundStyle(Tokens.Palette.quietMoon.color)
-            }
-        }
-    }
-}
-
-private struct EarLabel: View {
-    let symbol: String?
-    let count: Int
-    let color: Tokens.RGBA
-
-    var body: some View {
-        HStack(spacing: Tokens.Geometry.earGlyphGap) {
-            if let symbol {
-                Image(systemName: symbol).font(.system(size: Tokens.Geometry.earGlyphSize, weight: .semibold))
-            }
-            Text(count > 99 ? "99+" : "\(count)").font(Tokens.Typography.earCount.font)
-        }
-        .foregroundStyle(color.color)
-    }
-}
-
-private struct NeckPlaceholder: View {
-    let lines: [String]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                Text(line)
-                    .font(index == 0 ? Tokens.Typography.rowTitle.font : Tokens.Typography.meta.font)
-                    .foregroundStyle((index == 0 ? Tokens.Palette.textPrimary : Tokens.Palette.textSecondary).color)
-                    .lineLimit(2)
-            }
-        }
-    }
-}
-
-private struct CapsulePlaceholder: View {
-    @Environment(Store.self) private var store
-    @Environment(\.stageGeometry) private var geometry
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let count = store.snap.ears.left.count { Text("\(count)").foregroundStyle(Tokens.Palette.amber.color) }
-            Rectangle().fill(Tokens.Palette.capsuleDivider.color).frame(width: 1, height: 12)
-            if let count = store.snap.ears.right.count { Text("\(count)").foregroundStyle(Tokens.Palette.work.color) }
-        }
-        .font(Tokens.Typography.earCount.font)
-        .padding(.horizontal, Tokens.Space.capsuleInset)
-        .frame(minWidth: Tokens.Geometry.capsuleMinWidth, minHeight: Tokens.Geometry.capsuleHeight)
-        .background(Capsule().fill(Tokens.Palette.detached.color))
         .padding(.top, geometry.menuBar + Tokens.Geometry.capsuleGap)
+        .frame(width: Tokens.Geometry.stageWidth, alignment: .top)
+    }
+
+    @ViewBuilder
+    private func detachedBody(_ mode: Presentation) -> some View {
+        switch mode {
+        case .alert, .failure, .toast, .digest, .peek:
+            DetachedCard(rim: rimColor(mode), inset: Tokens.Space.detachedInset) {
+                neckBody(mode)
+            }
+            .id(mode.layoutKey)
+            .transition(.asymmetric(insertion: insertion, removal: .identity))
+        case .panel, .card:
+            let spec = StageLayout.spec(for: mode, geometry: geometry, ear: 0, content: 0, store: store, presenter: presenter)
+            let cap = min(Tokens.Geometry.panelMaxHeight, geometry.screen.visibleFrame.height - Tokens.Geometry.panelBottomClearance - ShapeSpec.detachedTop(geometry) + geometry.menuBar)
+            DetachedCard(width: spec.bodyW, rim: rimColor(mode), inset: 0) {
+                Group {
+                    if case .panel(let lane, let selection) = mode {
+                        PanelView(lane: lane, selection: selection)
+                    } else if case .card(let target) = mode {
+                        CardView(target: target)
+                    }
+                }
+                .frame(width: spec.bodyW, alignment: .top)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: max(0, cap), alignment: .top)
+                .fixedSize(horizontal: false, vertical: true)
+                .clipped()
+            }
+            .id(mode.layoutKey)
+            .transition(.asymmetric(insertion: cardInsertion, removal: .identity))
+        default:
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - Layout: the silhouette sized by its content in one pass
+
+/// Two children: [silhouette, content]. The content is placed `contentTop` below the top edge, centred; the
+/// silhouette gets the full stage width and `fixedHeight`, or `contentTop` + the content's measured height.
+struct StageSilhouetteLayout: Layout {
+    var contentTop: CGFloat
+    var fixedHeight: CGFloat?
+    var width: CGFloat = Tokens.Geometry.stageWidth
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: width, height: height(subviews))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let silhouette = subviews.first else { return }
+        silhouette.place(at: bounds.origin, anchor: .topLeading,
+                         proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+        for content in subviews.dropFirst() {
+            let size = content.sizeThatFits(.unspecified)
+            content.place(at: CGPoint(x: bounds.midX, y: bounds.minY + contentTop), anchor: .top,
+                          proposal: ProposedViewSize(size))
+        }
+    }
+
+    private func height(_ subviews: Subviews) -> CGFloat {
+        if let fixedHeight { return fixedHeight }
+        let content = subviews.dropFirst().map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return contentTop + content
     }
 }

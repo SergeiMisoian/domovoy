@@ -1,0 +1,329 @@
+import AppKit
+import SwiftUI
+
+// D5 Взгляд (SPEC §4.6): hover 150 ms over the hot zone → up to 3 rows of 32 pt, read-only.
+// Rows and their order come from WP-4's selector (`store.peekRows()`): requests (oldest first) → failed families →
+// stalled, then running families → done unread, plus «ещё N». Row: glyph · title (12.5 semibold, ≤ 170 pt) · status
+// (11, secondary, flexible: the question, the command, «Сейчас» or Итог) · age (11 mono).
+// Footer while the fuel line is lit: «Лимит Codex: неделя 91 % · сброс 17 дек.» (plus «Тишина до 09:00» in quiet).
+// Offline: the banner «Нет связи с bb — данные от 17:40». The peek never opens bb, never marks read, never takes
+// focus; clicks: a request / failure / done row → its card, a running row or the background → the panel with that
+// row selected; ⌘-click → open in bb. The shell reports the peek's viewport (StageCoordinator).
+
+struct PeekView: View {
+    @Environment(Store.self) private var store
+    @Environment(Presenter.self) private var presenter
+    @Environment(Strings.self) private var strings
+    @Environment(\.stageAccessibility) private var a11y
+
+    @Environment(\.viewportReporter) private var viewport
+
+    var body: some View {
+        let peek = store.peekRows()
+        let ink = CompactInk(increaseContrast: a11y.increaseContrast)
+        let now = CompactEnv.now(store)
+        VStack(alignment: .leading, spacing: 0) {
+            if store.flash?.key == "err.offline" { AlertFlashRow(fallbackKey: nil) }
+            else if CompactEnv.isStale(store) { offlineBanner(ink) }
+            if peek.rows.isEmpty { calm(ink) }
+            ForEach(Array(peek.rows.enumerated()), id: \.element.id) { offset, row in
+                PeekRowView(row: row, now: now, onTap: { tap(row) }, onOpen: { tap(row, command: true) })
+                    .modifier(PeekStagger(index: offset, reduceMotion: CompactEnv.reduceMotion(a11y, presenter)
+                                            || a11y.lowPower))
+            }
+            if peek.more > 0 {
+                Text(strings.t("peek.more", ["n": peek.more]))
+                    .compactStyle(Tokens.Typography.meta)
+                    .foregroundStyle(ink.tertiary)
+                    .padding(.leading, CompactMetric.peekRowPadding + CompactMetric.lineGlyph + 2 + 8)
+                    .frame(height: 18)
+            }
+            footer(ink, now: now)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { presenter.open(.panel(lane: .all, selection: nil), source: .click) }
+        .onChange(of: peek.rows, initial: true) { _, rows in
+            viewport?.report(surface: .peek, familyIds: rows.map { row in
+                switch row {
+                case .request(let request): return request.familyId
+                case .family(let family): return family.id
+                }
+            })
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func tap(_ row: PeekRow, command: Bool = false) {
+        if command || NSEvent.modifierFlags.contains(.command) {
+            switch row {
+            case .request(let r): CompactEnv.open(r.threadId, store: store, presenter: presenter)
+            case .family(let f): CompactEnv.open(f.id, store: store, presenter: presenter)
+            }
+            return
+        }
+        switch row {
+        case .request(let r):
+            presenter.open(.card(.request(r.id)), source: .click)
+        case .family(let f) where f.state == .failed:
+            presenter.open(.card(.failure(f.id)), source: .click)
+        case .family(let f) where f.lane == .done:
+            presenter.open(.card(.result(f.id)), source: .click)
+        case .family(let f):
+            presenter.open(.panel(lane: .all, selection: f.id), source: .click)
+        }
+    }
+
+    // MARK: Pieces
+
+    private func offlineBanner(_ ink: CompactInk) -> some View {
+        HStack(spacing: 6) {
+            CompactGlyph(symbol: Tokens.State.offline.symbol ?? "wifi.exclamationmark", size: CompactMetric.smallGlyph,
+                         color: ink.tertiary)
+            Text(strings.t("conn.stale", ["time": store.dataAt.map { Format.clock($0) } ?? "—"]))
+                .compactStyle(Tokens.Typography.meta)
+                .foregroundStyle(ink.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, CompactMetric.peekRowPadding)
+        .frame(height: Tokens.Geometry.peekFuelFooter)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func calm(_ ink: CompactInk) -> some View {
+        HStack(spacing: 8) {
+            DomovoyMark(mood: .dozing, dim: true, size: CompactMetric.lineGlyph)
+                .frame(width: CompactMetric.lineGlyph + 2)
+            Text(strings.t("band.calm")).compactStyle(Tokens.Typography.memberTitle).foregroundStyle(ink.tertiary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, CompactMetric.peekRowPadding)
+        .frame(height: Tokens.Geometry.peekRowHeight)
+    }
+
+    @ViewBuilder
+    private func footer(_ ink: CompactInk, now: Date) -> some View {
+        let fuel = store.snap.ears.fuel.flatMap { $0 == .unknown ? nil : $0 }
+        let meter = fuel != nil ? store.fuelMeter : nil
+        let quietUntil = store.snap.ears.quiet ? store.snap.state.quietUntil?.date : nil
+        if meter != nil || quietUntil != nil {
+            VStack(spacing: 0) {
+                Rectangle().fill(Tokens.Palette.separator.color).frame(height: 1)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 2)
+                HStack(spacing: 6) {
+                    if let meter, let fuel {
+                        CompactGlyph(symbol: Tokens.State.limitSymbol, size: CompactMetric.smallGlyph,
+                                     color: (fuel == .coral ? Tokens.Palette.coral : Tokens.Palette.amber).color)
+                        Text(Format.meterPeek(meter, now: now, lang: strings.lang))
+                            .compactStyle(Tokens.Typography.meter)
+                            .foregroundStyle(ink.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    if let quietUntil {
+                        HStack(spacing: 4) {
+                            Image(systemName: Tokens.State.quiet.symbol ?? "moon.fill")
+                                .font(.system(size: Tokens.Geometry.moonSize, weight: .semibold))
+                            Text(strings.t("quiet.until", ["time": Format.clock(quietUntil)]))
+                                .compactStyle(Tokens.Typography.meter)
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(ink.tertiary)
+                        .fixedSize()
+                    }
+                }
+                .padding(.horizontal, CompactMetric.peekRowPadding)
+                .frame(height: Tokens.Geometry.peekFuelFooter - 3)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+// MARK: - One row
+
+private struct PeekRowView: View {
+    let row: PeekRow
+    let now: Date
+    let onTap: () -> Void
+    let onOpen: () -> Void
+
+    @Environment(Store.self) private var store
+    @Environment(Strings.self) private var strings
+    @Environment(\.stageAccessibility) private var a11y
+
+    private var presenting: Bool { store.snap.state.presenting }
+    private var lang: Lang { strings.lang }
+
+    var body: some View {
+        let ink = CompactInk(increaseContrast: a11y.increaseContrast)
+        let status = self.status
+        HStack(spacing: 8) {
+            glyph
+                .frame(width: CompactMetric.lineGlyph + 2)
+            Text(title)
+                .compactStyle(Tokens.Typography.memberTitle)
+                .foregroundStyle(ink.primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: Tokens.Size.rowTitleMaxWidthPeek, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
+            HStack(spacing: 4) {
+                Text(status.text)
+                    .compactStyle(status.mono ? Tokens.Typography.mono : Tokens.Typography.meta)
+                    .foregroundStyle(ink.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if status.outbound { CompactOutbound() }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(age)
+                .compactStyle(Tokens.Typography.age)
+                .foregroundStyle(ink.tertiary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .padding(.horizontal, CompactMetric.peekRowPadding)
+        .frame(height: Tokens.Geometry.peekRowHeight)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText(status: status.text))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onTap() }
+        .accessibilityAction(named: Text(strings.t("alert.open")), onTap)
+        .accessibilityAction(named: Text(strings.t("btn.open")), onOpen)
+    }
+
+    // MARK: Fields
+
+    @ViewBuilder private var glyph: some View {
+        switch row {
+        case .request(let r):
+            let style = Tokens.State.request(r.kind)
+            CompactGlyph(symbol: style.symbol ?? "", color: style.color.color)
+        case .family(let f):
+            switch f.state {
+            case .running, .needs:
+                CompactRing(progress: progress(f), size: CompactMetric.lineGlyph, stroke: 1.8)
+            case .failed, .done, .stalled, .queued, .idle, .unknown:
+                let style = Tokens.State.family(f.state)
+                CompactGlyph(symbol: style.symbol ?? Tokens.State.workingFallbackSymbol, color: style.color.color)
+            }
+        }
+    }
+
+    private func progress(_ f: Family) -> Double? {
+        guard let rollup = f.rollup, rollup.total > 0 else { return nil }
+        return Double(rollup.done) / Double(rollup.total)
+    }
+
+    private var title: String {
+        switch row {
+        case .request(let r): return Format.title(r.title, project: r.project, presenting: presenting, lang: lang)
+        case .family(let f): return Format.title(f.title, project: f.project, presenting: presenting, lang: lang)
+        }
+    }
+
+    /// The question, the command (mono), the plan / form line, the failure reason, «Сейчас» (+ the roll-up) or Итог.
+    private var status: (text: String, mono: Bool, outbound: Bool) {
+        if presenting { return (strings.t("row.hidden"), false, false) }
+        func line(_ text: String, mono: Bool = false, outbound: Bool = false) -> (String, Bool, Bool) {
+            (text, mono, outbound)
+        }
+        switch row {
+        case .request(let r):
+            switch r.kind {
+            case .question:
+                return line(Format.oneLine(r.question?.questions.first?.prompt ?? strings.t("kind.question")))
+            case .approval:
+                if let command = r.approval?.command {
+                    let first = command.text.split(separator: "\n").first.map(String.init) ?? command.text
+                    return line(first.trimmingCharacters(in: CharacterSet(charactersIn: " \\")), mono: true,
+                                outbound: r.approval?.danger == .send)
+                }
+                if let tool = r.approval?.tool {
+                    return line(strings.t("card.tool", ["service": tool.service ?? "", "tool": tool.label ?? tool.tool]))
+                }
+                if let files = r.approval?.files { return (strings.t("card.files", ["n": files.count]), false, false) }
+                return (strings.t("card.grant"), false, false)
+            case .plan:
+                return (strings.t("alert.planReady", ["n": r.plan?.steps ?? 0]), false, false)
+            case .form, .unknown:
+                return (strings.t("card.generic"), false, false)
+            }
+        case .family(let f):
+            switch f.state {
+            case .failed:
+                if let limit = f.error?.rateLimit, let reset = limit.resetsAt?.date {
+                    return (strings.t("card.limit", ["provider": limit.provider, "time": Format.clock(reset)]), false, false)
+                }
+                return line(Format.oneLine(f.error?.text ?? strings.t("card.failed")))
+            case .done:
+                return line(f.result?.line ?? "")
+            default:
+                let line = NowText.render(f.now, lang: lang, presenting: presenting)
+                var text = line.text
+                if let rollup = f.rollup, rollup.total > 1, !presenting {
+                    let ladder = strings.t("rollup", ["done": rollup.done, "total": rollup.total])
+                    text = text.isEmpty ? ladder : "\(text) · \(ladder)"
+                }
+                return (text, false, line.outbound)
+            }
+        }
+    }
+
+    private var age: String {
+        switch row {
+        case .request(let r):
+            return Format.age(since: r.created, now: now, lang: lang)
+        case .family(let f):
+            let since = f.since.date
+            switch f.state {
+            case .running, .stalled, .needs: return Format.elapsed(since: since, now: now, lang: lang)
+            case .done: return Format.ago(since, now: now, lang: lang)
+            default: return Format.age(since: since, now: now, lang: lang)
+            }
+        }
+    }
+
+    /// VoiceOver (§7.9): title, project, state, status, age.
+    private func accessibilityText(status: String) -> String {
+        let project: String
+        let state: String
+        switch row {
+        case .request(let r):
+            project = r.project.name
+            state = strings.t(Tokens.State.request(r.kind).key)
+        case .family(let f):
+            project = f.project.name
+            state = strings.t(Tokens.State.family(f.state).key, ["n": 1])
+        }
+        return [title, project, state, status, age].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// Rows stagger 30 ms (§4.16) when the peek opens live; offscreen (and with Reduce Motion / Low Power) they are
+/// simply there.
+private struct PeekStagger: ViewModifier {
+    let index: Int
+    let reduceMotion: Bool
+    @State private var shown = true
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : Tokens.Motion.textRise / 2)
+            .onAppear {
+                guard !CompactEnv.isOffscreen, !reduceMotion, index > 0 else { return }
+                shown = false
+                DispatchQueue.main.async {
+                    withAnimation(Tokens.Motion.earsToPeek.animation.delay(Double(index) * Tokens.Motion.peekStagger)) {
+                        shown = true
+                    }
+                }
+            }
+    }
+}
