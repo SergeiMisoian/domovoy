@@ -63,8 +63,17 @@ describe('default export (real model)', () => {
     })
     const again = await post({ type: 'answer', requestId: 'int_q', answers: { q1: { selected: ['prod'] } } })
     assert.equal(!again.ok && again.code, 'already_resolved', 'no double resolve (P0-32)')
-    const demo = await host.harness.behavior.runCli(['demo', 'question'])
-    assert.notEqual(demo.exitCode, 0)
-    assert.match(demo.stdout ?? '', /Демо-сценарии не подключены/)
+  })
+
+  it('the installed entry point can show a demo and return to the primary model', async () => {
+    const { behavior } = host.harness
+    const snapshot = async () => Snapshot.parse(await (await behavior.fetchHttp('GET', '/v1/snapshot', auth)).json())
+    const demo = await behavior.runCli(['demo', 'question'])
+    assert.equal(demo.exitCode, 0)
+    await until(async () => (await snapshot()).families.some((f) => f.id === 'thr_deploy'), 6_000, 'demo question')
+    assert.equal((await behavior.runCli(['demo', 'off'])).exitCode, 0)
+    const restored = await snapshot()
+    assert.ok(restored.families.some((f) => f.id === 'thr_run'))
+    assert.ok(!restored.families.some((f) => f.id === 'thr_deploy'))
   })
 })
