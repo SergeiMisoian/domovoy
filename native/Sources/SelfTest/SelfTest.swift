@@ -1,16 +1,23 @@
 import AppKit
 import SwiftUI
 
-// `--selftest [fixturesDir]`: offscreen checks of everything that needs no live display and no bb (SPEC §10.13).
-// Prints one line per failure and a final PASS / FAIL line; exit 0 / 1. Owned by WP-7 (tests/QA); WP-0 wrote the
-// contract, geometry, keys, strings, tokens, store, presenter and render sections against the frozen seams.
+// The core self-test sections (SPEC §10.13): contract fixtures, tolerance, outgoing payloads, handshake, geometry and
+// the neck rule, keys, hotkey, strings, tokens, store, presenter, audio, render. Owned by WP-7 (tests/QA); WP-0 wrote
+// the first versions against the frozen seams. `Runner.swift` runs them as registered suites (`CoreSuites.swift`);
+// other packages add their own suites in their own folders (see Runner.swift).
 @MainActor
 enum SelfTest {
     final class Run {
         private(set) var passed = 0
         private(set) var failures: [String] = []
         private var section = ""
+        /// Passing checks per section.
         private(set) var sections: [String: Int] = [:]
+        /// Failing checks per section.
+        private(set) var failedSections: [String: Int] = [:]
+        /// Seconds per suite (runner bookkeeping).
+        var timings: [String: Double] = [:]
+        var verbose = false
 
         func begin(_ name: String) { section = name }
 
@@ -18,8 +25,10 @@ enum SelfTest {
             if condition {
                 passed += 1
                 sections[section, default: 0] += 1
+                if verbose { print("  pass [\(section)] \(name)") }
             } else {
                 let d = detail()
+                failedSections[section, default: 0] += 1
                 failures.append("[\(section)] \(name)\(d.isEmpty ? "" : ": \(d)")")
             }
         }
@@ -29,42 +38,6 @@ enum SelfTest {
         }
 
         var total: Int { passed + failures.count }
-    }
-
-    static func runAndExit(arguments: [String]) -> Never {
-        let run = Run()
-        NSApplication.shared.setActivationPolicy(.prohibited)
-        let dir = arguments.first.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultFixturesDir()
-        fixtures(run, dir: dir)
-        tolerance(run)
-        outgoing(run)
-        contract(run)
-        geometry(run)
-        shape(run)
-        keys(run)
-        hotkeys(run)
-        strings(run)
-        tokens(run)
-        store(run, dir: dir)
-        presenter(run, dir: dir)
-        audio(run)
-        renderSmoke(run, dir: dir)
-        Task { @MainActor in
-            await BridgeSelfTest.run(run, fixturesDir: dir)
-            finish(run)
-        }
-        dispatchMain()
-    }
-
-    private static func finish(_ run: Run) -> Never {
-        for failure in run.failures { print("FAIL \(failure)") }
-        let summary = run.sections.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
-        if run.failures.isEmpty {
-            print("PASS \(run.passed) checks (\(summary))")
-            exit(HelperExit.ok.rawValue)
-        }
-        print("FAIL \(run.failures.count) of \(run.total) checks")
-        exit(HelperExit.selfTestFailed.rawValue)
     }
 
     /// src/contract/fixtures of the plugin these sources belong to (walks up from this file to package.json).
@@ -175,8 +148,8 @@ enum SelfTest {
         }
     }
 
-    static func fixtures(_ t: Run, dir: URL) {
-        t.begin("fixtures")
+    static func fixtures(_ t: Run, dir: URL, spotChecks: Bool = true, label: String? = nil) {
+        t.begin(label ?? (spotChecks ? "fixtures" : "decode"))
         guard let indexData = try? Data(contentsOf: dir.appendingPathComponent("index.json")),
               let index = try? JSONDecoder().decode(IndexFile.self, from: indexData) else {
             t.check(false, "index.json readable", dir.path)
@@ -188,7 +161,7 @@ enum SelfTest {
         for file in files where file.hasSuffix(".json") && file != "index.json" {
             t.check(listed.contains(file), "\(file) is listed in index.json")
         }
-        t.check(index.fixtures.count >= 19, "every fixture family present", "\(index.fixtures.count)")
+        if spotChecks { t.check(index.fixtures.count >= 19, "every fixture family present", "\(index.fixtures.count)") }
         for entry in index.fixtures {
             guard let data = try? Data(contentsOf: dir.appendingPathComponent(entry.file)) else {
                 t.check(false, "\(entry.file) readable")
@@ -216,6 +189,7 @@ enum SelfTest {
                 }
             }
         }
+        guard spotChecks else { return }
         // Spot checks on the busy snapshot (realistic content the views rely on).
         if let busy = load(Snapshot.self, dir, "snapshot-busy") {
             t.check(busy.families.count >= 8, "busy: ≥ 8 families", "\(busy.families.count)")

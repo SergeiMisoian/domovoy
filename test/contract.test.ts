@@ -41,7 +41,18 @@ function writeIfChanged(path: string, text: string): void {
   } catch {
     current = null
   }
-  if (current !== text) writeFileSync(path, text)
+  if (process.env.DOMOVOY_CHECK_FIXTURES === '1') assert.equal(current, text, path)
+  else if (current !== text) writeFileSync(path, text)
+}
+
+const emitted = process.env.DOMOVOY_SWIFT_EMIT
+if (emitted) {
+  it('validates the Swift encoder with the production Zod schemas', () => {
+    const read = (file: string) => JSON.parse(readFileSync(join(emitted, file), 'utf8'))
+    const intents = C.Intent.array().nonempty().parse(read('helper-intents.json'))
+    assert.deepEqual(new Set(intents.map((intent) => intent.type)), new Set(C.Intent.options.map((o) => o.shape.type.value)))
+    C.ClientMessage.array().nonempty().parse(read('helper-client-messages.json'))
+  })
 }
 
 function all<T>(entries: readonly FixtureEntry[], schema: string, pick: (value: unknown) => T[]): T[] {
