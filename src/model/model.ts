@@ -111,6 +111,7 @@ export class Model implements DomovoyModel {
   private sweepAgain = false
   private sweepSoonTimer: unknown = null
   private realtimeLive = false
+  private readonly threadChanges = { total: 0, statusChange: 0, eventTypes: 0 }
   private disposed = false
   private readonly patchListeners = new Set<(patch: Patch) => void>()
   private readonly transientListeners = new Set<(transient: Transient) => void>()
@@ -316,6 +317,7 @@ export class Model implements DomovoyModel {
       detailReadsDropped: budget.dropped,
       patchesPerSec: this.patchRate.perSec(),
       realtimeLive: this.realtimeLive,
+      threadChanges: { ...this.threadChanges },
     }
   }
 
@@ -732,6 +734,9 @@ export class Model implements DomovoyModel {
 
   handleThreadChanged(message: ThreadChangedMessage): void {
     if (this.disposed) return
+    this.threadChanges.total++
+    if (message.metadata?.statusChange) this.threadChanges.statusChange++
+    if (message.metadata?.eventTypes?.length) this.threadChanges.eventTypes++
     this.eventRate.mark()
     const id = message.id
     if (id === undefined) {

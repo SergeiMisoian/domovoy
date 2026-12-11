@@ -62,6 +62,7 @@ export interface ModelCounters {
   detailReadsDropped: number
   patchesPerSec: number
   realtimeLive: boolean
+  threadChanges?: { total: number; statusChange: number; eventTypes: number }
 }
 
 /**

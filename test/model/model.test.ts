@@ -287,6 +287,7 @@ describe('completion (SPEC §10.4, §6.6)', () => {
       metadata: { statusChange: { status: 'idle', runtime: idle.runtime, activity: idle.activity, latestAttentionAt: t, statusChangedAt: t, updatedAt: t } },
     })
     w.emit('thread.idle', { thread: thread(idle), lastAssistantText: 'Итог: всё сделано.' })
+    assert.equal(w.model.counters().threadChanges?.statusChange, 1)
     await w.timers.advance(30_000)
     assert.deepEqual(kinds(w), ['toast'])
   })
@@ -637,6 +638,7 @@ describe('counters (P0-24)', () => {
     assert.equal(c.threads, 2)
     assert.equal(c.families, 2)
     assert.equal(c.sweeps, 1)
+    assert.deepEqual(c.threadChanges, { total: 1, statusChange: 0, eventTypes: 1 })
     assert.ok(c.eventsPerSec > 0)
     assert.equal(c.lastSweepError, null)
   })
