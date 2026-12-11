@@ -117,10 +117,11 @@ export const SCENARIOS: Scenario[] = [
     .at(4 * S, 'a plain command approval', ({ bb }) => bb.spawn(running('thr_tests', 'fix: Падающие тесты')).then(() => bb.ask('thr_tests', ask.command('npm test -- --watch=false'), { id: 'int_npm' })).then(() => undefined))
     .capture(10 * S, 'approvals')),
 
-  scenario('plan', 'План', 'A plan approval with 7 steps: y approves, ⇧N revises (deny + send).', ['P0-07'], 5 * S, (s) => s
-    .at(0, 'a planning thread', ({ bb }) => bb.spawn(running('thr_plan', 'feat: Мост помощника', { projectId: 'proj_notch', activity: { activePlanModeCount: 1 } })))
+  ...(['codex', 'claude-code'] as const).map((providerId) => scenario(
+    providerId === 'codex' ? 'plan' : 'plan-claude', providerId === 'codex' ? 'План' : 'План Claude Code', 'A plan approval with 7 steps: y approves, ⇧N revises (deny + send).', ['P0-07'], 5 * S, (s) => s
+    .at(0, 'a planning thread', ({ bb }) => bb.spawn(running('thr_plan', 'feat: Мост помощника', { providerId, projectId: 'proj_notch', activity: { activePlanModeCount: 1 } })))
     .at(2 * S, 'plan ready', ({ bb }) => bb.ask('thr_plan', ask.plan(7), { id: 'int_plan' }).then(() => undefined))
-    .capture(6 * S, 'plan')),
+    .capture(6 * S, 'plan'))),
 
   scenario('failure', 'Сбой', 'A root turn dies (failure alert + cue) and another hits the rate limit (no cue).', ['P0-09'], 5 * S, (s) => s
     .at(0, 'two running threads', async ({ bb }) => {

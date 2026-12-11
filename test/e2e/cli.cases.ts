@@ -26,8 +26,14 @@ criterion('P0-07', 'demo requests and delayed replies never reach the primary SD
     note(JSON.stringify(revision))
     assert.ok(revision.ok && revision.flash !== 'ok.deniedReasonFailed')
     const status = (await e2e.cli(['status', '--json'])).stdout
-    assert.deepEqual(JSON.parse(status).demoActions, ['threads.open', 'resolve/deny', 'send/auto'])
+    assert.deepEqual(JSON.parse(status).demoActions, ['threads.open', 'resolve/deny', 'send/auto', 'lastDelivery/queued'])
     assert.doesNotMatch(status, /Сначала тесты/)
+    assert.equal((await e2e.cli(['demo', 'plan-claude'])).exitCode, 0)
+    await e2e.advance(5_000)
+    const claude = e2e.helper!.snapshot!.requests[0]!
+    assert.equal(claude.providerName, 'Claude')
+    const result = await e2e.intent({ type: 'revisePlan', requestId: claude.id, text: 'Тесты' })
+    assert.deepEqual(result, { ok: true, flash: 'ok.planRevised', delivery: 'queued' })
     assert.equal((await e2e.cli(['demo', 'plan'])).exitCode, 0)
     await e2e.advance(5_000)
     const next = e2e.helper!.snapshot!.requests[0]!.id

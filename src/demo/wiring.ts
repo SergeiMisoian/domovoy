@@ -26,13 +26,17 @@ function prepare(name: string, ctx: DemoContext) {
   const executor = new IntentExecutor({
     sdk: demo.sdk, model: demo.model, session: local, requests, undo, log: ctx.log,
   })
-  function execute(intent: Intent): Promise<IntentResult> {
+  let lastDelivery: string | null = null
+  async function execute(intent: Intent): Promise<IntentResult> {
     if (controller.signal.aborted) return Promise.resolve({ ok: false, code: 'expired' })
-    return executor.execute(intent)
+    const result = await executor.execute(intent)
+    if (result.ok && result.delivery) lastDelivery = result.delivery
+    return result
   }
   local.onChange(() => demo.refreshSession())
   return {
     name, demo, execute, requests, controller,
+    get lastDelivery() { return lastDelivery },
     dispose() {
       controller.abort()
       executor.dispose()
@@ -61,7 +65,7 @@ export const demoWiring: DemoWiring = {
         if (path === 'threads.send') return ['send/' + data.mode]
         if (path === 'threads.interactions.resolve') return ['resolve/' + (data.resolution?.decision ?? 'answer')]
         return ['threads.stop', 'threads.open', 'threads.archive', 'threads.unarchive', 'threads.markRead', 'threads.markUnread'].includes(path) ? [path] : []
-      }).slice(-20) ?? [],
+      }).slice(-20).concat(active.lastDelivery ? ['lastDelivery/' + active.lastDelivery] : []) ?? [],
       get requests() { return active?.requests ?? null },
       execute(intent) {
         if ('requestId' in intent && intent.requestId.startsWith('int_demo_') &&

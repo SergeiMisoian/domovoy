@@ -275,17 +275,19 @@ export class IntentExecutor {
     const failed = await this.resolve(found.threadId, requestId, planned.resolution)
     if (failed !== null) return failed
     try {
-      // [A] S0.6: after a deny the provider either queues this message or takes it as the next turn; the copy
-      // («придёт агенту следующим сообщением») promises neither.
-      await this.call(
+      const sent = await this.call(
         this.deps.sdk.threads.send({ threadId: found.threadId, mode: 'auto', input: [{ type: 'text', text, mentions: [] }] }),
         'threads.send',
       )
-    } catch (error) {
-      this.deps.log.warn(`actions: ${revise ? 'plan declined' : 'denied'} on ${requestId}, but the reason was not sent: ${errorMessage(error).slice(0, 200)}`)
+      const delivery = sent.delivery === 'queued' ? 'queued' : 'sent'
+      const provider = 'providerId' in found.interaction ? found.interaction.providerId : null
+      const source = provider === 'claude-code' || provider === 'codex' ? provider : 'other'
+      this.deps.log.info(`after deny: provider=${source} mode=auto delivery=${delivery}`)
+      return ok(revise ? 'ok.planRevised' : 'ok.deniedReason', { delivery })
+    } catch {
+      this.deps.log.warn('actions: deny succeeded, sending the reason failed')
       return ok('ok.deniedReasonFailed')
     }
-    return ok(revise ? 'ok.planRevised' : 'ok.deniedReason')
   }
 
   private async answer(requestId: string, answers: Readonly<Record<string, AnswerValue>>): Promise<IntentResult> {

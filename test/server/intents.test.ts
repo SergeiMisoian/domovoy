@@ -165,7 +165,7 @@ describe('answer', () => {
 describe('deny with a reason / revise a plan = deny + send (P0-06, P0-07)', () => {
   it('denyWithReason → resolve deny, then send(auto) with the text', async () => {
     const t = await setup({ interactions: [interactions.command()], known: [request('int_cmd', 'thr_a')] })
-    assert.deepEqual(await t.run({ type: 'denyWithReason', requestId: 'int_cmd', text: 'не трогай прод' }), { ok: true, flash: 'ok.deniedReason' })
+    assert.deepEqual(await t.run({ type: 'denyWithReason', requestId: 'int_cmd', text: 'не трогай прод' }), { ok: true, flash: 'ok.deniedReason', delivery: 'sent' })
     assert.deepEqual(callsTo(t.fake.state, 'threads.interactions.resolve'), [
       { threadId: 'thr_a', interactionId: 'int_cmd', resolution: { decision: 'deny' } },
     ])
@@ -178,7 +178,7 @@ describe('deny with a reason / revise a plan = deny + send (P0-06, P0-07)', () =
 
   it('revisePlan → deny + send, flash ok.planRevised; on a non-plan → invalid', async () => {
     const t = await setup({ interactions: [interactions.plan(), interactions.command()], known: [request('int_plan', 'thr_a', 'plan'), request('int_cmd', 'thr_a')] })
-    assert.deepEqual(await t.run({ type: 'revisePlan', requestId: 'int_plan', text: 'сначала тесты' }), { ok: true, flash: 'ok.planRevised' })
+    assert.deepEqual(await t.run({ type: 'revisePlan', requestId: 'int_plan', text: 'сначала тесты' }), { ok: true, flash: 'ok.planRevised', delivery: 'sent' })
     const r = await t.run({ type: 'revisePlan', requestId: 'int_cmd', text: 'x' })
     assert.equal(!r.ok && r.code, 'invalid')
   })
