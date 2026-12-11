@@ -8,13 +8,20 @@ the base: `docs/DECISIONS.md`.
 ```
 bb server
  └─ server.ts (plugin, thin wiring)
-     ├─ settings          src/settings.ts            12 P0 settings (§9.1), Russian labels
+     ├─ settings          src/settings.ts            12 P0 settings (§9.1): RU labels, EN in the description, zod
+     ├─ runtime state     src/actions/session.ts     kv quietUntil / presenting / pinned; quiet ends by itself
      ├─ model service     src/model/**               DomovoyModel (src/contract/seams.ts): sweeps + subscribe + events
-     │                                               → families → ears → patches ≤ 4 Hz + transients
-     ├─ bridge            src/bridge/http.ts         GET /v1/snapshot · WS /v1/stream · POST /v1/intent · GET /v1/health
-     ├─ actions           src/actions/**             intents → SDK calls (guarded resolve, deny + send, …)
-     ├─ helper service    src/helper/**              swiftc build (hash cache, log) → signed .app → spawn + supervise
-     └─ CLI               src/cli.ts                 bb domovoy status|doctor|restart|rebuild|snapshot|quiet|present
+     │                                               → families → ears → patches + transients  (WP-1)
+     ├─ usage service     src/usage/meters.ts        provider-usage-local getUsage (force:false), 5 / 15 min → model.setUsage
+     ├─ bridge            src/bridge/http.ts         GET /v1/snapshot · POST /v1/intent · GET /v1/health (token)
+     │                    src/bridge/stream.ts       WS /v1/stream: hello + contract check, client messages
+     │                    src/bridge/outbox.ts       per-connection ≤ 4 Hz pacing, merged patches, transient order
+     ├─ actions           src/actions/intents.ts     intents → SDK (guarded resolve, deny + send, reply modes, …)
+     │                    src/actions/{resolve,undo,requests}.ts   grants from the stored interaction · 8 s ⌘Z · races
+     ├─ helper service    src/helper/**              preflight → swiftc build (hash cache, log) → signed .app →
+     │                                               spawn (stdin handshake) + supervise (exit codes, backoff, budget)
+     ├─ demo (seam)       server.ts DemoWiring       `bb domovoy demo`: WP-7 plugs its scenarios in (src/demo/**)
+     └─ CLI               src/cli.ts                 bb domovoy status|doctor|logs|restart|rebuild|snapshot|quiet|present|demo
  └─ child: ~/.bb/plugins/domovoy/files/native/<hash>/Domovoy.app   (LSUIElement, ad-hoc signed, local.domovoy.helper)
 ```
 
@@ -33,8 +40,31 @@ request (bb checks it; the handlers check it again).
 | `POST /v1/intent` | one `Intent` → `IntentResult` (≤ 128 KB, zod-validated) |
 | `GET /v1/health` | `{ok, rev, helper}` |
 
+Patches reach each helper connection at most every 250 ms: bursts are merged and the wire `rev` stays consecutive
+per connection (a snapshot resets it); a transient waits behind the patch that carries its request.
+
 The helper gets `{baseUrl, token, pluginId, contract, lang, logLevel}` as the first stdin line and exits on stdin
-EOF (exit codes: 64 bad handshake, 65 contract mismatch → rebuild, 66 unauthorized → respawn, 73 already running).
+EOF. Exit codes (`EXIT_CODES` in the contract):
+
+| Code | Meaning | Supervisor |
+| --- | --- | --- |
+| 65 | contract mismatch (`bye {reason:"contract"}`) | rebuild from the current sources, respawn |
+| 66 | 401 from the bridge | respawn at once with a fresh token |
+| 0 | normal exit | no respawn (phase `stopped`) until `bb domovoy restart`, `rebuild` or an `enabled` change |
+| 64 | bad handshake | no respawn (phase `error`) until a request |
+| 73 | `files/helper.lock` held by another helper | phase `error`; tries again after 60 s or on a request |
+| other, signal | crash | respawn with backoff 1 s → 60 s; > 5 restarts in 60 s → `error` until a request (or 10 min) |
+
+A missing toolchain (`xcode-select -p` fails, or no `swiftc`) marks the plugin `needs-configuration` with «Нужны
+Command Line Tools: xcode-select --install» and parks the service. Stop = stdin EOF + SIGTERM, SIGKILL after 3 s
+(inside bb's 5 s budget). Helper stderr is JSON `{"lvl","area","msg"}`, re-logged as `[domovoy:helper] <area>: <msg>`;
+plugin lines read `[domovoy] <area>: <msg>` (debug lines only with `debugLog`); `bb domovoy logs` reads the helper
+lines back from bb's plugin log.
+
+Intents (SPEC §5.4, §10.7) re-read the stored interaction before every resolve (`already_resolved` / `expired`),
+rebuild grants from it, run `deny` + `send(auto)` for a reason or a plan revision, pick the reply mode from the
+thread's state, stop a family deepest first, and hand back an 8 s undo token for mark-read and archive. `open` does
+not mark the thread read (bb does when it shows it).
 
 ## Native helper
 

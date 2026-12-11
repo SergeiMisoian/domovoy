@@ -1,6 +1,6 @@
-// Plugin settings (SPEC §9.1): the 12 P0 keys, host-rendered by bb, `bb plugin config domovoy …`.
-// Owned by WP-2 (plugin-server). WP-0 switched the foundation's settings to these keys so the snapshot can carry
-// contract `HelperSettings`. Runtime state (quietUntil, presenting, pinned) lives in plugin kv, not here.
+// Plugin settings (SPEC §9.1): the 12 P0 keys, host-rendered by bb, `bb plugin config domovoy …`, validated by zod
+// (errors show under the field). Owned by WP-2 (plugin-server). Runtime state (quietUntil, presenting, pinned) lives
+// in plugin kv (src/actions/session.ts), not here.
 import type { PluginSettingDescriptors } from '@get-bb/plugin-sdk'
 import { z } from 'zod'
 import type { HelperSettings, Lang } from './contract/v1.ts'
@@ -40,12 +40,16 @@ export const hotkeySchema = z.string().superRefine((value, ctx) => {
   if (problem !== null) ctx.addIssue({ code: 'custom', message: problem })
 })
 
-/** Descriptors for bb.settings.define. Keys are part of `bb plugin config` and must stay stable. */
+/**
+ * Descriptors for bb.settings.define (SPEC §9.1). Keys are part of `bb plugin config` and must stay stable.
+ * bb renders one label per field, so the RU label is the label and the EN label goes into the description.
+ */
 export const settingsDescriptors = {
-  enabled: { type: 'boolean', label: 'Показывать Домового в чёлке', default: true },
+  enabled: { type: 'boolean', label: 'Показывать Домового в чёлке', description: 'Show Domovoy in the notch', default: true },
   language: {
     type: 'select',
     label: 'Язык',
+    description: 'Language',
     options: ['ru', 'en'],
     experimental_optionLabels: { ru: 'Русский', en: 'English' },
     default: 'ru',
@@ -53,13 +57,14 @@ export const settingsDescriptors = {
   hotkey: {
     type: 'string',
     label: 'Горячая клавиша',
-    description: 'Например ctrl+option+k. Должна включать ctrl или cmd.',
+    description: 'Например ctrl+option+k; нужен ctrl или cmd. · Shortcut, e.g. ctrl+option+k',
     experimental_schema: hotkeySchema,
     default: 'ctrl+option+k',
   },
   showWork: {
     type: 'select',
     label: 'Показывать работу',
+    description: 'Show working threads',
     options: ['always', 'hover'],
     experimental_optionLabels: { always: 'Всегда, приглушённо', hover: 'Только при наведении' },
     default: 'always',
@@ -67,6 +72,7 @@ export const settingsDescriptors = {
   signals: {
     type: 'select',
     label: 'Сигналы о запросах',
+    description: 'Request alerts',
     options: ['all', 'questions', 'off'],
     experimental_optionLabels: { all: 'Все', questions: 'Только вопросы и планы', off: 'Только ушки' },
     default: 'all',
@@ -74,36 +80,40 @@ export const settingsDescriptors = {
   children: {
     type: 'select',
     label: 'Дочерние треды',
+    description: 'Child threads',
     options: ['blockers', 'blockersFailures', 'none'],
     experimental_optionLabels: { blockers: 'Только блокеры', blockersFailures: 'Блокеры и сбои', none: 'Ничего' },
     default: 'blockers',
   },
-  sound: { type: 'boolean', label: 'Звуки', default: true },
+  sound: { type: 'boolean', label: 'Звуки', description: 'Sounds', default: true },
   volume: {
     type: 'number',
     label: 'Громкость, %',
+    description: 'Volume, % (0–100)',
     experimental_schema: z.number().int().min(0).max(100),
     default: 25,
   },
   doneDecayMin: {
     type: 'number',
     label: 'Готовые уходят из ушек через, мин',
+    description: 'Done leaves the ears after, min (5–240)',
     experimental_schema: z.number().int().min(5).max(240),
     default: 30,
   },
   stallMinutes: {
     type: 'number',
     label: 'Считать, что тред молчит, через, мин',
+    description: 'Mark silent after, min (3–30)',
     experimental_schema: z.number().int().min(3).max(30),
     default: 8,
   },
   meters: {
     type: 'boolean',
     label: 'Лимиты подписок',
-    description: 'Нужен плагин provider-usage-local.',
+    description: 'Нужен плагин provider-usage-local; без него лимиты скрыты. · Subscription limits',
     default: true,
   },
-  debugLog: { type: 'boolean', label: 'Подробный журнал помощника', default: false },
+  debugLog: { type: 'boolean', label: 'Подробный журнал помощника', description: 'Verbose helper log', default: false },
 } satisfies PluginSettingDescriptors
 
 /** Values as bb hands them to the server (selects arrive as plain strings). */

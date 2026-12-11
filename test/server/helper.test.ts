@@ -10,14 +10,28 @@ import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { promisify } from 'node:util'
 import { HELPER_BUNDLE_ID, HELPER_NAME, SKIP_SWIFT_ENV } from '../../src/shared/brand.ts'
-import { HelperBuildError, SWIFT_FLAGS, ensureHelperBuilt, runSelftest, swiftSources, swiftcArgs } from '../../src/helper/build.ts'
+import {
+  HelperBuildError,
+  SWIFT_FLAGS,
+  ToolchainMissingError,
+  cleanScratch,
+  ensureHelperBuilt,
+  isStaleScratch,
+  runSelftest,
+  swiftSources,
+  swiftcArgs,
+} from '../../src/helper/build.ts'
 import { byteOrder, sortedSwiftFiles } from '../../src/helper/paths.ts'
 import {
+  EXIT_ALREADY_RUNNING,
+  EXIT_BAD_HANDSHAKE,
   EXIT_CONTRACT_MISMATCH,
   EXIT_UNAUTHORIZED,
   HelperControl,
+  RESTART_BUDGET,
   cleanupStalePid,
   initialHelperState,
+  isOurHelper,
   superviseHelper,
   type Handshake,
   type HelperState,
@@ -83,7 +97,11 @@ interface Harness {
   pidFile: string
 }
 
-function supervise(resolveCommand: (force: boolean) => Promise<{ command: string; args: string[] }>, name: string): Harness {
+function supervise(
+  resolveCommand: (force: boolean) => Promise<{ command: string; args: string[] }>,
+  name: string,
+  extra: { minBackoffMs?: number; maxBackoffMs?: number; onLine?: (stream: 'stdout' | 'stderr', line: string) => void } = {},
+): Harness {
   const state = initialHelperState()
   const control = new HelperControl()
   const logs: string[] = []
@@ -100,6 +118,7 @@ function supervise(resolveCommand: (force: boolean) => Promise<{ command: string
     pidFile,
     log: (line) => logs.push(line),
     stopGraceMs: 1_000,
+    ...extra,
   })
   return { state, control, logs, abort, done, enabled, pidFile }
 }
@@ -171,6 +190,102 @@ describe('superviseHelper (shell child)', () => {
     assert.deepEqual(forces.slice(0, 2), [false, true])
     h.abort.abort()
     await h.done
+  })
+})
+
+describe('superviseHelper: exit codes, crash record, restart budget', () => {
+  const quick = { minBackoffMs: 5, maxBackoffMs: 10 }
+  const exitWith = (code: number, note = '') => ({
+    command: '/bin/sh',
+    args: ['-c', `read -r line; echo '{"lvl":"error","area":"shell","msg":"bye ${code}${note}"}' >&2; exit ${code}`],
+  })
+
+  it('records the last stderr lines of a crash; > 5 restarts in 60 s → error until a request', async () => {
+    let spawns = 0
+    const lines: string[] = []
+    const h = supervise(
+      async () => {
+        spawns += 1
+        return exitWith(1, ` #${spawns}`)
+      },
+      'budget',
+      { ...quick, onLine: (_stream, line) => lines.push(line) },
+    )
+    await until(() => h.state.phase === 'error', 8_000, 'restart budget exhausted')
+    assert.equal(spawns, RESTART_BUDGET.restarts + 1)
+    assert.match(h.state.lastError ?? '', /keeps exiting/)
+    assert.deepEqual(h.state.lastExit?.stderr, [`{"lvl":"error","area":"shell","msg":"bye 1 #${spawns}"}`])
+    assert.ok(lines.includes('{"lvl":"error","area":"shell","msg":"bye 1 #1"}'), 'stderr lines reach onLine')
+    await delay(150)
+    assert.equal(spawns, RESTART_BUDGET.restarts + 1, 'parked: no more spawns')
+    h.control.request('restart')
+    await until(() => spawns > RESTART_BUDGET.restarts + 1, 3_000, 'a restart request resumes')
+    h.abort.abort()
+    await h.done
+  })
+
+  for (const [code, phase, why] of [
+    [0, 'stopped', /^$/],
+    [EXIT_BAD_HANDSHAKE, 'error', /refused the handshake \(exit 64\)/],
+    [EXIT_ALREADY_RUNNING, 'error', /holds files\/helper\.lock \(exit 73\)/],
+  ] as const) {
+    it(`exit ${code} → no respawn (phase ${phase}) until bb domovoy restart`, async () => {
+      let spawns = 0
+      const h = supervise(async () => {
+        spawns += 1
+        return spawns === 1 ? exitWith(code) : { command: '/bin/sh', args: ['-c', SHELL_CHILD] }
+      }, `exit-${code}`, quick)
+      await until(() => h.state.lastExit?.code === code && h.state.phase === phase, 3_000, `exit ${code}`)
+      if (phase === 'error') assert.match(h.state.lastError ?? '', why)
+      await delay(150)
+      assert.equal(spawns, 1, 'not respawned')
+      assert.equal(h.state.restarts, 0)
+      h.control.request('restart')
+      await until(() => h.state.phase === 'running' && alive(h.state.pid), 3_000, 'restarted on request')
+      assert.equal(spawns, 2)
+      h.abort.abort()
+      await h.done
+    })
+  }
+
+  it('a missing toolchain parks the service (no quick retries) until a request', async () => {
+    let attempts = 0
+    const h = supervise(async () => {
+      attempts += 1
+      if (attempts === 1) throw new ToolchainMissingError('Swift toolchain not available')
+      return { command: '/bin/sh', args: ['-c', SHELL_CHILD] }
+    }, 'toolchain', quick)
+    await until(() => h.state.phase === 'error' && /toolchain/.test(h.state.lastError ?? ''), 2_000, 'toolchain error')
+    await delay(150)
+    assert.equal(attempts, 1, 'no retry loop while the Command Line Tools are missing')
+    h.control.request('rebuild')
+    await until(() => h.state.phase === 'running', 3_000, 'retried on request')
+    h.abort.abort()
+    await h.done
+  })
+
+  it('recognises only our binary in ps output', () => {
+    assert.equal(isOurHelper('/Users/x/.bb/plugins/domovoy/files/native/abc/Domovoy.app/Contents/MacOS/Domovoy\n'), true)
+    assert.equal(isOurHelper('Domovoy'), true)
+    assert.equal(isOurHelper('/bin/sleep'), false)
+    assert.equal(isOurHelper('/Applications/NotDomovoy'), false)
+  })
+})
+
+describe('build scratch', () => {
+  it('removes .tmp build dirs of dead processes or older than 10 min, keeps a live one', async () => {
+    const cache = join(root, 'scratch')
+    const now = Date.now()
+    const live = `.tmp-abc-${process.pid}-${now}`
+    const dead = `.tmp-abc-999999-${now}`
+    const old = `.tmp-abc-${process.pid}-${now - 11 * 60_000}`
+    for (const name of [live, dead, old, 'keepme']) await mkdir(join(cache, name), { recursive: true })
+    assert.equal(isStaleScratch(live, now), false)
+    assert.equal(isStaleScratch(dead, now), true)
+    assert.equal(isStaleScratch(old, now), true)
+    assert.equal(await cleanScratch(cache), 2)
+    const left = (await exec('ls', ['-a', cache])).stdout.split('\n').filter((n) => n !== '' && n !== '.' && n !== '..')
+    assert.deepEqual(left.sort(), [live, 'keepme'].sort())
   })
 })
 
@@ -267,6 +382,8 @@ describe('ensureHelperBuilt + supervise (trivial Swift)', { skip: skipSwift ? `$
     assert.match(error.message, /Swift build failed: .*error:/)
     assert.ok(error.logPath !== null)
     assert.match(await readFile(error.logPath, 'utf8'), /cannot convert value|error:/)
+    assert.ok(error.tail.length > 0 && error.tail.length <= 20, 'the log tail travels with the error')
+    assert.ok(error.tail.some((line) => /error:/.test(line)))
     const started = Date.now()
     const again = await ensureHelperBuilt({ nativeDir, cacheDir, version: '0.0.1', log: () => undefined }).catch((e: unknown) => e)
     assert.equal(again, error, 'memoized failure')

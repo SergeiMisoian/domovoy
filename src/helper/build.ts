@@ -25,12 +25,19 @@ export class HelperBuildError extends Error {
   name = 'HelperBuildError'
   readonly hash: string
   readonly logPath: string | null
+  /** The last lines of the build log (status / doctor / bb.log.error). */
+  tail: string[] = []
   constructor(message: string, hash: string, logPath: string | null) {
     super(message)
     this.hash = hash
     this.logPath = logPath
   }
 }
+
+/** Lines of the build log kept on a failure. */
+const TAIL_LINES = 20
+/** A `.tmp-*` build dir older than this, or owned by a dead process, is scratch left by an interrupted build. */
+const SCRATCH_MAX_AGE_MS = 10 * 60_000
 
 interface RunResult {
   stdout: string
@@ -66,17 +73,34 @@ export function run(
 
 let compilerIdentityMemo: Promise<string> | null = null
 
-/** `xcrun swiftc --version`, memoised per process (a failure is not memoised). */
+function firstLine(error: unknown): string {
+  const detail = (error as { stderr?: string }).stderr?.trim() || (error instanceof Error ? error.message : String(error))
+  return detail.split('\n')[0] ?? detail
+}
+
+/**
+ * Preflight (SPEC §10.9), memoised per process (a failure is not memoised, so installing the Command Line Tools fixes
+ * it without a reload):
+ *   1. `xcode-select -p` — no developer directory means no Command Line Tools. Checked first because `xcrun` without
+ *      them may pop up the system's install dialog, which a background retry must never do;
+ *   2. `xcrun --find swiftc`;
+ *   3. `xcrun swiftc --version` → the compiler identity (part of the source hash).
+ */
 export function compilerIdentity(signal?: AbortSignal): Promise<string> {
   if (compilerIdentityMemo === null) {
-    compilerIdentityMemo = run('xcrun', ['swiftc', '--version'], { signal, timeoutMs: 30_000 })
+    const missing = (error: unknown): never => {
+      // An aborted service (reload, disable) is not a missing toolchain.
+      if (signal?.aborted || (error as { name?: string }).name === 'AbortError') throw error
+      throw new ToolchainMissingError(`Swift toolchain not available (${firstLine(error)}). Install Xcode Command Line Tools: xcode-select --install`)
+    }
+    compilerIdentityMemo = run('xcode-select', ['-p'], { signal, timeoutMs: 10_000 })
+      .catch(missing)
+      .then(() => run('xcrun', ['--find', 'swiftc'], { signal, timeoutMs: 30_000 }).catch(missing))
+      .then(() => run('xcrun', ['swiftc', '--version'], { signal, timeoutMs: 30_000 }).catch(missing))
       .then(({ stdout, stderr }) => (stdout || stderr).trim())
       .catch((error: unknown) => {
         compilerIdentityMemo = null
-        const detail = (error as { stderr?: string }).stderr?.trim() || (error as Error).message
-        throw new ToolchainMissingError(
-          `Swift toolchain not available (${detail.split('\n')[0]}). Install Xcode Command Line Tools: xcode-select --install`,
-        )
+        throw error
       })
   }
   return compilerIdentityMemo
@@ -213,6 +237,7 @@ export async function ensureHelperBuilt(opts: BuildOptions): Promise<BuildResult
   }
   failedBuilds.delete(hash)
   await mkdir(opts.cacheDir, { recursive: true })
+  await cleanScratch(opts.cacheDir).catch(() => 0)
   const tmpDir = join(opts.cacheDir, `.tmp-${hash}-${process.pid}-${Date.now()}`)
   const tmpApp = join(tmpDir, `${HELPER_NAME}.app`)
   const tmpExecutable = join(tmpApp, 'Contents', 'MacOS', HELPER_NAME)
@@ -252,30 +277,94 @@ export async function ensureHelperBuilt(opts: BuildOptions): Promise<BuildResult
     logLines.push(`# ok in ${Date.now() - started} ms`)
   } catch (error) {
     await rm(tmpDir, { recursive: true, force: true })
-    if (error instanceof HelperBuildError) failedBuilds.set(hash, error)
+    if (error instanceof HelperBuildError) {
+      error.tail = logLines
+        .filter((line) => line !== '')
+        .join('\n')
+        .split('\n')
+        .filter((line) => line.trim() !== '' && !line.startsWith('$ '))
+        .slice(-TAIL_LINES)
+      failedBuilds.set(hash, error)
+    }
     throw error
   } finally {
     await writeFile(logPath, `${logLines.filter((line) => line !== '').join('\n')}\n`).catch(() => undefined)
+    await pruneLogs(opts.cacheDir).catch(() => undefined)
   }
   await pruneCache(opts.cacheDir, hash)
   return { appPath, executable, hash, cached: false, ms: Date.now() - started, logPath }
 }
 
-/** Keeps only the current hash directory, the module cache, other processes' temp dirs and the last 3 build logs. */
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** True for a `.tmp-<hash>-<pid>-<ms>` dir that no running build owns (dead pid, or older than 10 min). */
+export function isStaleScratch(name: string, now: number): boolean {
+  const match = /^\.tmp-[0-9a-f]+-(\d+)-(\d+)$/.exec(name)
+  if (match === null) return name.startsWith('.tmp-')
+  const pid = Number(match[1])
+  const started = Number(match[2])
+  return now - started > SCRATCH_MAX_AGE_MS || (pid !== process.pid && !pidAlive(pid))
+}
+
+/** Keeps only the current hash directory, the module cache, live builds' scratch and the last 3 build logs. */
 async function pruneCache(cacheDir: string, hash: string): Promise<void> {
-  const entries = await readdir(cacheDir, { withFileTypes: true })
-  const logs: Array<{ name: string; mtime: number }> = []
-  for (const entry of entries) {
-    if (entry.name === hash || entry.name === '.mcache' || entry.name.startsWith('.tmp-')) continue
-    if (entry.isFile() && /^build-[0-9a-f]+\.log$/.test(entry.name)) {
-      logs.push({ name: entry.name, mtime: (await stat(join(cacheDir, entry.name))).mtimeMs })
-      continue
-    }
+  const now = Date.now()
+  for (const entry of await readdir(cacheDir, { withFileTypes: true })) {
+    if (entry.name === hash || entry.name === '.mcache') continue
+    if (entry.isFile() && /^build-[0-9a-f]+\.log$/.test(entry.name)) continue
+    if (entry.name.startsWith('.tmp-') && !isStaleScratch(entry.name, now)) continue
     await rm(join(cacheDir, entry.name), { recursive: true, force: true })
   }
-  for (const old of logs.sort((a, b) => b.mtime - a.mtime).slice(KEEP_LOGS)) {
-    await rm(join(cacheDir, old.name), { force: true })
+  await pruneLogs(cacheDir)
+}
+
+/** The build logs, newest first. */
+export async function buildLogs(cacheDir: string): Promise<Array<{ path: string; mtime: number }>> {
+  const logs: Array<{ path: string; mtime: number }> = []
+  let entries: string[]
+  try {
+    entries = await readdir(cacheDir)
+  } catch {
+    return []
   }
+  for (const name of entries) {
+    if (!/^build-[0-9a-f]+\.log$/.test(name)) continue
+    try {
+      logs.push({ path: join(cacheDir, name), mtime: (await stat(join(cacheDir, name))).mtimeMs })
+    } catch {
+      // removed meanwhile
+    }
+  }
+  return logs.sort((a, b) => b.mtime - a.mtime)
+}
+
+async function pruneLogs(cacheDir: string): Promise<void> {
+  for (const old of (await buildLogs(cacheDir)).slice(KEEP_LOGS)) await rm(old.path, { force: true })
+}
+
+/** Removes scratch left by interrupted builds (called before a build starts). */
+export async function cleanScratch(cacheDir: string): Promise<number> {
+  let removed = 0
+  const now = Date.now()
+  let entries: string[]
+  try {
+    entries = await readdir(cacheDir)
+  } catch {
+    return 0
+  }
+  for (const name of entries) {
+    if (!name.startsWith('.tmp-') || !isStaleScratch(name, now)) continue
+    await rm(join(cacheDir, name), { recursive: true, force: true })
+    removed += 1
+  }
+  return removed
 }
 
 /** Runs the built helper offscreen with `--selftest` (no handshake) and returns its output. */

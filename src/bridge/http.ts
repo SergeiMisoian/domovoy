@@ -1,75 +1,39 @@
-// The helper bridge on contract domovoy.v1 (SPEC §10.6): token routes + the stream socket.
-//   GET  /v1/snapshot → Snapshot
-//   GET  /v1/health   → Health
-//   POST /v1/intent   → IntentResult (body: Intent ≤ 128 KB, zod-validated)
-//   WS   /v1/stream   → server: hello, snapshot, then patch / transient / pong / bye
-//                       client: hello (contract check), viewport, presence, resync, log, ping
+// The helper bridge on contract domovoy.v1 (SPEC §10.6). Owned by WP-2 (plugin-server).
+//   GET  /v1/snapshot → Snapshot                    GET /v1/health → Health
+//   POST /v1/intent   → IntentResult (body: Intent ≤ 128 KB, zod-validated, executed by src/actions/intents.ts)
+//   WS   /v1/stream   → stream.ts (hello, snapshot, patches ≤ 4 Hz, transients, client messages)
 // bb enforces auth:"token" before a handler runs; the handlers check the token again (defence in depth, and the only
-// check the fake test host can exercise). Owned by WP-2 (plugin-server); WP-0 moved the foundation bridge onto v1.
-// WP-2 may split this into http.ts / stream.ts / transients.ts (SPEC §10.2).
+// check the fake test host exercises). The token is read from the header only — a query-string token ends up in logs.
+//
+// The bridge only talks to the `DomovoyModel` seam (src/contract/seams.ts). Usage meters reach the helper through the
+// model (`setUsage`), and `bb domovoy demo` may swap the model behind the seam (WP-7); the bridge does not care.
 import { timingSafeEqual } from 'node:crypto'
-import type { BbPluginApi, ExperimentalPluginWebSocket } from '@get-bb/plugin-sdk'
+import type { BbPluginApi } from '@get-bb/plugin-sdk'
 import type { DomovoyModel, Logger } from '../contract/seams.ts'
 import {
-  CONTRACT,
-  ClientMessage,
   Intent,
   MAX_INTENT_BYTES,
   ROUTES,
   TOKEN_HEADER,
-  sameMajor,
-  type ClientHello,
+  type Bye,
   type Health,
   type IntentResult,
-  type ServerMessage,
+  type Presence,
+  type Snapshot,
+  type Viewport,
 } from '../contract/v1.ts'
-import { HELPER_LOG_PREFIX } from '../shared/brand.ts'
+import type { RequestMemory } from '../actions/requests.ts'
+import type { HelperLine } from '../helper/logs.ts'
 import { realTimers, withTimeout, type Timers } from '../shared/schedule.ts'
+import { StreamHub, type StreamStats } from './stream.ts'
 
 export { TOKEN_HEADER }
 const READY_WAIT_MS = 5_000
-const MAX_CLIENT_FRAME = 256 * 1024
-const HELPER_LOG_LINES_PER_SEC = 20
 
-export interface HelperInfo {
-  pid: number | null
-  uptimeMs: number | null
-  contract: string | null
-}
-
-export interface BridgeOptions {
-  http: BbPluginApi['http']
-  model: DomovoyModel
-  /** The plugin's HTTP token (bb.sdk.plugins.token). */
-  getToken(): Promise<string>
-  /** Executes a validated intent (src/actions/intents.ts). Never throws. */
-  executeIntent(intent: Intent): Promise<IntentResult>
-  /** package.json version, sent in the server hello. */
-  pluginVersion: string
-  helperInfo(): HelperInfo
-  log: Logger
-  timers?: Timers
-}
-
-export interface BridgeStats {
-  sockets: number
-  messagesSent: number
-  intents: number
-  intentErrors: number
-  unauthorized: number
-  contractMismatches: number
-  helperLogDropped: number
-  lastIntentAt: number | null
-  lastPingAt: number | null
-  /** The helper's last hello (geometry, hotkey report, build hash) for status / doctor. */
-  hello: ClientHello | null
-  hotkey: ClientHello['hotkey']
-}
-
-/** Compares a presented token with the plugin token, re-reading it once after a rotation. */
+/** Compares a presented token with the plugin token, re-reading it (rate-limited) after a rotation. */
 export class TokenCheck {
   private cached: string | null = null
-  private lastRefresh = 0
+  private lastRefresh = Number.NEGATIVE_INFINITY
   private readonly getToken: () => Promise<string>
   private readonly now: () => number
 
@@ -103,42 +67,78 @@ function same(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right)
 }
 
-function presentedToken(headers: Headers): string | null {
-  // Header only: a query-string token would end up in logs.
-  return headers.get(TOKEN_HEADER)
+export interface HelperInfo {
+  pid: number | null
+  uptimeMs: number | null
+}
+
+export interface BridgeOptions {
+  http: BbPluginApi['http']
+  model: DomovoyModel
+  /** The plugin's HTTP token (bb.sdk.plugins.token). */
+  getToken(): Promise<string>
+  /** Executes a validated intent against bb (src/actions/intents.ts). Never throws. */
+  executeIntent(intent: Intent): Promise<IntentResult>
+  /** package.json version, sent in the server hello. */
+  pluginVersion: string
+  helperInfo(): HelperInfo
+  /** Requests seen on the wire (answer races, src/actions/requests.ts). */
+  requests: RequestMemory
+  helperLog(line: HelperLine): void
+  onViewport?(viewport: Viewport): void
+  onPresence?(presence: Presence): void
+  log: Logger
+  timers?: Timers
+  patchIntervalMs?: number
+}
+
+export interface BridgeStats extends StreamStats {
+  intents: number
+  intentErrors: number
+  unauthorized: number
+  lastIntentAt: number | null
 }
 
 export class Bridge {
   private readonly options: BridgeOptions
   private readonly timers: Timers
-  private readonly sockets = new Set<ExperimentalPluginWebSocket>()
   private readonly tokens: TokenCheck
-  private readonly offs: Array<() => void> = []
-  private logWindow = { start: 0, count: 0 }
-  private readonly stats_: BridgeStats = {
-    sockets: 0,
-    messagesSent: 0,
-    intents: 0,
-    intentErrors: 0,
-    unauthorized: 0,
-    contractMismatches: 0,
-    helperLogDropped: 0,
-    lastIntentAt: null,
-    lastPingAt: null,
-    hello: null,
-    hotkey: null,
-  }
+  private readonly hub: StreamHub
+  private readonly model: DomovoyModel
+  private offs: Array<() => void> = []
+  private readonly counters = { intents: 0, intentErrors: 0, unauthorized: 0, lastIntentAt: null as number | null }
 
   constructor(options: BridgeOptions) {
     this.options = options
     this.timers = options.timers ?? realTimers
     this.tokens = new TokenCheck(options.getToken, () => this.timers.now())
+    this.model = options.model
+    this.hub = new StreamHub({
+      http: options.http,
+      tokens: this.tokens,
+      snapshot: () => this.snapshot(),
+      waitReady: () => this.waitReady(),
+      pluginVersion: options.pluginVersion,
+      onViewport: (viewport) => {
+        this.model.setViewport(viewport)
+        options.onViewport?.(viewport)
+      },
+      onPresence: (presence) => {
+        this.model.setPresence(presence)
+        options.onPresence?.(presence)
+      },
+      helperLog: options.helperLog,
+      log: options.log,
+      timers: this.timers,
+      ...(options.patchIntervalMs === undefined ? {} : { patchIntervalMs: options.patchIntervalMs }),
+    })
   }
 
   register(): void {
-    const { http, model } = this.options
+    const { http } = this.options
+    const authorized = async (headers: Headers) => this.tokens.verify(headers.get(TOKEN_HEADER))
     const unauthorized = (c: { json: (body: unknown, status: 401) => Response }) => {
-      this.stats_.unauthorized += 1
+      this.counters.unauthorized += 1
       return c.json({ ok: false, code: 'unauthorized' }, 401)
     }
 
@@ -146,9 +146,9 @@ export class Bridge {
       'GET',
       ROUTES.snapshot,
       async (c) => {
-        if (!(await this.tokens.verify(presentedToken(c.req.raw.headers)))) return unauthorized(c)
+        if (!(await authorized(c.req.raw.headers))) return unauthorized(c)
         await this.waitReady()
-        return c.json(model.snapshot())
+        return c.json(this.snapshot())
       },
       { auth: 'token' },
     )
@@ -157,8 +157,14 @@ export class Bridge {
       'GET',
       ROUTES.health,
       async (c) => {
-        if (!(await this.tokens.verify(presentedToken(c.req.raw.headers)))) return unauthorized(c)
-        const health: Health = { ok: true, rev: model.rev, helper: this.options.helperInfo() }
+        if (!(await authorized(c.req.raw.headers))) return unauthorized(c)
+        const info = this.options.helperInfo()
+        const hello = this.hub.stats().hello
+        const health: Health = {
+          ok: true,
+          rev: this.model.rev,
+          helper: { pid: info.pid, uptimeMs: info.uptimeMs, contract: info.pid === null ? null : (hello?.contract ?? null) },
+        }
         return c.json(health)
       },
       { auth: 'token' },
@@ -168,9 +174,9 @@ export class Bridge {
       'POST',
       ROUTES.intent,
       async (c) => {
-        if (!(await this.tokens.verify(presentedToken(c.req.raw.headers)))) return unauthorized(c)
+        if (!(await authorized(c.req.raw.headers))) return unauthorized(c)
         const invalid = (message: string) => {
-          this.stats_.intentErrors += 1
+          this.counters.intentErrors += 1
           const result: IntentResult = { ok: false, code: 'invalid', message }
           return c.json(result, 400)
         }
@@ -195,155 +201,60 @@ export class Bridge {
           const where = issue?.path.length ? ` at ${issue.path.join('.')}` : ''
           return invalid(`invalid intent${where}: ${issue?.message ?? 'unknown error'}`)
         }
-        this.stats_.intents += 1
-        this.stats_.lastIntentAt = this.timers.now()
+        this.counters.intents += 1
+        this.counters.lastIntentAt = this.timers.now()
         const result = await this.options.executeIntent(parsed.data)
-        if (!result.ok) {
-          this.stats_.intentErrors += 1
-          this.options.log.debug(`bridge: intent ${parsed.data.type} refused: ${result.code}`)
-        }
+        if (!result.ok) this.counters.intentErrors += 1
         return c.json(result)
       },
       { auth: 'token' },
     )
 
-    http.experimental_websocket(
-      ROUTES.stream,
-      (context) => {
-        const presented = presentedToken(context.headers)
-        return {
-          onOpen: async (socket) => {
-            if (!(await this.tokens.verify(presented))) {
-              this.stats_.unauthorized += 1
-              socket.close(1008, 'unauthorized')
-              return
-            }
-            await this.waitReady()
-            const snapshot = model.snapshot()
-            const hello: ServerMessage = { type: 'hello', contract: CONTRACT, plugin: this.options.pluginVersion, rev: snapshot.rev }
-            if (!this.sendOne(socket, hello) || !this.sendOne(socket, snapshot)) return
-            this.sockets.add(socket)
-            this.stats_.sockets = this.sockets.size
-          },
-          onMessage: (socket, data) => this.onClientMessage(socket, data),
-          onClose: (socket) => this.drop(socket),
-          onError: (socket, error) => {
-            this.drop(socket)
-            this.options.log.debug(`bridge: websocket error: ${error.message}`)
-          },
-        }
-      },
-      { auth: 'token' },
-    )
-
-    this.offs.push(
-      model.onPatch((patch) => this.broadcast(patch)),
-      model.onTransient((transient) => this.broadcast(transient)),
-    )
+    this.hub.register()
+    this.subscribe()
   }
 
-  /** Sends a message to every connected helper. */
-  broadcast(message: ServerMessage): void {
-    for (const socket of [...this.sockets]) this.sendOne(socket, message)
+  /** The current snapshot (what GET /v1/snapshot and every WS snapshot carry); its requests are remembered. */
+  snapshot(): Snapshot {
+    const snapshot = this.model.snapshot()
+    this.options.requests.observe(snapshot)
+    return snapshot
+  }
+
+  /** Every connected helper gets a fresh snapshot now (e.g. after the source behind the seam changed). */
+  resnapshotAll(): void {
+    this.hub.resnapshotAll()
+  }
+
+  /** `bye {reason}` to every connected helper (the sockets stay open; `contract` closes them). */
+  bye(reason: Bye['reason']): void {
+    this.hub.bye(reason)
   }
 
   stats(): BridgeStats {
-    return { ...this.stats_, sockets: this.sockets.size }
+    const hub = this.hub.stats()
+    // 401s on the HTTP routes plus sockets closed with 1008.
+    return { ...hub, ...this.counters, unauthorized: hub.unauthorized + this.counters.unauthorized }
   }
 
-  /** Closes every socket with 1012 (the helper reconnects at once) and unsubscribes. */
+  /** Closes every socket with 1012 and unsubscribes. */
   dispose(): void {
     for (const off of this.offs.splice(0)) off()
-    for (const socket of this.sockets) {
-      try {
-        socket.close(1012, 'plugin stopping')
-      } catch {
-        // already closed
-      }
-    }
-    this.sockets.clear()
+    this.hub.dispose()
   }
 
-  private onClientMessage(socket: ExperimentalPluginWebSocket, data: unknown): void {
-    if (typeof data !== 'string' || data.length > MAX_CLIENT_FRAME) return
-    let raw: unknown
-    try {
-      raw = JSON.parse(data)
-    } catch {
-      return
-    }
-    const parsed = ClientMessage.safeParse(raw)
-    if (!parsed.success) {
-      this.options.log.debug(`bridge: ignored client message (${parsed.error.issues[0]?.message ?? 'invalid'})`)
-      return
-    }
-    const message = parsed.data
-    switch (message.type) {
-      case 'hello':
-        if (!sameMajor(message.contract)) {
-          this.stats_.contractMismatches += 1
-          this.options.log.warn(`bridge: helper speaks ${message.contract}, server ${CONTRACT}; asking it to rebuild`)
-          this.sendOne(socket, { type: 'bye', reason: 'contract' })
-          this.drop(socket)
-          try {
-            socket.close(1000, 'contract')
-          } catch {
-            // already closed
-          }
-          return
-        }
-        this.stats_.hello = message
-        this.stats_.hotkey = message.hotkey
-        return
-      case 'viewport':
-        this.options.model.setViewport(message)
-        return
-      case 'presence':
-        if (message.hotkey !== undefined) this.stats_.hotkey = message.hotkey
-        this.options.model.setPresence(message)
-        return
-      case 'resync':
-        this.sendOne(socket, this.options.model.snapshot())
-        return
-      case 'log':
-        this.helperLog(message.lvl, `${message.area}: ${message.msg}`)
-        return
-      case 'ping':
-        this.stats_.lastPingAt = this.timers.now()
-        this.sendOne(socket, { type: 'pong', at: message.at })
-        return
-    }
-  }
-
-  private helperLog(level: 'debug' | 'info' | 'warn' | 'error', line: string): void {
-    const now = this.timers.now()
-    if (now - this.logWindow.start >= 1_000) this.logWindow = { start: now, count: 0 }
-    if (this.logWindow.count >= HELPER_LOG_LINES_PER_SEC) {
-      this.stats_.helperLogDropped += 1
-      return
-    }
-    this.logWindow.count += 1
-    this.options.log[level](`${HELPER_LOG_PREFIX} ${line.slice(0, 2_000)}`)
-  }
-
-  private drop(socket: ExperimentalPluginWebSocket): void {
-    this.sockets.delete(socket)
-    this.stats_.sockets = this.sockets.size
+  private subscribe(): void {
+    for (const off of this.offs.splice(0)) off()
+    this.offs.push(
+      this.model.onPatch((patch) => {
+        this.options.requests.observe(patch)
+        this.hub.broadcastPatch(patch)
+      }),
+      this.model.onTransient((transient) => this.hub.broadcastTransient(transient)),
+    )
   }
 
   private async waitReady(): Promise<void> {
-    await withTimeout(this.options.model.ready, READY_WAIT_MS, 'initial sweep').catch(() => undefined)
-  }
-
-  private sendOne(socket: ExperimentalPluginWebSocket, message: ServerMessage): boolean {
-    try {
-      socket.send(JSON.stringify(message))
-      this.stats_.messagesSent += 1
-      return true
-    } catch (error) {
-      this.drop(socket)
-      this.options.log.debug(`bridge: websocket send failed: ${error instanceof Error ? error.message : String(error)}`)
-      return false
-    }
+    await withTimeout(this.model.ready, READY_WAIT_MS, 'initial sweep').catch(() => undefined)
   }
 }
