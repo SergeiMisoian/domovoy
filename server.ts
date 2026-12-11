@@ -48,6 +48,7 @@ export interface DemoContext {
 }
 
 export interface DemoRuntime extends DemoControl {
+  refreshSession(): void
   execute(intent: Intent): Promise<IntentResult> | undefined
   readonly requests: RequestMemory | null
 }
@@ -120,7 +121,6 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
     const primary = makeModel({ sdk: bb.sdk, log: log.model, config: modelConfig(current), session: session.get() })
     const model = options.demo?.wrap(primary) ?? primary
     model.connectEvents(bb.events)
-    session.onChange((next) => model.setSession(next))
 
     // ---- meters (to the model: snapshot.usage + the fuel line), intents, bridge
     const usage = new UsageMeters({ sdk: bb.sdk, log: log.usage, enabled: current.meters })
@@ -136,6 +136,10 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
       config: () => modelConfig(current),
       session: () => session.get(),
     }) ?? null
+    session.onChange((next) => {
+      primary.setSession(next)
+      demo?.refreshSession()
+    })
     const intents = new IntentExecutor({
       sdk: bb.sdk, model: primary, requests, undo, session, log: log.actions,
       setHotkey: async (chord) => {

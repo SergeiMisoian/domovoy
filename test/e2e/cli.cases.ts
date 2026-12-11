@@ -47,6 +47,24 @@ criterion('P0-07', 'demo requests and delayed replies never reach the primary SD
   }
 })
 
+criterion('P0-18', 'changing the primary quiet period keeps demo presentation redacted', async () => {
+  const e2e = await E2E.boot()
+  try {
+    assert.equal((await e2e.cli(['demo', 'presenting'])).exitCode, 0)
+    await e2e.advance(5_000)
+    assert.ok((await e2e.snapshotNow()).state.presenting)
+    assert.equal((await e2e.cli(['quiet', '1h'])).exitCode, 0)
+    await e2e.advance(300)
+    const snapshot = await e2e.snapshotNow()
+    assert.ok(snapshot.state.quietUntil)
+    assert.ok(snapshot.state.presenting)
+    assert.equal((await e2e.cli(['demo', 'off'])).exitCode, 0)
+    assert.equal((await e2e.snapshotNow()).state.presenting, false)
+  } finally {
+    await e2e.close()
+  }
+})
+
 criterion('P0-22', 'CLI schedules builds and swaps isolated scripted models without waiting for either', async ({ note }) => {
   const primary = new FakeBb()
   const host = createFakePluginHost({ pluginId: PLUGIN_ID, settings: { enabled: false }, sdk: primary.sdk as never })

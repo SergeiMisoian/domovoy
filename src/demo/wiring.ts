@@ -57,6 +57,7 @@ export const demoWiring: DemoWiring = {
       model.switchTo(next?.demo.model ?? null, next?.demo.sdk ?? null)
     }
     return {
+      refreshSession: () => active?.demo.refreshSession(),
       scenarios: async () => DEMO_NAMES,
       current: () => active?.name ?? null,
       actions: () => active?.demo.fake.calls.flatMap(({ path, args }) => {
