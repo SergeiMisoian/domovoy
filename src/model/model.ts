@@ -1030,6 +1030,7 @@ export class Model implements DomovoyModel {
       this.stats.sweeps += 1
       this.stats.lastSweepAt = this.timers.now()
       this.stats.lastSweepError = null
+      this.pruneCaches()
       this.debug(`model: sweep (${reason}): ${rows.length} threads in ${this.timers.now() - started} ms`)
       if (!this.initialSweepDone) {
         this.initialSweepDone = true
@@ -1040,6 +1041,26 @@ export class Model implements DomovoyModel {
     } catch (error) {
       this.stats.lastSweepError = errorText(error)
       throw error
+    }
+  }
+
+  /** Per-thread memory of threads that left the model (archived, deleted, hidden) is dropped after each sweep. */
+  private pruneCaches(): void {
+    const known = (id: string) => this.store.rows.has(id)
+    for (const set of [this.staleNow, this.staleContext, this.staleBackground, this.staleModel]) {
+      for (const id of set) if (!known(id)) set.delete(id)
+    }
+    for (const id of this.nowCandidates.keys()) if (!known(id)) this.nowCandidates.delete(id)
+    for (const [id, handle] of this.nowRetry) {
+      if (known(id)) continue
+      this.timers.clearTimeout(handle)
+      this.nowRetry.delete(id)
+    }
+    if (this.attempted.size > 2_000) {
+      for (const key of this.attempted) {
+        this.attempted.delete(key)
+        if (this.attempted.size <= 1_000) break
+      }
     }
   }
 

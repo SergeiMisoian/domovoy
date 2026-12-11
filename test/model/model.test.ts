@@ -441,6 +441,60 @@ describe('stall, decay, quiet, away (SPEC §6.5, §4.2, §4.12, §4.9)', () => {
     await w.timers.advance(60_000)
     assert.equal(w.transients.length, 1)
   })
+
+  it('stallMinutes from the settings (3…30) re-derives at once', async () => {
+    const w = await start({ rows: [active('s1')], config: { stallMinutes: 30 } })
+    w.realtime({ id: 's1', changes: [], metadata: { eventTypes: ['item/completed'] } })
+    await w.timers.advance(4 * 60_000)
+    assert.equal(snapshotOf(w).families[0]?.state, 'running')
+    w.model.configure({ ...CONFIG, stallMinutes: 3 })
+    await w.timers.advance(300)
+    assert.equal(snapshotOf(w).families[0]?.state, 'stalled')
+    assert.equal(snapshotOf(w).families[0]?.now?.minutes, 4)
+  })
+})
+
+describe('event paths beyond the lifecycle (robustness)', () => {
+  it('a read seen only through a realtime row re-read (lastReadAt moved) also cancels the alert', async () => {
+    const w = await start({ rows: [makeRow('t1')] })
+    ask(w, interactions.question('int_new', 't1'))
+    await w.timers.advance(700)
+    w.setRow('t1', { hasPendingInteraction: true, lastReadAt: w.timers.now() })
+    w.realtime({ id: 't1', changes: ['read-state-changed'] })
+    await w.timers.advance(10_000)
+    assert.equal(w.transients.length, 0)
+    assert.equal(snapshotOf(w).requests.length, 1, 'the request stays in the ears')
+  })
+
+  it('a realtime status delta to error raises the same failure check as thread.failed', async () => {
+    const w = await start({ rows: [active('root')] })
+    w.fake.state.failedTurns.set('root', { retryQueued: false })
+    const t = NOW + 20
+    const failed = w.setRow('root', { displayStatus: 'error', status: 'error', lastReadAt: null, statusChangedAt: t, latestAttentionAt: t })
+    w.realtime({
+      id: 'root',
+      changes: ['status-changed'],
+      metadata: { statusChange: { status: 'error', runtime: failed.runtime, activity: failed.activity, latestAttentionAt: t, statusChangedAt: t, updatedAt: t } },
+    })
+    await w.timers.advance(5_000)
+    assert.deepEqual(kinds(w), ['failure'])
+  })
+
+  it('the 5-min safety-net sweep alerts a request the events missed; a reconnect sweep is a quiet baseline', async () => {
+    const w = await start({ rows: [makeRow('t1'), makeRow('t2')] })
+    // missed by events: bb has it, nobody told the model
+    w.setRow('t1', { hasPendingInteraction: true })
+    w.fake.state.interactions.set('t1', [interactions.question('missed', 't1')])
+    await w.model.sweep('interval')
+    await w.timers.advance(3_000)
+    assert.deepEqual(w.transients.map((t) => t.kind === 'alert' && t.requestIds), [['missed']])
+    w.setRow('t2', { hasPendingInteraction: true })
+    w.fake.state.interactions.set('t2', [interactions.command('during-outage', 't2')])
+    await w.model.sweep('resync')
+    await w.timers.advance(3_000)
+    assert.equal(w.transients.length, 1, 'reconnect: no replay')
+    assert.equal(snapshotOf(w).requests.length, 2)
+  })
 })
 
 describe('patches (SPEC §10.4 «Patches», §10.6 revisions)', () => {

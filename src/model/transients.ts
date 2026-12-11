@@ -192,6 +192,9 @@ export class TransientEngine {
       const families = [...new Set(loud.map((c) => c.familyId))]
       const nod = families.some((f) => now - (this.lastNod.get(f) ?? Number.NEGATIVE_INFINITY) >= NOD_FAMILY_GAP_MS)
       if (nod) for (const f of families) this.lastNod.set(f, now)
+      if (this.lastNod.size > 1_000) {
+        for (const [f, at] of this.lastNod) if (now - at >= NOD_FAMILY_GAP_MS) this.lastNod.delete(f)
+      }
       const cue = nod && this.cueAllowed(now) ? ('knock' as const) : null
       if (cue !== null) this.lastCueAt = now
       this.emitTransient({
