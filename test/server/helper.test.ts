@@ -293,6 +293,24 @@ describe('build scratch', () => {
     await assert.rejects(runBuildProcess('/bin/sleep', ['10'], root, undefined, 50), /timed out/)
   })
 
+  it('stops the detached compiler group if the service dies without aborting', async () => {
+    const module = new URL('../../src/helper/build.ts', import.meta.url).href
+    const script = `import { runBuildProcess } from ${JSON.stringify(module)}
+      await runBuildProcess('/bin/sh', ['-c', 'sleep 30 & echo $! > orphan.pid; wait'], process.cwd())`
+    const parent = spawn(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', script], {
+      cwd: root, stdio: 'ignore',
+    })
+    const marker = join(root, 'orphan.pid')
+    try {
+      await until(() => existsSync(marker), 5_000, 'compiler started')
+    } finally {
+      parent.kill('SIGKILL')
+    }
+    const pid = Number(await readFile(marker, 'utf8'))
+    assert.ok(pid > 1)
+    await until(() => !alive(pid), 3_000, 'compiler exited on EOF')
+  })
+
   it('keeps scratch while the compiler is within its deadline and removes stale builds', async () => {
     const cache = join(root, 'scratch')
     const now = Date.now()

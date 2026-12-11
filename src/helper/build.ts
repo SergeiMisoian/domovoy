@@ -71,12 +71,25 @@ export function run(
   })
 }
 
+const BUILD_WATCHDOG = `
+exec 3<&0
+(IFS= read -r line <&3 || kill -KILL -- "-$$") &
+watcher=$!
+"$@" </dev/null 3<&-
+result=$?
+kill "$watcher" 2>/dev/null
+wait "$watcher" 2>/dev/null
+exit "$result"
+`
+
 export async function runBuildProcess(
   command: string, args: readonly string[], cwd: string, signal?: AbortSignal, timeoutMs = BUILD_TIMEOUT_MS,
 ): Promise<RunResult> {
   signal?.throwIfAborted()
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn('/bin/sh', ['-c', BUILD_WATCHDOG, 'domovoy-build', command, ...args], {
+      cwd, detached: true, stdio: ['pipe', 'pipe', 'pipe'],
+    })
     let stdout = ''
     let stderr = ''
     let failure: Error | undefined
