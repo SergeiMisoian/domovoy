@@ -15,6 +15,7 @@ esac
 region=$(osascript -l JavaScript -e '
   ObjC.import("AppKit")
   ObjC.import("CoreGraphics")
+  ObjC.bindFunction("CGPreflightScreenCaptureAccess", ["bool", []])
   function run(argv) {
     if (!$.CGPreflightScreenCaptureAccess()) throw Error("Screen capture unavailable")
     const screens = $.NSScreen.screens
