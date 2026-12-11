@@ -1,54 +1,357 @@
 import SwiftUI
 
-// SEAM: owned by WP-6 (native-views-deck+cards) — implement here.
-// D7 Карточка (SPEC §4.8, §6.7): the layer inside the panel silhouette for one request (question, approval, plan,
-// form), a failure or a result. Entry point used by StageRoot: `CardView(target:)`. Actions leave only through the
-// IntentBus (`@Environment(IntentBus.self)`); ⏎ never approves; dangerous approvals need the 600 ms hold.
-// WP-0 ships a text-only placeholder. TODO(WP-6): CardFrame (header, breadcrumb, pager, model line), QuestionCard
-// (multi-select, multi-question), ApprovalCard (4 subjects + danger hold), PlanCard (Markdown subset), FailureCard
-// (rate-limit variant), ResultCard, GenericCard, ReplyField, HoldButton.
+// D7 Карточка (SPEC §4.8, §6.7) — owned by WP-6 (native-views-deck+cards). Entry point used by StageRoot:
+// `CardView(target:)`: a layer inside the panel silhouette for one request (question, approval, plan, form), a failed
+// family or a result. Header: back «‹ Все» (when opened from the panel), the kind glyph and word, the breadcrumb, the
+// pager «1 из 3 ‹ ›», open-in-bb; the second line «Codex · gpt-5.5 high · ждёт 3 мин». Actions leave only through the
+// IntentBus; ↩ never approves; dangerous approvals need the 600 ms hold. Width 600 (plan 640); the height follows
+// the content (reported through `StageContentHeightKey`, band excluded), capped like the panel; long bodies scroll.
 
 struct CardView: View {
     let target: CardTarget
 
     @Environment(Store.self) private var store
+    @Environment(Presenter.self) private var presenter
     @Environment(Strings.self) private var strings
+    @Environment(IntentBus.self) private var bus
+    @Environment(\.viewportReporter) private var viewport
+    @Environment(\.stageGeometry) private var geometry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(header)
-                .font(Tokens.Typography.sectionHeader.font)
-                .foregroundStyle(Tokens.Palette.textSecondary.color)
-            Text(prompt)
-                .font(Tokens.Typography.cardPrompt.font)
-                .foregroundStyle(Tokens.Palette.textPrimary.color)
-                .lineLimit(Tokens.Size.cardPromptMaxLines)
+        let model = DeckModel.attach(presenter: presenter, store: store, bus: bus, strings: strings)
+        let text = DeckText(strings: strings, store: store)
+        let isPlan = target.requestId.flatMap { model.request($0) }?.kind == .plan
+        let width = isPlan ? Tokens.Geometry.planCardWidth : geometry.panelWidth
+        let band = geometry.hasNotch ? geometry.bandHeight : 0
+        let inlineBand = geometry.hasNotch ? 0 : DeckMetrics.buttonLarge
+        let maxContent = max(120, geometry.panelMaxHeight - band - inlineBand)
+        VStack(alignment: .leading, spacing: 0) {
+            BandView(model: model, text: text, width: width, notchWidth: geometry.hasNotch ? geometry.notch.width : 0,
+                     height: band > 0 ? band : inlineBand)
+            CardFrame(target: target, model: model, text: text, maxHeight: maxContent)
+                .frame(width: width)
         }
-        .padding(Tokens.Space.panelInset)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(width: width, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, -band)
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: StageContentHeightKey.self, value: proxy.size.height)
+        })
+        .environment(\.deckKeyHints, presenter.keyHints)
+        .environment(\.deckOffline, model.offline)
+        .onDisappear { model.cancelHold() }
+        .onChange(of: target) { model.cancelHold() }
+        .onChange(of: model.offline || store.presenting) { model.cancelHold() }
+        .task(id: target) {
+            viewport?.report(Viewport(surface: .card, familyIds: familyIds(model), expanded: nil,
+                                         cardRequestId: target.requestId,
+                                         resultFamilyId: { if case .result(let id) = target { return id }; return nil }()))
+        }
     }
 
-    private var header: String {
+    private func familyIds(_ model: DeckModel) -> [String] {
+        switch target {
+        case .request(let id): return model.request(id).map { [$0.familyId] } ?? []
+        case .result(let id), .failure(let id): return [id]
+        }
+    }
+}
+
+/// Header + body + the coral error line.
+struct CardFrame: View {
+    let target: CardTarget
+    let model: DeckModel
+    let text: DeckText
+    let maxHeight: CGFloat
+
+    var body: some View {
+        let key = DeckModel.key(target)
+        let draft = model.draft(key)
+        VStack(alignment: .leading, spacing: 0) {
+            CardHeader(target: target, model: model, text: text, confirmed: draft.confirmed)
+                .padding(.top, DeckMetrics.cardHeaderLead)
+            if text.presenting {
+                Text(verbatim: text.t("row.hidden"))
+                    .font(Tokens.Typography.cardPrompt.font)
+                    .foregroundStyle(DeckColor.secondary)
+                    .padding(.top, 12)
+            } else {
+                content(draft: draft)
+                    .disabled(draft.busy || draft.confirmed)
+                    .padding(.top, 12)
+            }
+            if let error = draft.error, !text.presenting {
+                HStack(spacing: 6) {
+                    Image(systemName: Tokens.State.dangerSymbol).font(.system(size: 11))
+                    Text(verbatim: error).font(.system(size: 11.5)).lineLimit(2)
+                }
+                .foregroundStyle(DeckColor.coral)
+                .padding(.top, 8)
+            } else if case .request(let id) = target, model.store.request(id) == nil, !model.answered.contains(id) {
+                // Answered or withdrawn in bb while the card was open (P0-32).
+                Text(verbatim: text.t("err.resolved"))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(DeckColor.coral)
+                    .padding(.top, 8)
+            }
+        }
+        .contentShape(Rectangle())
+        .highPriorityGesture(TapGesture().modifiers(.command).onEnded {
+            switch target {
+            case .request(let id):
+                if let thread = model.request(id)?.threadId { model.openInBb(thread) }
+            case .result(let id), .failure(let id): model.openInBb(id)
+            }
+        })
+        .padding(.horizontal, Tokens.Space.panelInset)
+        .padding(.bottom, draft.confirmed && !model.presenter.reduceMotion ? 14 - Tokens.Motion.answerSquash : 14)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxHeight: maxHeight, alignment: .top)
+        .animation(model.presenter.reduceMotion ? nil : .easeInOut(duration: Tokens.Motion.answerSquashDuration),
+                   value: draft.confirmed)
+    }
+
+    /// Room left for a card's scrolling body (header 52, actions and field ≈ 110, insets).
+    private var bodyMax: CGFloat { max(80, maxHeight - 52 - 26 - 110) }
+
+    @ViewBuilder private func content(draft: CardDraft) -> some View {
         switch target {
         case .request(let id):
-            guard let request = store.request(id) else { return strings.t("err.resolved") }
-            let crumbs = ([request.project.name] + request.breadcrumb.map(\.title.text) + [request.title.text]).joined(separator: " › ")
-            return "\(strings.t(Tokens.State.request(request.kind).key)) · \(crumbs)"
-        case .result(let id): return "\(strings.t("kind.done")) · \(store.family(id)?.title.text ?? "")"
-        case .failure(let id): return "\(strings.t("kind.failed")) · \(store.family(id)?.title.text ?? "")"
+            if let request = model.request(id) {
+                switch request.kind {
+                case .question:
+                    QuestionCard(request: request, draft: draft, model: model, text: text, bodyMax: bodyMax)
+                case .approval:
+                    ApprovalCard(request: request, draft: draft, model: model, text: text, bodyMax: bodyMax)
+                case .plan:
+                    PlanCard(request: request, draft: draft, model: model, text: text, bodyMax: min(Tokens.Size.planScrollMax, bodyMax))
+                case .form, .unknown:
+                    GenericCard(request: request, model: model, text: text)
+                }
+            } else {
+                Text(verbatim: text.t("err.resolved"))
+                    .font(Tokens.Typography.cardPrompt.font)
+                    .foregroundStyle(DeckColor.secondary)
+            }
+        case .result(let id):
+            if let family = model.store.family(id) {
+                ResultCard(family: family, draft: draft, model: model, text: text, bodyMax: bodyMax)
+            }
+        case .failure(let id):
+            if let family = model.store.family(id) {
+                FailureCard(family: family, model: model, text: text)
+            }
+        }
+    }
+}
+
+/// «‹ Все · ? Вопрос · ▪ Alpina AI › research: Judge eval harness › Судья r1 · таймаут ····· 1 из 2 ‹ › ⧉».
+struct CardHeader: View {
+    let target: CardTarget
+    let model: DeckModel
+    let text: DeckText
+    let confirmed: Bool
+
+    private var request: Request? { target.requestId.flatMap { model.request($0) } }
+    private var family: Family? {
+        switch target {
+        case .request(let id): return model.request(id).flatMap { model.store.family($0.familyId) }
+        case .result(let id), .failure(let id): return model.store.family(id)
         }
     }
 
-    private var prompt: String {
+    private var style: Tokens.StateStyle {
+        if confirmed { return Tokens.State.done }
         switch target {
-        case .request(let id):
-            guard let request = store.request(id) else { return "" }
-            if let q = request.question?.questions.first { return q.prompt }
-            if let command = request.approval?.command { return command.text }
-            if let plan = request.plan { return strings.t("alert.planReady", ["n": plan.steps]) }
-            return strings.t("card.generic")
-        case .result(let id): return store.family(id)?.result?.line ?? ""
-        case .failure(let id): return store.family(id)?.error?.text ?? strings.t("card.failed")
+        case .request: return Tokens.State.request(request?.kind ?? .form)
+        case .result: return Tokens.State.done
+        case .failure: return Tokens.State.failed
         }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 7) {
+                if model.presenter.cardFromPanel {
+                    Button { model.leaveCard() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: Tokens.Symbol.back).font(.system(size: 10.5, weight: .semibold))
+                            Text(verbatim: text.t("card.back")).font(.system(size: 12))
+                        }
+                        .foregroundStyle(DeckColor.tertiary)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 6)
+                }
+                Image(systemName: style.symbol ?? "circle")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(style.color.color)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(verbatim: text.t(kindKey))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(style.color.color)
+                    .fixedSize()
+                breadcrumb
+                Spacer(minLength: 8)
+                pager
+                if let thread = threadId {
+                    Button { model.openInBb(thread) } label: {
+                        Image(systemName: Tokens.Symbol.openInBb)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(DeckColor.secondary)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: text.t("btn.open")))
+                }
+            }
+            .frame(height: 20)
+            Text(verbatim: modelLine)
+                .font(.system(size: 11))
+                .foregroundStyle(DeckColor.tertiary)
+                .lineLimit(1)
+                .padding(.leading, model.presenter.cardFromPanel ? backWidth : 0)
+        }
+    }
+
+    private var backWidth: CGFloat { 50 }
+
+    private var kindKey: String {
+        if confirmed { return "kind.done" }
+        return style.key
+    }
+
+    private var threadId: String? {
+        switch target {
+        case .request: return request?.threadId
+        case .result(let id), .failure(let id): return id
+        }
+    }
+
+    private var breadcrumb: some View {
+        let project = request?.project ?? family?.project
+        let crumbs = text.presenting ? [text.t("row.hidden")] : (request?.breadcrumb ?? []).map { text.crumb($0.title) }
+        let title = request.map { text.title($0.title, project: $0.project) }
+            ?? family.map { text.title($0.title, project: $0.project) } ?? ""
+        var line = AttributedString()
+        for part in [project?.name].compactMap({ $0 }) + crumbs {
+            line += styled(part, DeckColor.secondary)
+            line += styled(" › ", DeckColor.tertiary)
+        }
+        line += styled(title, DeckColor.primary)
+        return HStack(spacing: 5) {
+            if let project { ProjectMark(mark: project.mark, size: 7) }
+            Text(line)
+                .font(.system(size: 12))
+                .lineLimit(1)
+                .truncationMode(.head)
+        }
+        .layoutPriority(-1)
+    }
+
+    @ViewBuilder private var pager: some View {
+        if case .request(let id) = target {
+            let list = model.pendingRequests
+            if list.count > 1, let index = list.firstIndex(where: { $0.id == id }) {
+                HStack(spacing: 2) {
+                    Text(verbatim: text.t("pager", ["i": index + 1, "n": list.count]))
+                        .font(Tokens.Typography.age.font)
+                        .foregroundStyle(DeckColor.tertiary)
+                        .padding(.trailing, 4)
+                    pageButton("chevron.left") { model.page(-1, from: id) }
+                    pageButton("chevron.right") { model.page(1, from: id) }
+                }
+                .fixedSize()
+            }
+        }
+    }
+
+    private func pageButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(DeckColor.tertiary)
+                .frame(width: 14, height: 16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// «Codex · gpt-5.5 high · ждёт 3 мин» (the model is shown only here).
+    private var modelLine: String {
+        var parts: [String] = []
+        let provider = request?.providerName ?? family?.providerName ?? ""
+        if let model = request?.model ?? family?.model, !provider.isEmpty {
+            parts.append(text.t("card.model", ["provider": provider, "model": model]))
+        } else if !provider.isEmpty {
+            parts.append(provider)
+        }
+        switch target {
+        case .request:
+            if let request { parts.append(text.waiting(since: request.createdAt)) }
+        case .result(let id), .failure(let id):
+            if let family = model.store.family(id) { parts.append(text.ago(since: family.since)) }
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// A body that scrolls once it is taller than `maxHeight` (offscreen: clipped — ImageRenderer draws no ScrollView).
+struct FitOrScroll<Content: View>: View {
+    let maxHeight: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content.fixedSize(horizontal: false, vertical: true)
+            if DeckEnv.isOffscreen {
+                content.frame(height: maxHeight, alignment: .top).clipped()
+            } else {
+                ScrollView(.vertical) {
+                    content.fixedSize(horizontal: false, vertical: true)
+                }
+                .scrollIndicators(.automatic)
+                .frame(height: maxHeight)
+            }
+        }
+        .frame(maxHeight: maxHeight, alignment: .top)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The card's action row: secondary actions on the left, the main ones on the right.
+struct CardActions<Leading: View, Trailing: View>: View {
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 8) {
+            leading
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(.top, 14)
+    }
+}
+
+/// «n Позже», «o Открыть в bb» — the quiet footer links of question / generic cards.
+struct CardLink: View {
+    let title: String
+    let key: String
+    var keyFirst = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if keyFirst { Keycap(label: key) }
+                Text(verbatim: title).font(.system(size: 11.5)).foregroundStyle(DeckColor.secondary)
+                if !keyFirst { Keycap(label: key) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 }
