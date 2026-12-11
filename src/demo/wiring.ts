@@ -51,7 +51,6 @@ export const demoWiring: DemoWiring = {
     const swap = (next: typeof active) => {
       if (active) {
         for (const id of active.demo.fake.threads.keys()) retired.add(id)
-        for (const id of active.demo.fake.interactionsById.keys()) retired.add(id)
         active.dispose()
       }
       active = next
@@ -68,6 +67,8 @@ export const demoWiring: DemoWiring = {
       }).slice(-20) ?? [],
       get requests() { return active?.requests ?? null },
       execute(intent) {
+        if ('requestId' in intent && intent.requestId.startsWith('int_demo_') &&
+          !active?.demo.fake.interactionsById.has(intent.requestId)) return Promise.resolve({ ok: false, code: 'expired' })
         if (active) return active.execute(intent)
         const targets = 'threadIds' in intent ? intent.threadIds
           : 'threadId' in intent ? [intent.threadId] : 'rootId' in intent ? [intent.rootId]

@@ -16,15 +16,22 @@ criterion('P0-07', 'demo requests and delayed replies never reach the primary SD
   try {
     assert.equal((await e2e.cli(['demo', 'plan'])).exitCode, 0)
     await e2e.advance(5_000)
-    assert.equal(e2e.helper!.snapshot!.requests[0]?.id, 'int_plan')
+    const requestId = e2e.helper!.snapshot!.requests[0]!.id
+    assert.match(requestId, /^int_demo_.+_int_plan$/)
     assert.equal(e2e.helper!.snapshot!.requests[0]?.model, 'gpt-5.5 high')
     assert.ok((await e2e.intent({ type: 'open', threadId: 'thr_plan' })).ok)
-    const revision = await e2e.intent({ type: 'revisePlan', requestId: 'int_plan', text: 'Сначала тесты' })
+    const revision = await e2e.intent({ type: 'revisePlan', requestId, text: 'Сначала тесты' })
     note(JSON.stringify(revision))
     assert.ok(revision.ok && revision.flash !== 'ok.deniedReasonFailed')
     const status = (await e2e.cli(['status', '--json'])).stdout
     assert.deepEqual(JSON.parse(status).demoActions, ['threads.open', 'resolve/deny', 'send/auto'])
     assert.doesNotMatch(status, /Сначала тесты/)
+    assert.equal((await e2e.cli(['demo', 'plan'])).exitCode, 0)
+    await e2e.advance(5_000)
+    const next = e2e.helper!.snapshot!.requests[0]!.id
+    assert.notEqual(next, requestId)
+    assert.deepEqual(await e2e.intent({ type: 'decide', requestId, decision: 'allow_once' }), { ok: false, code: 'expired' })
+    assert.ok((await e2e.intent({ type: 'decide', requestId: next, decision: 'allow_once' })).ok)
     assert.ok((await e2e.intent({ type: 'presenting', on: true })).ok)
     await e2e.advance(500)
     assert.ok((await e2e.snapshotNow()).state.presenting)

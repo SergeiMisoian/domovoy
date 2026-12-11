@@ -147,7 +147,14 @@ export class FakeBb {
   readonly sdk: Sdk
   readonly events: PluginEvents
 
-  constructor(options: { deliver?: Deliver } = {}) {
+  private readonly interactionPrefix: string
+
+  interactionId(id: string): string {
+    return this.interactionPrefix + id
+  }
+
+  constructor(options: { deliver?: Deliver; interactionPrefix?: string } = {}) {
+    this.interactionPrefix = options.interactionPrefix ?? ''
     this.deliver = options.deliver ?? ((event, payload) => this.deliverOwn(event, payload))
     this.sdk = this.buildSdk()
     this.events = {
@@ -358,7 +365,7 @@ export class FakeBb {
   /** A pending interaction (question, approval, plan, form) on `threadId`. */
   async ask(threadId: string, payload: Record<string, unknown>, options: { id?: string; expiresInMs?: number | null; providerId?: string } = {}): Promise<PendingInteraction> {
     const now = this.now()
-    const id = options.id ?? `int_${++this.interactionSeq}`
+    const id = this.interactionId(options.id ?? `int_${++this.interactionSeq}`)
     const interaction = {
       id,
       threadId,
@@ -384,8 +391,9 @@ export class FakeBb {
 
   /** The user answers in bb itself (a race for the helper, P0-32). */
   async resolveInBb(interactionId: string, resolution: unknown = { decision: 'allow_once', grantedPermissions: null }): Promise<void> {
-    this.markResolved(interactionId, resolution)
-    const interaction = this.interactionsById.get(interactionId)
+    const id = this.interactionsById.has(interactionId) ? interactionId : this.interactionId(interactionId)
+    this.markResolved(id, resolution)
+    const interaction = this.interactionsById.get(id)
     if (interaction !== undefined) this.publish(interaction.threadId, ['interactions-changed'], true)
   }
 

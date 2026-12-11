@@ -6,6 +6,7 @@
 //   code as production) running on a FakeBb, so the helper shows scripted families, requests and transients without
 //   touching a real thread. The server swaps it in with `SwitchableModel` (src/demo/switch.ts) and routes intents to
 //   `demo.sdk` while it runs.
+import { randomUUID } from 'node:crypto'
 import type { CreateModel, DomovoyModel, Logger, ModelConfig, SessionInputs, Sdk } from '../contract/seams.ts'
 import type { Intent, IntentResult, Presence, Viewport } from '../contract/v1.ts'
 import { FakeBb } from './fake-bb.ts'
@@ -102,7 +103,7 @@ export interface Demo {
 export function createDemo(name: string, deps: DemoDeps): Demo | null {
   const scenario = findScenario(name)
   if (scenario === undefined) return null
-  const fake = new FakeBb()
+  const fake = new FakeBb({ interactionPrefix: `int_demo_${randomUUID()}_` })
   scenario.seed?.(fake)
   const model = deps.createModel({ sdk: fake.sdk, log: deps.log, config: deps.config, session: deps.session })
   model.connectEvents(fake.events)
@@ -124,7 +125,10 @@ export function createDemo(name: string, deps: DemoDeps): Demo | null {
       scriptedPresenting = on
       refreshSession()
     },
-    intent: async (intent) => (deps.executeIntent === undefined ? null : deps.executeIntent(intent, fake.sdk)),
+    intent: async (intent) => {
+      const action = 'requestId' in intent ? { ...intent, requestId: fake.interactionId(intent.requestId) } : intent
+      return deps.executeIntent?.(action, fake.sdk) ?? null
+    },
     viewport: async (viewport: Viewport) => model.setViewport(viewport),
   }
   return {
