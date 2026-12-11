@@ -14,6 +14,7 @@ import type { NativePaths } from './helper/service.ts'
 import type { HelperControl, HelperState } from './helper/supervise.ts'
 import { BB_APP_BUNDLE_ID, CLI_NAME, DISPLAY_NAME, DISPLAY_NAME_EN, HELPER_NAME } from './shared/brand.ts'
 import { withTimeout } from './shared/schedule.ts'
+import { plural } from './model/format.ts'
 import type { UsageStatus } from './usage/meters.ts'
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -88,6 +89,12 @@ export interface CliDeps {
 
 /** Each doctor check answers within this (they run in parallel), so `doctor` stays far below 2 s. */
 const CHECK_BUDGET_MS = 900
+
+function counted(lang: Lang, n: number, ru: [string, string, string], en: [string, string]): string {
+  const category = plural(lang, n)
+  const noun = lang === 'ru' ? ru[category === 'one' ? 0 : category === 'few' ? 1 : 2] : en[category === 'one' ? 0 : 1]
+  return `${n} ${noun}`
+}
 
 function ago(lang: Lang, at: number | null, now: number): string {
   if (at === null) return lang === 'en' ? 'never' : 'никогда'
@@ -164,7 +171,7 @@ export function statusText(deps: CliDeps): string {
   } else if (h.build?.logPath) lines.push(`  ${L('журнал сборки', 'build log')}: ${h.build.logPath}`)
   lines.push(`${L('контракт', 'contract')}: ${CONTRACT}${b.hello === null ? '' : ` · ${L('помощник', 'helper')} ${b.hello.helper} ${b.hello.contract}`}`)
   lines.push(
-    `${L('мост', 'bridge')}: ${b.sockets} ${L('подключений', 'connection(s)')} · ${b.intents} ${L('намерений', 'intent(s)')} (${b.intentErrors} ${L('отказов', 'refused')}) · 401: ${b.unauthorized + 0} · ping ${ago(lang, b.lastPingAt, now)}${deps.demo?.current() ? ` · demo ${deps.demo.current()}` : ''}`,
+    `${L('мост', 'bridge')}: ${counted(lang, b.sockets, ['подключение', 'подключения', 'подключений'], ['connection', 'connections'])} · ${counted(lang, b.intents, ['намерение', 'намерения', 'намерений'], ['intent', 'intents'])} (${counted(lang, b.intentErrors, ['отказ', 'отказа', 'отказов'], ['refused', 'refused'])}) · 401: ${b.unauthorized + 0} · ping ${ago(lang, b.lastPingAt, now)}${deps.demo?.current() ? ` · demo ${deps.demo.current()}` : ''}`,
   )
   if (b.hotkey !== null) {
     lines.push(
@@ -178,7 +185,7 @@ export function statusText(deps: CliDeps): string {
     )
   }
   lines.push(
-    `${L('модель', 'model')}: ${m.ready ? L('готова', 'ready') : L('запускается', 'starting')}, ${m.realtimeLive ? 'realtime live' : 'realtime reconnecting'}, rev ${m.rev}, ${m.threads} ${L('тредов', 'threads')}, ${m.families} ${L('семей', 'families')}, ${m.requests} ${L('запросов', 'request(s)')}; ${L('обход', 'sweep')} ${ago(lang, m.lastSweepAt, now)}`,
+    `${L('модель', 'model')}: ${m.ready ? L('готова', 'ready') : L('запускается', 'starting')}, ${m.realtimeLive ? 'realtime live' : 'realtime reconnecting'}, rev ${m.rev}, ${counted(lang, m.threads, ['тред', 'треда', 'тредов'], ['thread', 'threads'])}, ${counted(lang, m.families, ['семья', 'семьи', 'семей'], ['family', 'families'])}, ${counted(lang, m.requests, ['запрос', 'запроса', 'запросов'], ['request', 'requests'])}; ${L('обход', 'sweep')} ${ago(lang, m.lastSweepAt, now)}`,
   )
   if (m.lastSweepError !== null) lines.push(`  ${L('ошибка обхода', 'sweep error')}: ${m.lastSweepError}`)
   lines.push(
@@ -340,7 +347,7 @@ export async function doctorChecks(deps: CliDeps): Promise<Check[]> {
   }
 
   const b = deps.bridgeStats()
-  add(b.sockets > 0 ? 'ok' : 'warn', L('мост (WebSocket)', 'bridge (WebSocket)'), `${b.sockets} ${L('подключений', 'connection(s)')}`)
+  add(b.sockets > 0 ? 'ok' : 'warn', L('мост (WebSocket)', 'bridge (WebSocket)'), `${counted(lang, b.sockets, ['подключение', 'подключения', 'подключений'], ['connection', 'connections'])}`)
   const helperContract = b.hello?.contract ?? null
   // P0-23: a helper on another contract major gets `bye`, exits 65 and is rebuilt; doctor says so.
   const exited65 = h.lastExit?.code === EXIT_CODES.contractMismatch
@@ -372,7 +379,7 @@ export async function doctorChecks(deps: CliDeps): Promise<Check[]> {
     u.availability === 'ok' ? 'ok' : u.availability === 'off' ? 'note' : 'warn',
     'provider-usage-local',
     u.availability === 'ok'
-      ? L(`${u.meters} окон лимитов`, `${u.meters} usage window(s)`)
+      ? counted(lang, u.meters, ['окно лимитов', 'окна лимитов', 'окон лимитов'], ['usage window', 'usage windows'])
       : u.availability === 'off'
         ? L('лимиты выключены в настройках', 'meters are off in settings')
         : u.availability === 'unknown'

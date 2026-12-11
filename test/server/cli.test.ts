@@ -148,6 +148,18 @@ describe('CLI timing (P0-22: no handler > 2 s)', () => {
 })
 
 describe('CLI copy', () => {
+  it('inflects the connection and action counts in status and doctor', async () => {
+    const t = await setup({ bridgeStats: () => ({ ...bridgeStats, sockets: 1, intents: 22, intentErrors: 11 }) })
+    try {
+      assert.match((await t.run(['status'])).stdout ?? '', /1 подключение · 22 намерения \(11 отказов\)/)
+      assert.match((await t.run(['doctor'])).stdout ?? '', /1 подключение/)
+      t.setLang('en')
+      assert.match((await t.run(['status'])).stdout ?? '', /1 connection · 22 intents/)
+    } finally {
+      await t.host.harness.lifecycle.dispose()
+    }
+  })
+
   it('rebuild prints the build log path; quiet / present confirm in Russian; English when the language is en', async () => {
     const t = await setup()
     assert.equal((await t.run(['rebuild'])).stdout, 'Собираю помощника… журнал: /nonexistent/cache/build-current.log')
