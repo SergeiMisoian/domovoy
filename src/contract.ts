@@ -42,6 +42,11 @@ export interface NowDoing {
   since: number
 }
 
+/**
+ * Descendant roll-up. The four buckets are disjoint and add up to `total`:
+ * `running` = running or queued, `needs` = waiting for the user, `error` = last run failed (read or not),
+ * `done` = finished (idle or done-unread) — so `done / total` is a progress ratio.
+ */
 export interface ChildRollup {
   total: number
   running: number
@@ -140,6 +145,19 @@ export interface NotchInteraction {
   questions: Question[]
   /** Exactly the decisions bb allows for this interaction (empty for questions). */
   decisions: Decision[]
+  /**
+   * [additive] What a 'permission' request asks for (file-system paths and network access); null/absent for other
+   * kinds. Granted as asked on allow_once / allow_for_session.
+   */
+  grant?: PermissionGrantSummary | null
+}
+
+/** [additive] Summary of the access a permission request asks for. */
+export interface PermissionGrantSummary {
+  read: string[]
+  write: string[]
+  /** true = network access requested; null = not part of the request. */
+  network: boolean | null
 }
 
 export interface UsageWindow {
@@ -155,17 +173,21 @@ export interface ClientSettings {
   language: 'ru' | 'en'
   appearance: 'black' | 'glass'
   sounds: 'soft' | 'system' | 'off'
+  /** 0..100 (percent). */
   volume: number
   showCompanion: boolean
   hoverToOpen: boolean
   openDoneOnHover: boolean
+  /** Global chord, lowercase, '+'-joined modifiers (cmd, ctrl, opt, shift) then one key, e.g. "ctrl+opt+space"; "" = off. */
   hotkey: string
   maxRows: number
+  /** from/to are local "HH:MM"; the window may wrap midnight (22:00 → 08:00). */
   quietHours: { enabled: boolean; from: string; to: string }
   /** Display selection: 'notch' = built-in notched display; 'main' = main display; 'all'. */
   display: 'notch' | 'main' | 'all'
 }
 
+/** Over the threads in the snapshot: needs/error count every thread; done/running/queued count family roots only. */
 export interface Counts {
   needs: number
   error: number
@@ -231,4 +253,9 @@ export type Command =
   | { type: 'set-settings'; patch: Partial<ClientSettings> }
   | { type: 'pong'; at: number }
 
+/**
+ * For `open`, `message` is "delivered=<n>": the number of bb windows told to navigate. "delivered=0" means no bb
+ * window is connected — launch/activate bb and send `open` again.
+ * HTTP status: 200 ok, 400 invalid body, 401 bad token, 404 unknown thread/interaction, 409 stale/refused by bb.
+ */
 export type CommandResult = { ok: true; message?: string } | { ok: false; error: string }

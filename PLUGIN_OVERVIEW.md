@@ -1,21 +1,25 @@
-Keep a todo list beside the work it belongs to, in the sidebar and in
-your agent threads.
+See and steer your agent threads from the MacBook notch, without switching to bb.
 
 ## What you get
 
-- An **Example todos** page in the left sidebar that adds, completes, and
-  removes todos.
-- A `bb notchwip` command that does the same from a terminal.
-- Live updates, so a change made in one place reaches every open page at once.
+- A live strip beside the camera: what needs you, what failed, what finished
+  and what is still running, ranked in that order.
+- Families instead of noise: child threads roll up under their parent, and a
+  task counts as done only when everything below it has settled.
+- Answer questions, approve or deny requests, review plans, reply, stop,
+  retry, archive or open a thread in bb right from the notch.
+- One chime per moment: a new request, a finished task, a failure.
+- Russian and English, quiet hours, and settings in bb's settings page.
 
 ## How it works
 
-The todos live in this plugin's own storage on the BB server, one list per
-installation. Nothing leaves the machine, and the plugin needs no account, API
-key, or external service.
+The plugin reads your threads through bb's own events and serves them to a
+small native app over an authenticated localhost connection. The app is built
+from source on your Mac the first time it starts (Xcode Command Line Tools
+are required) and stops when you disable the plugin. Nothing leaves the
+machine.
 
 ## For agents
 
-The bundled skill tells an agent to read the list with `bb notchwip list`, add
-one todo at a time with `bb notchwip add`, and close finished work with
-`bb notchwip done`.
+`bb notchwip status`, `snapshot` and `doctor` show what the notch sees and why;
+`restart` and `rebuild` bounce the native app.
