@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { Snapshot } from '../../src/contract/v1.ts'
 import { createModel } from '../../src/model/v1.ts'
+import { demoWiring } from '../../src/demo/wiring.ts'
+import { stubModel } from '../server/support.ts'
 import { createDemo } from '../../src/demo/player.ts'
 import { ALL_SCENARIOS, DEMO_NAMES } from '../../src/demo/scenario.ts'
 import { SwitchableModel, transition } from '../../src/demo/switch.ts'
@@ -89,13 +91,30 @@ describe('demo recordings through the real plugin', () => {
 })
 
 describe('bb domovoy demo: the real model on a fake bb, swapped in without a gap', () => {
+  const log = { debug() {}, info() {}, warn() {}, error() {} }
+  const config = {
+    lang: 'ru' as const, signals: 'all' as const, children: 'blockers' as const, doneDecayMin: 60, stallMinutes: 8, meters: true,
+    helper: { hotkey: 'ctrl+option+k', showWork: 'always' as const, signals: 'all' as const, sound: true, volume: 25, debugLog: false, meters: true },
+  }
+  const session = { quietUntil: null, presenting: false, pinned: false }
+
+  it('keeps the real workspace out of the stream when a demo fails', async () => {
+    const model = new SwitchableModel(stubModel())
+    const control = demoWiring.control(model, {
+      config: () => config, session: () => session, log,
+      createModel: () => ({ ...stubModel(), run: async () => { throw new Error('test failure') } }),
+    })
+    assert.ok(await control.start('question'))
+    await new Promise<void>((done) => setImmediate(done))
+    assert.ok(model.demoActive)
+    assert.equal(control.current(), 'question')
+    assert.deepEqual(await control.execute({ type: 'open', threadId: 'old' }), { ok: false, code: 'expired' })
+    control.stop()
+    assert.ok(!model.demoActive)
+    model.dispose()
+  })
+
   it('createDemo runs a scenario in real time and SwitchableModel emits one transition patch each way', async () => {
-    const log = { debug() {}, info() {}, warn() {}, error() {} }
-    const config = {
-      lang: 'ru' as const, signals: 'all' as const, children: 'blockers' as const, doneDecayMin: 60, stallMinutes: 8, meters: true,
-      helper: { hotkey: 'ctrl+option+k', showWork: 'always' as const, signals: 'all' as const, sound: true, volume: 25, debugLog: false, meters: true },
-    }
-    const session = { quietUntil: null, presenting: false, pinned: false }
     const primaryDemo = createDemo('question', { createModel, log, config, session, speed: 1_000 })
     assert.ok(primaryDemo, 'question scenario exists')
     const primary = new SwitchableModel(primaryDemo.model)

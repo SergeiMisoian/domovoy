@@ -82,7 +82,7 @@ export const demoWiring: DemoWiring = {
         void next.demo.run(next.controller.signal).catch(() => {
           ctx.log.warn('demo failed: ' + name)
         }).finally(() => {
-          if (active === next) swap(null)
+          if (active === next) next.controller.abort()
         })
         return true
       },

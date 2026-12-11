@@ -253,8 +253,8 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
     )
 
     bb.onDispose(() => {
-      demo?.stop()
       bridge.dispose()
+      demo?.stop()
       intents.dispose()
       session.dispose()
       undo.clear()
