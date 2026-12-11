@@ -13,7 +13,7 @@ export const SWIFT_TARGET = 'arm64-apple-macos14.0'
 export const MIN_MACOS = '14.0'
 /** Everything but -module-cache-path / -o / the file list; part of the hash. Keep in step with native/build.sh. */
 export const SWIFT_FLAGS = ['-O', '-swift-version', '5', '-parse-as-library', '-target', SWIFT_TARGET, '-whole-module-optimization', '-num-threads', '3'] as const
-const BUILD_TIMEOUT_MS = 20 * 60_000
+const BUILD_TIMEOUT_MS = 180_000
 /** Build logs kept in the cache dir (SPEC §10.9). */
 const KEEP_LOGS = 3
 

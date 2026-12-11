@@ -316,8 +316,8 @@ describe('build scratch', () => {
     const now = Date.now()
     const live = `.tmp-abc-${process.pid}-${now}`
     const dead = `.tmp-abc-999999-${now}`
-    const old = `.tmp-abc-${process.pid}-${now - 22 * 60_000}`
-    assert.equal(isStaleScratch(old, now - 7 * 60_000), false)
+    const old = `.tmp-abc-${process.pid}-${now - 5 * 60_000}`
+    assert.equal(isStaleScratch(old, now - 2 * 60_000), false)
     for (const name of [live, dead, old, 'keepme']) await mkdir(join(cache, name), { recursive: true })
     assert.equal(isStaleScratch(live, now), false)
     assert.equal(isStaleScratch(dead, now), true)
