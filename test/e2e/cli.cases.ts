@@ -72,6 +72,11 @@ criterion('P0-22', 'CLI schedules builds and swaps isolated scripted models with
     assert.notEqual((await behavior.runCli(['demo', 'missing'])).exitCode, 0)
     assert.match(await run('status'), /demo question/)
     await run('demo', 'meters')
+    await run('demo', 'empty')
+    const empty = await snapshot()
+    assert.deepEqual(empty.families, [])
+    assert.deepEqual(empty.requests, [])
+    assert.equal(empty.ears.fuel, null)
     await run('demo', 'off')
     assert.deepEqual((await snapshot()).families, [])
   } finally {

@@ -99,6 +99,8 @@ async function fanOut(bb: FakeBb, root: string, n: number, title: (i: number) =>
 // Scenarios
 
 export const SCENARIOS: Scenario[] = [
+  scenario('empty', 'Покой', 'No visible threads, requests or meters. Leave running to measure the dormant helper.', ['P0-01'], S,
+    (s) => s.capture(S, 'dormant'), (bb) => { bb.usage = null }),
   scenario('question', 'Вопрос', 'One thread asks a 3-option question; nod, alert, knock; answerable with 1.', ['P0-04', 'P0-08'], 5 * S, (s) => s
     .at(0, 'a running thread', ({ bb }) => bb.spawn(running('thr_deploy', 'ops: Выкатить лендинг', { projectId: 'proj_site' })))
     .at(1 * S, 'it works', ({ bb }) => bb.work('thr_deploy', item.command('npm run build')))
