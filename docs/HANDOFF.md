@@ -44,3 +44,14 @@ paths on branch `wp0-lead` when the whole build is green. Order: WP-1 → WP-2 �
 Workflow script: workflows/scripts/domovoy-sequential-wf_6ba62106-664.js (run id wf_6ba62106-664; resume with resumeFromRunId —
 finished packages are cached). Partial edits of the interrupted parallel run are backed up on branch `wip-parallel-2`.
 To see progress: `git log --oneline wp0-lead`.
+
+## Update 2026-12-11 — paused again (Claude Code limit)
+Done and committed on `wp0-lead` (build green at each commit):
+- WP-1 plugin-model — e0e3a62, 0e275f7
+- WP-2 plugin-server — 3a2851b, 42b98f0
+Interrupted: WP-4 native-client+models — partial, unverified work saved on branch `wip-wp4` (20 files; Store, BridgeClient,
+IntentBus, AudioService/Cues, Strings/Plural/NowText, selftests). Not started: WP-3, WP-5, WP-6, WP-7.
+
+To resume (one step): re-run the sequential workflow with
+`resumeFromRunId: "wf_6ba62106-664"` (script workflows/scripts/domovoy-sequential-wf_6ba62106-664.js). WP-1 and WP-2 return
+from cache; WP-4 restarts — add to its prompt: "your partial work is on branch wip-wp4: `git diff wp0-lead wip-wp4` — reuse it".
