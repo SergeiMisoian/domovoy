@@ -1,0 +1,8 @@
+{
+  "baseUrl": "http://127.0.0.1:38886/api/v1/plugins/domovoy/http",
+  "token": "fixture-token-not-a-secret",
+  "pluginId": "domovoy",
+  "contract": "domovoy.v1",
+  "lang": "ru",
+  "logLevel": "info"
+}

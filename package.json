@@ -1,5 +1,5 @@
 {
-  "name": "bb-plugin-notchwip",
+  "name": "bb-plugin-domovoy",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,10 +11,10 @@
     "bbPluginSdk": ">=0.6.255"
   },
   "bb": {
-    "name": "Notchwip [Experimental]",
-    "description": "A native macOS notch companion: see, answer and steer your agent threads from the notch.",
+    "name": "Домовой [Experimental]",
+    "description": "Тихий домовой в чёлке: запросы агентов, работа и итоги bb — ответ одной клавишей.",
     "branding": {
-      "icon": "PanelTop"
+      "icon": "./assets/icon.svg"
     },
     "server": "./server.ts",
     "skills": [
@@ -25,8 +25,9 @@
   "scripts": {
     "build": "bb plugin build",
     "typecheck": "tsc --noEmit -p .",
-    "test": "node --experimental-strip-types --no-warnings --test --test-reporter=spec test/*.test.ts",
-    "test:fast": "NOTCHWIP_SKIP_SWIFT=1 node --experimental-strip-types --no-warnings --test --test-reporter=spec test/*.test.ts"
+    "test": "node --experimental-strip-types --no-warnings --test --test-reporter=spec 'test/**/*.test.ts'",
+    "test:fast": "DOMOVOY_SKIP_SWIFT=1 node --experimental-strip-types --no-warnings --test --test-reporter=spec 'test/**/*.test.ts'",
+    "fixtures": "node --experimental-strip-types --no-warnings --test test/contract.test.ts"
   },
   "dependencies": {
     "zod": "^4.6.5"

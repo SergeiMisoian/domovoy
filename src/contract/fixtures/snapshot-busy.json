@@ -1,0 +1,1182 @@
+{
+  "type": "snapshot",
+  "rev": 41,
+  "now": "2026-12-11T17:42:00.000Z",
+  "ears": {
+    "left": {
+      "kind": "needs",
+      "glyph": "question",
+      "count": 9
+    },
+    "right": {
+      "kind": "work",
+      "count": 5,
+      "progress": 0.72
+    },
+    "fuel": "amber",
+    "quiet": false
+  },
+  "requests": [
+    {
+      "id": "req_q_judge",
+      "kind": "question",
+      "threadId": "thr_judge_r1",
+      "familyId": "thr_judge",
+      "createdAt": "2026-12-11T17:39:00.000Z",
+      "expiresAt": null,
+      "title": {
+        "tag": null,
+        "text": "Судья r1 · таймаут"
+      },
+      "breadcrumb": [
+        {
+          "threadId": "thr_judge",
+          "title": {
+            "tag": "research",
+            "text": "Judge eval harness"
+          }
+        },
+        {
+          "threadId": "thr_judge_batch",
+          "title": {
+            "tag": null,
+            "text": "Прогон судей · партия 1"
+          }
+        }
+      ],
+      "project": {
+        "id": "prj_alpina",
+        "name": "Alpina AI",
+        "mark": 0
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "question": {
+        "questions": [
+          {
+            "id": "q1",
+            "prompt": "Кейс 19 упирается в таймаут 60 с у судьи. Поднять таймаут до 120 с или пропустить кейс и продолжить прогон?",
+            "shortLabel": "Таймаут судьи",
+            "multiSelect": false,
+            "allowFreeText": true,
+            "required": true,
+            "options": [
+              {
+                "label": "Поднять до 120 с",
+                "value": "raise",
+                "description": "Прогон станет дольше примерно на 6 мин"
+              },
+              {
+                "label": "Оставить 60 с",
+                "value": "keep",
+                "description": "Кейс 19 снова упадёт по таймауту"
+              },
+              {
+                "label": "Пропустить кейс 19",
+                "value": "skip",
+                "description": "Итог будет по 23 кейсам"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "req_send_slack",
+      "kind": "approval",
+      "threadId": "thr_slack",
+      "familyId": "thr_slack",
+      "createdAt": "2026-12-11T17:39:19.800Z",
+      "expiresAt": null,
+      "title": {
+        "tag": "ops",
+        "text": "Ответы в #ops-alerts"
+      },
+      "breadcrumb": [],
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": "Claude",
+      "providerName": "Claude",
+      "model": "Sonnet 4.5",
+      "approval": {
+        "subject": "command",
+        "decisions": [
+          "allow_once",
+          "allow_for_session",
+          "deny"
+        ],
+        "reason": "Подтвердить трансфер в канале",
+        "command": {
+          "text": "bb slack post \"#ops-alerts\" \\\n  \"Трансфер 14:30 Kalinka → аэропорт\"",
+          "cwd": "~/Documents/Codex/Amitours",
+          "actions": [
+            {
+              "kind": "other",
+              "n": 1
+            }
+          ]
+        },
+        "danger": "send"
+      }
+    },
+    {
+      "id": "req_force_push",
+      "kind": "approval",
+      "threadId": "thr_merge",
+      "familyId": "thr_merge",
+      "createdAt": "2026-12-11T17:39:40.200Z",
+      "expiresAt": null,
+      "title": {
+        "tag": "fix",
+        "text": "worktree merge conflict"
+      },
+      "breadcrumb": [],
+      "project": {
+        "id": "prj_bbplugins",
+        "name": "bb-plugins",
+        "mark": 2
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "approval": {
+        "subject": "command",
+        "decisions": [
+          "allow_once",
+          "deny"
+        ],
+        "reason": "Ветка переписана после rebase на main",
+        "command": {
+          "text": "git push --force-with-lease origin fix/worktree-merge",
+          "cwd": "~/Projects/bb-worktrees/fix-merge",
+          "actions": []
+        },
+        "danger": "forcePush"
+      }
+    },
+    {
+      "id": "req_plan_openrouter",
+      "kind": "plan",
+      "threadId": "thr_openrouter",
+      "familyId": "thr_openrouter",
+      "createdAt": "2026-12-11T17:40:00.000Z",
+      "expiresAt": null,
+      "title": {
+        "tag": null,
+        "text": "Alpina AI · OpenRouter → MR"
+      },
+      "breadcrumb": [],
+      "project": {
+        "id": "prj_alpina",
+        "name": "Alpina AI",
+        "mark": 0
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "plan": {
+        "markdown": "# Перевести судей на OpenRouter\n\n1. Вынести ключ OpenRouter в `.env.local` и `config/judges.ts`\n2. Добавить провайдер `openrouter` в `src/judges/client.ts`\n3. Переключить r1–r24 на `anthropic/claude-sonnet-4.5` через OpenRouter\n4. Добавить fallback на прямой API при 429\n5. Прогнать `pnpm eval --judges --cases 1-24`\n6. Сравнить итог с прошлым прогоном\n7. Открыть MR `feat/openrouter-judges` в GitLab\n\n## Риски\n- Лимиты OpenRouter на параллельность: 8 запросов\n",
+        "steps": 7,
+        "path": "~/.codex/plans/openrouter-mr.md"
+      }
+    },
+    {
+      "id": "req_files_ladder",
+      "kind": "approval",
+      "threadId": "thr_ladder",
+      "familyId": "thr_ladder",
+      "createdAt": "2026-12-11T17:40:19.800Z",
+      "expiresAt": null,
+      "title": {
+        "tag": "feat",
+        "text": "Лесенка в панели Домового"
+      },
+      "breadcrumb": [],
+      "project": {
+        "id": "prj_bbplugins",
+        "name": "bb-plugins",
+        "mark": 2
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "approval": {
+        "subject": "file_change",
+        "decisions": [
+          "allow_once",
+          "allow_for_session",
+          "deny"
+        ],
+        "reason": null,
+        "files": [
+          {
+            "path": "native/Sources/Views/Deck/Ladder.swift",
+            "kind": "add",
+            "plus": 84,
+            "minus": 0
+          },
+          {
+            "path": "native/Sources/Views/Deck/FamilyRow.swift",
+            "kind": "update",
+            "plus": 12,
+            "minus": 3
+          },
+          {
+            "path": "native/Sources/Views/Deck/OldLadder.swift",
+            "kind": "delete",
+            "plus": null,
+            "minus": null
+          }
+        ],
+        "danger": null
+      }
+    },
+    {
+      "id": "req_grant_n8n",
+      "kind": "approval",
+      "threadId": "thr_n8n",
+      "familyId": "thr_n8n",
+      "createdAt": "2026-12-11T17:40:40.200Z",
+      "expiresAt": "2026-12-11T17:52:00.000Z",
+      "title": {
+        "tag": "study",
+        "text": "Разобрать логи n8n"
+      },
+      "breadcrumb": [],
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "approval": {
+        "subject": "permission_grant",
+        "decisions": [
+          "allow_once",
+          "allow_for_session",
+          "deny"
+        ],
+        "reason": "Нужно прочитать журналы и сходить в API n8n",
+        "grant": {
+          "read": [
+            "~/Library/Logs/n8n"
+          ],
+          "write": [],
+          "network": true
+        },
+        "danger": null
+      }
+    },
+    {
+      "id": "req_tool_calendar",
+      "kind": "approval",
+      "threadId": "thr_calendar",
+      "familyId": "thr_calendar",
+      "createdAt": "2026-12-11T17:41:00.000Z",
+      "expiresAt": null,
+      "title": {
+        "tag": "ops",
+        "text": "Окно для созвона с Kalinka"
+      },
+      "breadcrumb": [],
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "approval": {
+        "subject": "tool_use",
+        "decisions": [
+          "allow_once",
+          "deny"
+        ],
+        "reason": null,
+        "tool": {
+          "service": "Календарь",
+          "tool": "create_event",
+          "label": "Создать событие",
+          "detail": "Пт 12 дек., 15:00–15:30 · Созвон с Kalinka"
+        },
+        "danger": null
+      }
+    },
+    {
+      "id": "req_form_notion",
+      "kind": "form",
+      "threadId": "thr_notion",
+      "familyId": "thr_notion",
+      "createdAt": "2026-12-11T17:41:19.800Z",
+      "expiresAt": null,
+      "title": {
+        "tag": "ops",
+        "text": "Импорт базы Notion"
+      },
+      "breadcrumb": [],
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": "OpenCode",
+      "providerName": "OpenCode",
+      "model": null,
+      "form": {
+        "title": "Настройки импорта Notion"
+      }
+    },
+    {
+      "id": "req_cmd_tests",
+      "kind": "approval",
+      "threadId": "thr_kalinka_tests",
+      "familyId": "thr_kalinka",
+      "createdAt": "2026-12-11T17:41:40.200Z",
+      "expiresAt": null,
+      "title": {
+        "tag": null,
+        "text": "Тесты синхронизации"
+      },
+      "breadcrumb": [
+        {
+          "threadId": "thr_kalinka",
+          "title": {
+            "tag": "feat",
+            "text": "Счета Kalinka → Notion"
+          }
+        }
+      ],
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "approval": {
+        "subject": "command",
+        "decisions": [
+          "allow_once",
+          "allow_for_session",
+          "deny"
+        ],
+        "reason": null,
+        "command": {
+          "text": "pnpm test --filter notion-sync",
+          "cwd": "~/Projects/notion-sync",
+          "actions": [
+            {
+              "kind": "read",
+              "n": 3
+            }
+          ]
+        },
+        "danger": null
+      }
+    }
+  ],
+  "families": [
+    {
+      "id": "thr_judge",
+      "title": {
+        "tag": "research",
+        "text": "Judge eval harness"
+      },
+      "project": {
+        "id": "prj_alpina",
+        "name": "Alpina AI",
+        "mark": 0
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:00:48.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": {
+        "verb": "waitChildren",
+        "n": 3
+      },
+      "result": null,
+      "error": null,
+      "rollup": {
+        "total": 24,
+        "done": 18,
+        "live": 2,
+        "needs": 1,
+        "failed": 1,
+        "queued": 2
+      },
+      "ladder": [
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "live",
+        "live",
+        "queued",
+        "queued",
+        "needs",
+        "failed"
+      ],
+      "members": [
+        {
+          "id": "thr_judge_r1",
+          "depth": 2,
+          "title": {
+            "tag": null,
+            "text": "Судья r1 · таймаут"
+          },
+          "state": "needs",
+          "now": null,
+          "since": "2026-12-11T17:39:00.000Z",
+          "error": null
+        },
+        {
+          "id": "thr_judge_r12",
+          "depth": 1,
+          "title": {
+            "tag": null,
+            "text": "Судья r12 · пустой ответ"
+          },
+          "state": "failed",
+          "now": null,
+          "since": "2026-12-11T17:30:00.000Z",
+          "error": {
+            "text": "модель вернула пустой ответ",
+            "rateLimit": null
+          }
+        },
+        {
+          "id": "thr_judge_r7",
+          "depth": 1,
+          "title": {
+            "tag": null,
+            "text": "Судья r7 · OpenRouter fallback"
+          },
+          "state": "stalled",
+          "now": {
+            "verb": "silent",
+            "minutes": 9,
+            "last": {
+              "verb": "test"
+            }
+          },
+          "since": "2026-12-11T17:32:19.200Z",
+          "error": null
+        },
+        {
+          "id": "thr_judge_batch",
+          "depth": 1,
+          "title": {
+            "tag": null,
+            "text": "Прогон судей · партия 1"
+          },
+          "state": "running",
+          "now": {
+            "verb": "waitChildren",
+            "n": 1
+          },
+          "since": "2026-12-11T17:02:00.000Z",
+          "error": null,
+          "project": {
+            "id": "prj_bbplugins",
+            "name": "bb-plugins",
+            "mark": 2
+          }
+        }
+      ],
+      "more": {
+        "n": 20,
+        "done": 18,
+        "live": 0,
+        "queued": 2,
+        "failed": 0
+      },
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_q_judge"
+      ],
+      "rank": 0,
+      "state": "needs",
+      "lane": "working"
+    },
+    {
+      "id": "thr_slack",
+      "title": {
+        "tag": "ops",
+        "text": "Ответы в #ops-alerts"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": "Claude",
+      "providerName": "Claude",
+      "model": "Sonnet 4.5",
+      "since": "2026-12-11T17:39:19.800Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_send_slack"
+      ],
+      "rank": 1,
+      "state": "needs",
+      "lane": "needs"
+    },
+    {
+      "id": "thr_merge",
+      "title": {
+        "tag": "fix",
+        "text": "worktree merge conflict"
+      },
+      "project": {
+        "id": "prj_bbplugins",
+        "name": "bb-plugins",
+        "mark": 2
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:39:40.200Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_force_push"
+      ],
+      "rank": 2,
+      "state": "needs",
+      "lane": "needs"
+    },
+    {
+      "id": "thr_openrouter",
+      "title": {
+        "tag": null,
+        "text": "Alpina AI · OpenRouter → MR"
+      },
+      "project": {
+        "id": "prj_alpina",
+        "name": "Alpina AI",
+        "mark": 0
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:40:00.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": 83,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_plan_openrouter"
+      ],
+      "rank": 3,
+      "state": "needs",
+      "lane": "needs"
+    },
+    {
+      "id": "thr_ladder",
+      "title": {
+        "tag": "feat",
+        "text": "Лесенка в панели Домового"
+      },
+      "project": {
+        "id": "prj_bbplugins",
+        "name": "bb-plugins",
+        "mark": 2
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:40:19.800Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_files_ladder"
+      ],
+      "rank": 4,
+      "state": "needs",
+      "lane": "needs"
+    },
+    {
+      "id": "thr_n8n",
+      "title": {
+        "tag": "study",
+        "text": "Разобрать логи n8n"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:40:40.200Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_grant_n8n"
+      ],
+      "rank": 5,
+      "state": "needs",
+      "lane": "needs"
+    },
+    {
+      "id": "thr_calendar",
+      "title": {
+        "tag": "ops",
+        "text": "Окно для созвона с Kalinka"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:41:00.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_tool_calendar"
+      ],
+      "rank": 6,
+      "state": "needs",
+      "lane": "needs"
+    },
+    {
+      "id": "thr_notion",
+      "title": {
+        "tag": "ops",
+        "text": "Импорт базы Notion"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": "OpenCode",
+      "providerName": "OpenCode",
+      "model": null,
+      "since": "2026-12-11T17:41:19.800Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_form_notion"
+      ],
+      "rank": 7,
+      "state": "needs",
+      "lane": "needs"
+    },
+    {
+      "id": "thr_kalinka",
+      "title": {
+        "tag": "feat",
+        "text": "Счета Kalinka → Notion"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:34:30.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": {
+        "verb": "edit",
+        "arg": "sync.ts",
+        "more": 2
+      },
+      "result": null,
+      "error": null,
+      "rollup": {
+        "total": 1,
+        "done": 0,
+        "live": 0,
+        "needs": 1,
+        "failed": 0,
+        "queued": 0
+      },
+      "ladder": [
+        "needs"
+      ],
+      "members": [
+        {
+          "id": "thr_kalinka_tests",
+          "depth": 1,
+          "title": {
+            "tag": null,
+            "text": "Тесты синхронизации"
+          },
+          "state": "needs",
+          "now": null,
+          "since": "2026-12-11T17:41:40.200Z",
+          "error": null
+        }
+      ],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_cmd_tests"
+      ],
+      "rank": 8,
+      "state": "needs",
+      "lane": "working"
+    },
+    {
+      "id": "thr_models",
+      "title": {
+        "tag": "research",
+        "text": "Сравнить модели для Итога"
+      },
+      "project": {
+        "id": "prj_alpina",
+        "name": "Alpina AI",
+        "mark": 0
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:37:00.000Z",
+      "unread": true,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": {
+        "text": "Достигнут недельный лимит Codex",
+        "rateLimit": {
+          "provider": "Codex",
+          "resetsAt": "2026-12-11T19:10:00.000Z"
+        }
+      },
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 9,
+      "state": "failed",
+      "lane": "needs"
+    },
+    {
+      "id": "thr_import",
+      "title": {
+        "tag": "feat",
+        "text": "Импорт броней Alps2Alps"
+      },
+      "project": {
+        "id": "prj_alps2alps",
+        "name": "Alps2Alps",
+        "mark": 3
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:19:00.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": {
+        "verb": "silent",
+        "minutes": 12,
+        "last": {
+          "verb": "run",
+          "arg": "pnpm import:bookings --dry-run"
+        }
+      },
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": 64,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 10,
+      "state": "stalled",
+      "lane": "working"
+    },
+    {
+      "id": "thr_asana",
+      "title": {
+        "tag": "ops",
+        "text": "Перенести просроченные задачи Asana"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:38:55.200Z",
+      "unread": false,
+      "pinned": false,
+      "now": {
+        "verb": "tool",
+        "service": "Asana",
+        "toolVerb": "comment",
+        "tool": "add_comment",
+        "arg": "Счёт Kalinka",
+        "outbound": true
+      },
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": 71,
+      "queued": 1,
+      "background": null,
+      "requestIds": [],
+      "rank": 11,
+      "state": "running",
+      "lane": "working"
+    },
+    {
+      "id": "thr_readme",
+      "title": {
+        "tag": "docs",
+        "text": "README плагина Домовой"
+      },
+      "project": {
+        "id": "prj_bbplugins",
+        "name": "bb-plugins",
+        "mark": 2
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:40:00.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": {
+        "verb": "limit"
+      },
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 12,
+      "state": "queued",
+      "lane": "working"
+    },
+    {
+      "id": "thr_fireflies",
+      "title": {
+        "tag": "ops",
+        "text": "Сводка встреч Fireflies за неделю"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:28:00.000Z",
+      "unread": true,
+      "pinned": false,
+      "now": null,
+      "result": {
+        "line": "Итог: 6 встреч, 3 решения и 2 новые задачи в Asana; письмо Kalinka ждёт вашего согласования.",
+        "facts": {
+          "durationMs": 360000,
+          "children": {
+            "done": 3,
+            "total": 3,
+            "failed": 0
+          },
+          "link": null
+        },
+        "hasQuestion": true
+      },
+      "error": null,
+      "rollup": {
+        "total": 3,
+        "done": 3,
+        "live": 0,
+        "needs": 0,
+        "failed": 0,
+        "queued": 0
+      },
+      "ladder": [
+        "done",
+        "done",
+        "done"
+      ],
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 13,
+      "state": "done",
+      "lane": "done"
+    },
+    {
+      "id": "thr_swift",
+      "title": {
+        "tag": "study",
+        "text": "Заметки по Swift Observation"
+      },
+      "project": {
+        "id": "prj_bbplugins",
+        "name": "bb-plugins",
+        "mark": 2
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-10T15:42:00.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 14,
+      "state": "idle",
+      "lane": "idle"
+    },
+    {
+      "id": "thr_invoice",
+      "title": {
+        "tag": "ops",
+        "text": "Счёт Kalinka за ноябрь"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-10T11:42:00.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 15,
+      "state": "idle",
+      "lane": "idle"
+    },
+    {
+      "id": "thr_trip",
+      "title": {
+        "tag": null,
+        "text": "Маршрут Церматт → Милан"
+      },
+      "project": {
+        "id": "prj_alps2alps",
+        "name": "Alps2Alps",
+        "mark": 3
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-09T15:42:00.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 16,
+      "state": "idle",
+      "lane": "idle"
+    }
+  ],
+  "counts": {
+    "requests": 9,
+    "failed": 1,
+    "done": 1,
+    "working": 5,
+    "stalled": 1,
+    "idle": 12,
+    "lanes": {
+      "all": 16,
+      "needs": 10,
+      "working": 5,
+      "done": 1
+    }
+  },
+  "usage": [
+    {
+      "provider": "codex",
+      "providerName": "Codex",
+      "window": "Weekly limit",
+      "windowKey": "week",
+      "usedPercent": 91,
+      "resetsAt": "2026-12-17T09:00:00.000Z",
+      "observedAt": 1797010800000
+    },
+    {
+      "provider": "claude-code",
+      "providerName": "Claude",
+      "window": "5-hour",
+      "windowKey": "5h",
+      "usedPercent": 41,
+      "resetsAt": "2026-12-11T20:00:00.000Z",
+      "observedAt": 1797010800000
+    }
+  ],
+  "hygiene": {
+    "live": 315,
+    "stale": 41,
+    "staleDays": 14
+  },
+  "state": {
+    "quietUntil": null,
+    "presenting": false,
+    "pinned": false,
+    "lang": "ru",
+    "settings": {
+      "hotkey": "ctrl+option+k",
+      "showWork": "always",
+      "signals": "all",
+      "sound": true,
+      "volume": 25,
+      "debugLog": false,
+      "meters": true
+    }
+  }
+}

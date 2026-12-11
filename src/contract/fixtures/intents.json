@@ -1,0 +1,133 @@
+[
+  {
+    "type": "open",
+    "threadId": "thr_judge_r1"
+  },
+  {
+    "type": "decide",
+    "requestId": "req_files_ladder",
+    "decision": "allow_once"
+  },
+  {
+    "type": "decide",
+    "requestId": "req_cmd_tests",
+    "decision": "allow_for_session"
+  },
+  {
+    "type": "decide",
+    "requestId": "req_send_slack",
+    "decision": "deny"
+  },
+  {
+    "type": "denyWithReason",
+    "requestId": "req_force_push",
+    "text": "Сначала покажи дифф с origin"
+  },
+  {
+    "type": "answer",
+    "requestId": "req_q_judge",
+    "answers": {
+      "q1": {
+        "selected": [
+          "raise"
+        ]
+      }
+    }
+  },
+  {
+    "type": "answer",
+    "requestId": "req_q_judge",
+    "answers": {
+      "q1": {
+        "selected": [],
+        "freeText": "Поднять до 90 с"
+      },
+      "q2": {
+        "selected": [
+          "r12",
+          "r19"
+        ]
+      }
+    }
+  },
+  {
+    "type": "revisePlan",
+    "requestId": "req_plan_openrouter",
+    "text": "Добавь шаг с откатом на прямой API"
+  },
+  {
+    "type": "reply",
+    "threadId": "thr_asana",
+    "text": "Счёт Kalinka перенеси на понедельник",
+    "steer": false
+  },
+  {
+    "type": "reply",
+    "threadId": "thr_asana",
+    "text": "Не трогай задачи с меткой VIP",
+    "steer": true
+  },
+  {
+    "type": "stop",
+    "threadId": "thr_import",
+    "family": false
+  },
+  {
+    "type": "stop",
+    "threadId": "thr_judge",
+    "family": true
+  },
+  {
+    "type": "retry",
+    "threadId": "thr_judge_r12",
+    "at": null
+  },
+  {
+    "type": "retry",
+    "threadId": "thr_models",
+    "at": "2026-12-11T19:10:00.000Z"
+  },
+  {
+    "type": "markRead",
+    "threadIds": [
+      "thr_fireflies"
+    ]
+  },
+  {
+    "type": "archive",
+    "rootId": "thr_judge"
+  },
+  {
+    "type": "undo",
+    "token": "undo_7d1e"
+  },
+  {
+    "type": "quiet",
+    "until": "1h"
+  },
+  {
+    "type": "quiet",
+    "until": "morning"
+  },
+  {
+    "type": "quiet",
+    "until": "off"
+  },
+  {
+    "type": "presenting",
+    "on": true
+  },
+  {
+    "type": "pin",
+    "on": true
+  },
+  {
+    "type": "search",
+    "query": "Kalinka"
+  },
+  {
+    "type": "setSetting",
+    "key": "hotkey",
+    "value": "ctrl+option+j"
+  }
+]

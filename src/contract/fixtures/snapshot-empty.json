@@ -1,0 +1,52 @@
+{
+  "type": "snapshot",
+  "rev": 0,
+  "now": "2026-12-11T17:42:00.000Z",
+  "ears": {
+    "left": {
+      "kind": "none"
+    },
+    "right": {
+      "kind": "none"
+    },
+    "fuel": null,
+    "quiet": false
+  },
+  "requests": [],
+  "families": [],
+  "counts": {
+    "requests": 0,
+    "failed": 0,
+    "done": 0,
+    "working": 0,
+    "stalled": 0,
+    "idle": 0,
+    "lanes": {
+      "all": 0,
+      "needs": 0,
+      "working": 0,
+      "done": 0
+    }
+  },
+  "usage": null,
+  "hygiene": {
+    "live": 0,
+    "stale": 0,
+    "staleDays": 14
+  },
+  "state": {
+    "quietUntil": null,
+    "presenting": false,
+    "pinned": false,
+    "lang": "ru",
+    "settings": {
+      "hotkey": "ctrl+option+k",
+      "showWork": "always",
+      "signals": "all",
+      "sound": true,
+      "volume": 25,
+      "debugLog": false,
+      "meters": true
+    }
+  }
+}

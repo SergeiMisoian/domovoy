@@ -1,0 +1,29 @@
+[
+  {
+    "type": "hello",
+    "contract": "domovoy.v1",
+    "plugin": "0.1.0",
+    "rev": 41
+  },
+  {
+    "type": "bye",
+    "reason": "contract"
+  },
+  {
+    "type": "bye",
+    "reason": "shutdown"
+  },
+  {
+    "type": "pong",
+    "at": 1797010920000
+  },
+  {
+    "type": "transient",
+    "id": "tr_fail_0006",
+    "at": "2026-12-11T17:42:00.000Z",
+    "kind": "failure",
+    "familyId": "thr_judge",
+    "signal": true,
+    "cue": "fail"
+  }
+]

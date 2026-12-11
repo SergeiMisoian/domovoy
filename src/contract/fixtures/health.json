@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "rev": 43,
+  "helper": {
+    "pid": 4242,
+    "uptimeMs": 600000,
+    "contract": "domovoy.v1"
+  }
+}

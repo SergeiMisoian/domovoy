@@ -1,0 +1,177 @@
+{
+  "type": "snapshot",
+  "rev": 7,
+  "now": "2026-12-11T17:42:00.000Z",
+  "ears": {
+    "left": {
+      "kind": "none"
+    },
+    "right": {
+      "kind": "work",
+      "count": 1,
+      "progress": null
+    },
+    "fuel": null,
+    "quiet": false
+  },
+  "requests": [],
+  "families": [
+    {
+      "id": "thr_asana",
+      "title": {
+        "tag": "ops",
+        "text": "Перенести просроченные задачи Asana"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:38:55.200Z",
+      "unread": false,
+      "pinned": false,
+      "now": {
+        "verb": "tool",
+        "service": "Asana",
+        "toolVerb": "comment",
+        "tool": "add_comment",
+        "arg": "Счёт Kalinka",
+        "outbound": true
+      },
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": 71,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 0,
+      "state": "running",
+      "lane": "working"
+    },
+    {
+      "id": "thr_swift",
+      "title": {
+        "tag": "study",
+        "text": "Заметки по Swift Observation"
+      },
+      "project": {
+        "id": "prj_bbplugins",
+        "name": "bb-plugins",
+        "mark": 2
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-10T15:42:00.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 1,
+      "state": "idle",
+      "lane": "idle"
+    },
+    {
+      "id": "thr_invoice",
+      "title": {
+        "tag": "ops",
+        "text": "Счёт Kalinka за ноябрь"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-10T11:42:00.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 2,
+      "state": "idle",
+      "lane": "idle"
+    }
+  ],
+  "counts": {
+    "requests": 0,
+    "failed": 0,
+    "done": 0,
+    "working": 1,
+    "stalled": 0,
+    "idle": 12,
+    "lanes": {
+      "all": 1,
+      "needs": 0,
+      "working": 1,
+      "done": 0
+    }
+  },
+  "usage": [
+    {
+      "provider": "codex",
+      "providerName": "Codex",
+      "window": "Weekly limit",
+      "windowKey": "week",
+      "usedPercent": 58,
+      "resetsAt": "2026-12-17T09:00:00.000Z",
+      "observedAt": 1797010800000
+    },
+    {
+      "provider": "claude-code",
+      "providerName": "Claude",
+      "window": "Weekly · Opus",
+      "windowKey": null,
+      "usedPercent": 12,
+      "resetsAt": "2026-12-11T20:00:00.000Z",
+      "observedAt": 1797010800000
+    }
+  ],
+  "hygiene": {
+    "live": 315,
+    "stale": 41,
+    "staleDays": 14
+  },
+  "state": {
+    "quietUntil": null,
+    "presenting": false,
+    "pinned": false,
+    "lang": "ru",
+    "settings": {
+      "hotkey": "ctrl+option+k",
+      "showWork": "always",
+      "signals": "all",
+      "sound": true,
+      "volume": 25,
+      "debugLog": false,
+      "meters": true
+    }
+  }
+}

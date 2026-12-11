@@ -1,0 +1,9 @@
+{
+  "type": "transient",
+  "id": "tr_fail_0002",
+  "at": "2026-12-11T17:42:00.000Z",
+  "kind": "failure",
+  "familyId": "thr_models",
+  "signal": true,
+  "cue": null
+}

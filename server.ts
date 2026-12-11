@@ -1,111 +1,116 @@
-// bb plugin server for the native notch companion.
+// «Домовой» (Domovoy): bb plugin server — thin wiring only (SPEC §10.1, §10.2). Owned by WP-2 (plugin-server).
 //
-//   settings (src/settings.ts) ─┐
-//   bb.sdk.subscribe + bb.events ─→ NotchModel (src/model.ts) ─→ Bridge (src/bridge.ts) ─→ helper app
-//   bb.background.service("model")   sweeps + realtime         token HTTP + /events WS
-//   bb.background.service("helper") builds/supervises the Swift helper (src/helper.ts)
-//   bb.cli  `bb <CLI_NAME> …`          (src/cli.ts)
+//   settings (src/settings.ts) + kv session ─┐
+//   bb.sdk.subscribe + bb.events ───────────→ DomovoyModel (src/contract/seams.ts; impl src/model/) ─→ Bridge ─→ helper
+//                                              patches ≤ 4 Hz, transients        token HTTP + WS /v1/stream
+//   bb.background.service("model")   realtime subscription + sweeps (model.run)
+//   bb.background.service("helper")  builds and supervises Domovoy.app (src/helper/)
+//   bb.cli  `bb domovoy …`           (src/cli.ts)
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BbPluginApi } from '@get-bb/plugin-sdk'
-import { DISPLAY_NAME, HELPER_NAME } from './src/brand.ts'
-import { Bridge } from './src/bridge.ts'
+import { executeIntent } from './src/actions/intents.ts'
+import { Bridge } from './src/bridge/http.ts'
 import { createCli } from './src/cli.ts'
-import { PROTOCOL_VERSION } from './src/contract.ts'
-import {
-  HelperBuildError,
-  HelperControl,
-  ToolchainMissingError,
-  ensureHelperBuilt,
-  initialHelperState,
-  pluginRoot,
-  superviseHelper,
-} from './src/helper.ts'
-import type { Lang } from './src/i18n.ts'
-import { NotchModel, errorText } from './src/model.ts'
-import { sameClientSettings, settingsDescriptors, toClientSettings, type SettingsValues } from './src/settings.ts'
+import type { ModelConfig, SessionInputs } from './src/contract/seams.ts'
+import { CONTRACT } from './src/contract/v1.ts'
+import { HelperBuildError, ToolchainMissingError, ensureHelperBuilt } from './src/helper/build.ts'
+import { helperFiles, pluginRoot } from './src/helper/paths.ts'
+import { HelperControl, initialHelperState, superviseHelper } from './src/helper/supervise.ts'
+import { createModel } from './src/model/v1.ts'
+import { DISPLAY_NAME, HELPER_NAME } from './src/shared/brand.ts'
+import { DEFAULT_SETTINGS, langOf, sameHelperSettings, settingsDescriptors, toHelperSettings, type SettingsValues } from './src/settings.ts'
+
+const SESSION_KEY = 'session'
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function modelConfig(v: SettingsValues): ModelConfig {
+  const helper = toHelperSettings(v)
+  return {
+    lang: langOf(v),
+    signals: helper.signals,
+    children: (['blockers', 'blockersFailures', 'none'] as const).find((c) => c === v.children) ?? 'blockers',
+    doneDecayMin: v.doneDecayMin,
+    stallMinutes: v.stallMinutes,
+    meters: v.meters,
+    helper,
+  }
+}
+
+function readSession(value: unknown): SessionInputs {
+  const v = (value ?? {}) as Partial<SessionInputs>
+  return {
+    quietUntil: typeof v.quietUntil === 'string' ? v.quietUntil : null,
+    presenting: v.presenting === true,
+    pinned: v.pinned === true,
+  }
+}
 
 export default async function plugin(bb: BbPluginApi) {
   const settings = bb.settings.define(settingsDescriptors)
-  let current: SettingsValues = await settings.get()
+  let current: SettingsValues = { ...DEFAULT_SETTINGS, ...(await settings.get()) }
+  let session: SessionInputs = readSession(await bb.storage.kv.get(SESSION_KEY).catch(() => null))
 
   const getToken = async () => (await bb.sdk.plugins.token({ pluginId: bb.pluginId })).token
+  const root = (() => {
+    try {
+      return pluginRoot(import.meta.dirname)
+    } catch {
+      return null
+    }
+  })()
+  const version = (() => {
+    try {
+      return (JSON.parse(readFileSync(join(root ?? '.', 'package.json'), 'utf8')) as { version?: string }).version ?? '0.0.0'
+    } catch {
+      return '0.0.0'
+    }
+  })()
 
-  const model = new NotchModel({
-    sdk: bb.sdk,
-    log: bb.log,
-    config: () => ({ lang: (current.language === 'en' ? 'en' : 'ru') as Lang, idleWindowHours: current.idleWindowHours }),
-  })
+  const model = createModel({ sdk: bb.sdk, log: bb.log, config: modelConfig(current), session })
+  model.connectEvents(bb.events)
+
+  const helperState = initialHelperState()
+  const control = new HelperControl()
+  const filesDir = bb.storage.experimental_directory()
+  const files = helperFiles(filesDir)
+
+  const updateSession = async (patch: Partial<SessionInputs>): Promise<SessionInputs> => {
+    session = { ...session, ...patch }
+    await bb.storage.kv.set(SESSION_KEY, session)
+    model.setSession(session)
+    return session
+  }
 
   const bridge = new Bridge({
     http: bb.http,
     model,
     getToken,
-    clientSettings: async () => toClientSettings(current),
-    commandDeps: {
-      sdk: bb.sdk,
-      setSettings: async (values) => {
-        await settings.experimental_set(values)
-      },
-      onPong: () => undefined,
-      touched: (threadId) => model.requestRows([threadId]),
-    },
+    executeIntent: (intent) => executeIntent(intent, { sdk: bb.sdk, model, updateSession }),
+    pluginVersion: version,
+    helperInfo: () => ({
+      pid: helperState.pid,
+      uptimeMs: helperState.startedAt === null || helperState.pid === null ? null : Date.now() - helperState.startedAt,
+      contract: helperState.pid === null ? null : CONTRACT,
+    }),
     log: bb.log,
   })
   bridge.register()
 
-  // ---- lifecycle events (fire-and-forget; the realtime feed and sweeps cover gaps)
-  bb.events.on('interaction.pending', ({ thread, interaction }) => model.onInteractionPending(thread, interaction))
-  bb.events.on('thread.idle', ({ thread, lastAssistantText }) => model.onThreadIdle(thread, lastAssistantText))
-  bb.events.on('thread.failed', ({ thread, error }) => model.onThreadFailed(thread, error))
-  bb.events.on('thread.created', ({ thread }) => model.onThreadTouched(thread))
-  bb.events.on('thread.active', ({ thread }) => model.onThreadTouched(thread))
-  bb.events.on('thread.archived', ({ thread }) => model.onThreadTouched(thread))
-  bb.events.on('thread.unarchived', ({ thread }) => model.onThreadTouched(thread))
-  bb.events.on('thread.deleted', ({ thread }) => model.onThreadDeleted(thread.id))
-  bb.events.on('experimental_thread.read', ({ thread }) => model.onThreadTouched(thread))
-  bb.events.on('experimental_thread.parentChanged', ({ thread }) => model.onThreadTouched(thread))
-  bb.events.on('experimental_thread.events', ({ thread }) => model.onThreadEvents(thread.id))
-  bb.events.on('experimental_thread.settled', (event) => {
-    // completed/failed/archived/deleted arrive through their own events; a cancelled turn does not.
-    if (event.outcome === 'cancelled') model.onThreadTouched(event.thread)
-  })
-
   // ---- model service: realtime subscription + sweeps
   bb.background.service('model', {
     async start(signal) {
-      const unsubscribe: Array<() => void> = []
-      try {
-        unsubscribe.push(
-          bb.sdk.subscribe({ event: 'thread:changed', callback: (message) => model.handleThreadChanged(message) }),
-          bb.sdk.subscribe({ event: 'realtime:connection', callback: (message) => model.handleConnection(message) }),
-        )
-      } catch (error) {
-        bb.log.warn(`realtime subscription unavailable, relying on events and sweeps: ${errorText(error)}`)
-      }
-      try {
-        await model.start(signal)
-      } finally {
-        for (const off of unsubscribe) off()
-      }
+      await model.run(signal)
     },
   })
 
   // ---- helper service: build + supervise the native app
-  const helperState = initialHelperState()
-  const control = new HelperControl()
-  const filesDir = bb.storage.experimental_directory()
+  const nativePaths = () =>
+    root === null ? null : { nativeDir: join(root, 'native'), cacheDir: files.cacheDir, version }
   let lastReportedError: string | null = null
-
-  const nativePaths = () => {
-    try {
-      const root = pluginRoot(import.meta.dirname)
-      const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string }
-      return { nativeDir: join(root, 'native'), cacheDir: join(filesDir, 'native'), version: pkg.version ?? '0.0.0' }
-    } catch {
-      return null
-    }
-  }
 
   bb.background.service('helper', {
     async start(signal) {
@@ -113,7 +118,7 @@ export default async function plugin(bb: BbPluginApi) {
         signal,
         state: helperState,
         control,
-        isEnabled: async () => current.helperEnabled,
+        isEnabled: async () => current.enabled,
         resolveCommand: async (force) => {
           const paths = nativePaths()
           if (paths === null) throw new Error(`native/Sources of ${HELPER_NAME} not found next to the plugin`)
@@ -127,9 +132,11 @@ export default async function plugin(bb: BbPluginApi) {
           baseUrl: `${bb.server.loopbackBaseUrl}/api/v1/plugins/${bb.pluginId}/http`,
           token: await getToken(),
           pluginId: bb.pluginId,
-          protocol: PROTOCOL_VERSION,
+          contract: CONTRACT,
+          lang: langOf(current),
+          logLevel: current.debugLog ? 'debug' : 'info',
         }),
-        pidFile: join(filesDir, 'helper.pid'),
+        pidFile: files.pidFile,
         log: (line) => bb.log.info(line),
         onRunning: () => {
           lastReportedError = null
@@ -140,13 +147,9 @@ export default async function plugin(bb: BbPluginApi) {
           lastReportedError = message
           bb.log.warn(`${HELPER_NAME}: ${message}`)
           if (error instanceof ToolchainMissingError) {
-            bb.status.needsConfiguration(
-              `${DISPLAY_NAME}: нужен Swift — установите Xcode Command Line Tools (xcode-select --install), затем bb notchwip rebuild`,
-            )
+            bb.status.needsConfiguration('Нужны Command Line Tools: xcode-select --install')
           } else if (error instanceof HelperBuildError) {
-            bb.status.needsConfiguration(
-              `${DISPLAY_NAME}: сборка ${HELPER_NAME} не удалась — ${message}. Журнал: ${error.logPath ?? 'нет'}; проверка: bb notchwip doctor`,
-            )
+            bb.status.needsConfiguration(`Сборка не удалась — журнал: ${error.logPath ?? 'нет'}`)
           }
         },
       })
@@ -154,12 +157,12 @@ export default async function plugin(bb: BbPluginApi) {
   })
 
   settings.onChange((next, prev) => {
-    current = next
-    const before = toClientSettings(prev)
-    const after = toClientSettings(next)
-    if (!sameClientSettings(before, after)) bridge.pushSettings(after)
-    if (next.language !== prev.language || next.idleWindowHours !== prev.idleWindowHours) model.settingsChanged()
-    if (next.helperEnabled !== prev.helperEnabled) control.request('settings')
+    current = { ...DEFAULT_SETTINGS, ...next }
+    const before = toHelperSettings({ ...DEFAULT_SETTINGS, ...prev })
+    const after = toHelperSettings(current)
+    model.configure(modelConfig(current))
+    if (!sameHelperSettings(before, after)) bb.log.debug(`${DISPLAY_NAME}: helper settings changed`)
+    if (next.enabled !== prev.enabled) control.request('settings')
   })
 
   // ---- CLI
@@ -167,17 +170,18 @@ export default async function plugin(bb: BbPluginApi) {
     createCli({
       helperState,
       control,
-      modelStats: () => model.stats(),
+      counters: () => model.counters(),
       bridgeStats: () => bridge.stats(),
-      counts: () => model.currentCounts,
       snapshot: async () => {
         await Promise.race([model.ready, new Promise((resolve) => setTimeout(resolve, 5_000).unref?.())])
-        return model.snapshot(toClientSettings(current))
+        return model.snapshot()
       },
-      helperEnabled: () => current.helperEnabled,
+      helperEnabled: () => current.enabled,
       nativePaths,
       tokenAvailable: async () => (await getToken()).length > 0,
       bbVersion: async () => (await bb.sdk.system.version()).currentVersion,
+      setSession: updateSession,
+      session: () => session,
     }),
   )
 

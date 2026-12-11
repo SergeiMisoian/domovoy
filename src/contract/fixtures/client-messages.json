@@ -1,0 +1,88 @@
+[
+  {
+    "type": "hello",
+    "contract": "domovoy.v1",
+    "helper": "3f9c2a71d04e88b1",
+    "geometry": {
+      "mode": "notch",
+      "screen": {
+        "w": 1352,
+        "h": 878,
+        "scale": 2.237
+      },
+      "notch": {
+        "w": 166,
+        "h": 29
+      },
+      "menuBar": 30,
+      "gap": null,
+      "ear": 28
+    },
+    "hotkey": {
+      "chord": "ctrl+option+k",
+      "ok": true,
+      "error": null
+    }
+  },
+  {
+    "type": "hello",
+    "contract": "domovoy.v1",
+    "helper": "3f9c2a71d04e88b1",
+    "geometry": null,
+    "hotkey": null
+  },
+  {
+    "type": "viewport",
+    "surface": "panel",
+    "familyIds": [
+      "thr_judge",
+      "thr_asana",
+      "thr_import",
+      "thr_fireflies"
+    ],
+    "expanded": "thr_judge",
+    "cardRequestId": null,
+    "resultFamilyId": null
+  },
+  {
+    "type": "viewport",
+    "surface": "card",
+    "familyIds": [],
+    "expanded": null,
+    "cardRequestId": "req_q_judge",
+    "resultFamilyId": null
+  },
+  {
+    "type": "presence",
+    "away": false,
+    "bbFrontmost": false,
+    "fullscreen": null,
+    "reduceMotion": false
+  },
+  {
+    "type": "presence",
+    "away": true,
+    "bbFrontmost": false,
+    "fullscreen": false,
+    "reduceMotion": true,
+    "hotkey": {
+      "chord": "ctrl+option+k",
+      "ok": false,
+      "error": "taken"
+    }
+  },
+  {
+    "type": "resync",
+    "rev": 40
+  },
+  {
+    "type": "log",
+    "lvl": "warn",
+    "area": "bridge",
+    "msg": "socket ended (close=1012); retry in 0.25 s"
+  },
+  {
+    "type": "ping",
+    "at": 1797010920000
+  }
+]

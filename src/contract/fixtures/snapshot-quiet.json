@@ -1,0 +1,246 @@
+{
+  "type": "snapshot",
+  "rev": 88,
+  "now": "2026-12-11T17:42:00.000Z",
+  "ears": {
+    "left": {
+      "kind": "needs",
+      "glyph": "approval",
+      "count": 1
+    },
+    "right": {
+      "kind": "work",
+      "count": 1,
+      "progress": null
+    },
+    "fuel": null,
+    "quiet": true
+  },
+  "requests": [
+    {
+      "id": "req_send_slack",
+      "kind": "approval",
+      "threadId": "thr_slack",
+      "familyId": "thr_slack",
+      "createdAt": "2026-12-11T17:39:19.800Z",
+      "expiresAt": null,
+      "title": {
+        "tag": "ops",
+        "text": "Ответы в #ops-alerts"
+      },
+      "breadcrumb": [],
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": "Claude",
+      "providerName": "Claude",
+      "model": "Sonnet 4.5",
+      "approval": {
+        "subject": "command",
+        "decisions": [
+          "allow_once",
+          "allow_for_session",
+          "deny"
+        ],
+        "reason": "Подтвердить трансфер в канале",
+        "command": {
+          "text": "bb slack post \"#ops-alerts\" \\\n  \"Трансфер 14:30 Kalinka → аэропорт\"",
+          "cwd": "~/Documents/Codex/Amitours",
+          "actions": [
+            {
+              "kind": "other",
+              "n": 1
+            }
+          ]
+        },
+        "danger": "send"
+      }
+    }
+  ],
+  "families": [
+    {
+      "id": "thr_slack",
+      "title": {
+        "tag": "ops",
+        "text": "Ответы в #ops-alerts"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": "Claude",
+      "providerName": "Claude",
+      "model": "Sonnet 4.5",
+      "since": "2026-12-11T17:39:19.800Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_send_slack"
+      ],
+      "rank": 0,
+      "state": "needs",
+      "lane": "needs"
+    },
+    {
+      "id": "thr_asana",
+      "title": {
+        "tag": "ops",
+        "text": "Перенести просроченные задачи Asana"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:38:55.200Z",
+      "unread": false,
+      "pinned": false,
+      "now": {
+        "verb": "tool",
+        "service": "Asana",
+        "toolVerb": "comment",
+        "tool": "add_comment",
+        "arg": "Счёт Kalinka",
+        "outbound": true
+      },
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": 71,
+      "queued": 1,
+      "background": null,
+      "requestIds": [],
+      "rank": 1,
+      "state": "running",
+      "lane": "working"
+    },
+    {
+      "id": "thr_fireflies",
+      "title": {
+        "tag": "ops",
+        "text": "Сводка встреч Fireflies за неделю"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:28:00.000Z",
+      "unread": true,
+      "pinned": false,
+      "now": null,
+      "result": {
+        "line": "Итог: 6 встреч, 3 решения и 2 новые задачи в Asana; письмо Kalinka ждёт вашего согласования.",
+        "facts": {
+          "durationMs": 360000,
+          "children": {
+            "done": 3,
+            "total": 3,
+            "failed": 0
+          },
+          "link": null
+        },
+        "hasQuestion": true
+      },
+      "error": null,
+      "rollup": {
+        "total": 3,
+        "done": 3,
+        "live": 0,
+        "needs": 0,
+        "failed": 0,
+        "queued": 0
+      },
+      "ladder": [
+        "done",
+        "done",
+        "done"
+      ],
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 2,
+      "state": "done",
+      "lane": "done"
+    }
+  ],
+  "counts": {
+    "requests": 1,
+    "failed": 0,
+    "done": 1,
+    "working": 1,
+    "stalled": 0,
+    "idle": 12,
+    "lanes": {
+      "all": 3,
+      "needs": 1,
+      "working": 1,
+      "done": 1
+    }
+  },
+  "usage": [
+    {
+      "provider": "codex",
+      "providerName": "Codex",
+      "window": "Weekly limit",
+      "windowKey": "week",
+      "usedPercent": 58,
+      "resetsAt": "2026-12-17T09:00:00.000Z",
+      "observedAt": 1797010800000
+    },
+    {
+      "provider": "claude-code",
+      "providerName": "Claude",
+      "window": "Weekly · Opus",
+      "windowKey": null,
+      "usedPercent": 12,
+      "resetsAt": "2026-12-11T20:00:00.000Z",
+      "observedAt": 1797010800000
+    }
+  ],
+  "hygiene": {
+    "live": 315,
+    "stale": 41,
+    "staleDays": 14
+  },
+  "state": {
+    "quietUntil": "2026-12-12T06:00:00.000Z",
+    "presenting": true,
+    "pinned": true,
+    "lang": "ru",
+    "settings": {
+      "hotkey": "ctrl+option+k",
+      "showWork": "hover",
+      "signals": "questions",
+      "sound": false,
+      "volume": 25,
+      "debugLog": false,
+      "meters": true
+    }
+  }
+}

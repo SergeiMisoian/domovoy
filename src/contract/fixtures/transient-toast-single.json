@@ -1,0 +1,29 @@
+{
+  "type": "transient",
+  "id": "tr_toast_0003",
+  "at": "2026-12-11T17:42:00.000Z",
+  "kind": "toast",
+  "items": [
+    {
+      "familyId": "thr_fireflies",
+      "title": {
+        "tag": "ops",
+        "text": "Сводка встреч Fireflies за неделю"
+      },
+      "result": {
+        "line": "Итог: 6 встреч, 3 решения и 2 новые задачи в Asana; письмо Kalinka ждёт вашего согласования.",
+        "facts": {
+          "durationMs": 360000,
+          "children": {
+            "done": 3,
+            "total": 3,
+            "failed": 0
+          },
+          "link": null
+        },
+        "hasQuestion": true
+      }
+    }
+  ],
+  "cue": "done"
+}

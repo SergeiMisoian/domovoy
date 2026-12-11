@@ -1,0 +1,13 @@
+{
+  "type": "transient",
+  "id": "tr_digest_0005",
+  "at": "2026-12-11T17:42:00.000Z",
+  "kind": "digest",
+  "awayMs": 2820000,
+  "counts": {
+    "needs": 2,
+    "done": 3,
+    "failed": 1
+  },
+  "cue": "knock"
+}

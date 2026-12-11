@@ -1,0 +1,158 @@
+[
+  {
+    "ok": true,
+    "flash": null,
+    "delivered": 1
+  },
+  {
+    "ok": true,
+    "flash": null,
+    "delivered": 0
+  },
+  {
+    "ok": true,
+    "flash": "ok.allowed"
+  },
+  {
+    "ok": true,
+    "flash": "ok.session"
+  },
+  {
+    "ok": true,
+    "flash": "ok.denied"
+  },
+  {
+    "ok": true,
+    "flash": "ok.deniedReason"
+  },
+  {
+    "ok": true,
+    "flash": "ok.deniedReasonFailed"
+  },
+  {
+    "ok": true,
+    "flash": "ok.answered"
+  },
+  {
+    "ok": true,
+    "flash": "ok.planApproved"
+  },
+  {
+    "ok": true,
+    "flash": "ok.planRevised"
+  },
+  {
+    "ok": true,
+    "flash": "ok.keepPlanning"
+  },
+  {
+    "ok": true,
+    "flash": "ok.sent",
+    "delivery": "sent"
+  },
+  {
+    "ok": true,
+    "flash": "ok.queued",
+    "delivery": "queued"
+  },
+  {
+    "ok": true,
+    "flash": "ok.steered",
+    "delivery": "sent"
+  },
+  {
+    "ok": true,
+    "flash": "ok.stopped",
+    "affected": 3
+  },
+  {
+    "ok": true,
+    "flash": "ok.retrying"
+  },
+  {
+    "ok": true,
+    "flash": "ok.retryAt",
+    "args": {
+      "time": "19:10"
+    }
+  },
+  {
+    "ok": true,
+    "flash": "ok.read",
+    "undoToken": "undo_51aa",
+    "affected": 1
+  },
+  {
+    "ok": true,
+    "flash": "ok.archived",
+    "args": {
+      "n": "25"
+    },
+    "undoToken": "undo_7d1e",
+    "affected": 25
+  },
+  {
+    "ok": true,
+    "flash": "ok.restored",
+    "affected": 25
+  },
+  {
+    "ok": true,
+    "flash": "ok.cancelled"
+  },
+  {
+    "ok": true,
+    "flash": "quiet.until",
+    "args": {
+      "time": "09:00"
+    }
+  },
+  {
+    "ok": true,
+    "flash": "quiet.off"
+  },
+  {
+    "ok": true,
+    "flash": "present.on"
+  },
+  {
+    "ok": true,
+    "flash": "present.off"
+  },
+  {
+    "ok": true,
+    "flash": "menu.pin"
+  },
+  {
+    "ok": false,
+    "code": "already_resolved"
+  },
+  {
+    "ok": false,
+    "code": "expired"
+  },
+  {
+    "ok": false,
+    "code": "not_found",
+    "message": "no pending request req_x"
+  },
+  {
+    "ok": false,
+    "code": "offline"
+  },
+  {
+    "ok": false,
+    "code": "invalid",
+    "message": "question q1 needs an answer"
+  },
+  {
+    "ok": false,
+    "code": "sdk_error",
+    "message": "thread is busy"
+  },
+  {
+    "ok": false,
+    "code": "unsupported",
+    "message": "search is P1"
+  }
+]

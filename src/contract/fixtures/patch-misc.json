@@ -1,0 +1,83 @@
+{
+  "type": "patch",
+  "rev": 43,
+  "ops": [
+    {
+      "op": "familyRemove",
+      "id": "thr_readme"
+    },
+    {
+      "op": "usage",
+      "usage": [
+        {
+          "provider": "codex",
+          "providerName": "Codex",
+          "window": "Weekly limit",
+          "windowKey": "week",
+          "usedPercent": 96,
+          "resetsAt": "2026-12-17T09:00:00.000Z",
+          "observedAt": 1797010800000
+        }
+      ]
+    },
+    {
+      "op": "usage",
+      "usage": null
+    },
+    {
+      "op": "hygiene",
+      "hygiene": {
+        "live": 314,
+        "stale": 41,
+        "staleDays": 14
+      }
+    },
+    {
+      "op": "state",
+      "state": {
+        "quietUntil": "2026-12-11T18:42:00.000Z",
+        "presenting": false,
+        "pinned": false,
+        "lang": "ru",
+        "settings": {
+          "hotkey": "ctrl+option+k",
+          "showWork": "always",
+          "signals": "all",
+          "sound": true,
+          "volume": 25,
+          "debugLog": false,
+          "meters": true
+        }
+      }
+    },
+    {
+      "op": "ears",
+      "ears": {
+        "left": {
+          "kind": "failed",
+          "count": 1
+        },
+        "right": {
+          "kind": "stalled",
+          "count": 1
+        },
+        "fuel": null,
+        "quiet": true
+      }
+    },
+    {
+      "op": "ears",
+      "ears": {
+        "left": {
+          "kind": "done",
+          "count": 3
+        },
+        "right": {
+          "kind": "none"
+        },
+        "fuel": null,
+        "quiet": false
+      }
+    }
+  ]
+}

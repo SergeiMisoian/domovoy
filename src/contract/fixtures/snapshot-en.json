@@ -1,0 +1,387 @@
+{
+  "type": "snapshot",
+  "rev": 12,
+  "now": "2026-12-11T17:42:00.000Z",
+  "ears": {
+    "left": {
+      "kind": "needs",
+      "glyph": "question",
+      "count": 1
+    },
+    "right": {
+      "kind": "work",
+      "count": 2,
+      "progress": 0.75
+    },
+    "fuel": null,
+    "quiet": false
+  },
+  "requests": [
+    {
+      "id": "req_q_judge",
+      "kind": "question",
+      "threadId": "thr_judge_r1",
+      "familyId": "thr_judge",
+      "createdAt": "2026-12-11T17:39:00.000Z",
+      "expiresAt": null,
+      "title": {
+        "tag": null,
+        "text": "Judge r1 · timeout"
+      },
+      "breadcrumb": [
+        {
+          "threadId": "thr_judge",
+          "title": {
+            "tag": "research",
+            "text": "Judge eval harness"
+          }
+        },
+        {
+          "threadId": "thr_judge_batch",
+          "title": {
+            "tag": null,
+            "text": "Judge run · batch 1"
+          }
+        }
+      ],
+      "project": {
+        "id": "prj_alpina",
+        "name": "Alpina AI",
+        "mark": 0
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "question": {
+        "questions": [
+          {
+            "id": "q1",
+            "prompt": "Case 19 hits the 60 s judge timeout. Raise it to 120 s or skip the case and continue the run?",
+            "shortLabel": "Judge timeout",
+            "multiSelect": false,
+            "allowFreeText": true,
+            "required": true,
+            "options": [
+              {
+                "label": "Raise to 120 s",
+                "value": "raise",
+                "description": "The run takes about 6 min longer"
+              },
+              {
+                "label": "Keep 60 s",
+                "value": "keep",
+                "description": "Case 19 times out again"
+              },
+              {
+                "label": "Skip case 19",
+                "value": "skip",
+                "description": "The result covers 23 cases"
+              }
+            ]
+          },
+          {
+            "id": "q2",
+            "prompt": "Which judges should rerun?",
+            "shortLabel": "Reruns",
+            "multiSelect": true,
+            "allowFreeText": false,
+            "required": false,
+            "options": [
+              {
+                "label": "r12",
+                "value": "r12",
+                "description": null
+              },
+              {
+                "label": "r19",
+                "value": "r19",
+                "description": null
+              },
+              {
+                "label": "All failed",
+                "value": "failed",
+                "description": "r12, r19 and any new failures"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "families": [
+    {
+      "id": "thr_judge",
+      "title": {
+        "tag": "research",
+        "text": "Judge eval harness"
+      },
+      "project": {
+        "id": "prj_alpina",
+        "name": "Alpina AI",
+        "mark": 0
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:00:48.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": {
+        "verb": "waitChildren",
+        "n": 3
+      },
+      "result": null,
+      "error": null,
+      "rollup": {
+        "total": 24,
+        "done": 18,
+        "live": 2,
+        "needs": 1,
+        "failed": 1,
+        "queued": 2
+      },
+      "ladder": [
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "done",
+        "live",
+        "live",
+        "queued",
+        "queued",
+        "needs",
+        "failed"
+      ],
+      "members": [
+        {
+          "id": "thr_judge_r1",
+          "depth": 2,
+          "title": {
+            "tag": null,
+            "text": "Judge r1 · timeout"
+          },
+          "state": "needs",
+          "now": null,
+          "since": "2026-12-11T17:39:00.000Z",
+          "error": null
+        },
+        {
+          "id": "thr_judge_r12",
+          "depth": 1,
+          "title": {
+            "tag": null,
+            "text": "Judge r12 · empty reply"
+          },
+          "state": "failed",
+          "now": null,
+          "since": "2026-12-11T17:30:00.000Z",
+          "error": {
+            "text": "the model returned an empty reply",
+            "rateLimit": null
+          }
+        }
+      ],
+      "more": {
+        "n": 22,
+        "done": 18,
+        "live": 2,
+        "queued": 2,
+        "failed": 0
+      },
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [
+        "req_q_judge"
+      ],
+      "rank": 0,
+      "state": "needs",
+      "lane": "working"
+    },
+    {
+      "id": "thr_asana",
+      "title": {
+        "tag": "ops",
+        "text": "Reschedule overdue Asana tasks"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:38:55.200Z",
+      "unread": false,
+      "pinned": false,
+      "now": {
+        "verb": "tool",
+        "service": "Asana",
+        "toolVerb": "comment",
+        "tool": "add_comment",
+        "arg": "Kalinka invoice",
+        "outbound": true
+      },
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": 71,
+      "queued": 1,
+      "background": null,
+      "requestIds": [],
+      "rank": 1,
+      "state": "running",
+      "lane": "working"
+    },
+    {
+      "id": "thr_fireflies",
+      "title": {
+        "tag": "ops",
+        "text": "Weekly Fireflies meeting digest"
+      },
+      "project": {
+        "id": "prj_hub",
+        "name": "Рабочий хаб",
+        "mark": 1
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-11T17:28:00.000Z",
+      "unread": true,
+      "pinned": false,
+      "now": null,
+      "result": {
+        "line": "Summary: 6 meetings, 3 decisions and 2 new Asana tasks; the Kalinka email awaits your approval.",
+        "facts": {
+          "durationMs": 360000,
+          "children": {
+            "done": 3,
+            "total": 3,
+            "failed": 0
+          },
+          "link": null
+        },
+        "hasQuestion": true
+      },
+      "error": null,
+      "rollup": {
+        "total": 3,
+        "done": 3,
+        "live": 0,
+        "needs": 0,
+        "failed": 0,
+        "queued": 0
+      },
+      "ladder": [
+        "done",
+        "done",
+        "done"
+      ],
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 2,
+      "state": "done",
+      "lane": "done"
+    },
+    {
+      "id": "thr_swift",
+      "title": {
+        "tag": "study",
+        "text": "Swift Observation notes"
+      },
+      "project": {
+        "id": "prj_bbplugins",
+        "name": "bb-plugins",
+        "mark": 2
+      },
+      "provider": null,
+      "providerName": "Codex",
+      "model": "gpt-5.5 high",
+      "since": "2026-12-10T15:42:00.000Z",
+      "unread": false,
+      "pinned": false,
+      "now": null,
+      "result": null,
+      "error": null,
+      "rollup": null,
+      "ladder": null,
+      "members": [],
+      "more": null,
+      "context": null,
+      "queued": 0,
+      "background": null,
+      "requestIds": [],
+      "rank": 3,
+      "state": "idle",
+      "lane": "idle"
+    }
+  ],
+  "counts": {
+    "requests": 1,
+    "failed": 0,
+    "done": 1,
+    "working": 2,
+    "stalled": 0,
+    "idle": 4,
+    "lanes": {
+      "all": 3,
+      "needs": 1,
+      "working": 2,
+      "done": 1
+    }
+  },
+  "usage": [
+    {
+      "provider": "codex",
+      "providerName": "Codex",
+      "window": "Weekly limit",
+      "windowKey": "week",
+      "usedPercent": 58,
+      "resetsAt": "2026-12-17T09:00:00.000Z",
+      "observedAt": 1797010800000
+    }
+  ],
+  "hygiene": {
+    "live": 315,
+    "stale": 41,
+    "staleDays": 14
+  },
+  "state": {
+    "quietUntil": null,
+    "presenting": false,
+    "pinned": false,
+    "lang": "en",
+    "settings": {
+      "hotkey": "ctrl+option+k",
+      "showWork": "always",
+      "signals": "all",
+      "sound": true,
+      "volume": 25,
+      "debugLog": false,
+      "meters": true
+    }
+  }
+}

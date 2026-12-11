@@ -1,0 +1,149 @@
+[
+  {
+    "verb": "test"
+  },
+  {
+    "verb": "build"
+  },
+  {
+    "verb": "push",
+    "outbound": true
+  },
+  {
+    "verb": "git"
+  },
+  {
+    "verb": "run",
+    "arg": "pnpm lint --fix"
+  },
+  {
+    "verb": "edit",
+    "arg": "keys.ts",
+    "more": 2
+  },
+  {
+    "verb": "edit",
+    "arg": "README.md",
+    "more": 0
+  },
+  {
+    "verb": "read",
+    "arg": "README.md"
+  },
+  {
+    "verb": "search",
+    "arg": "timeout"
+  },
+  {
+    "verb": "web"
+  },
+  {
+    "verb": "fetch",
+    "arg": "openrouter.ai"
+  },
+  {
+    "verb": "tool",
+    "service": "Asana",
+    "toolVerb": "move",
+    "tool": "update_task",
+    "arg": "Счёт Kalinka"
+  },
+  {
+    "verb": "tool",
+    "service": "Slack",
+    "toolVerb": "send",
+    "tool": "chat_postMessage",
+    "arg": "#ops",
+    "outbound": true
+  },
+  {
+    "verb": "tool",
+    "service": "Slack",
+    "toolVerb": "read",
+    "tool": "conversations_history",
+    "arg": "#ops-alerts"
+  },
+  {
+    "verb": "tool",
+    "service": "Календарь",
+    "toolVerb": "search",
+    "tool": "find_free_slot"
+  },
+  {
+    "verb": "tool",
+    "service": "Fireflies",
+    "tool": "transcribe_magic"
+  },
+  {
+    "verb": "delegate",
+    "arg": "проверить тесты судьи r7"
+  },
+  {
+    "verb": "bg",
+    "arg": "pnpm build --watch"
+  },
+  {
+    "verb": "plan",
+    "step": {
+      "i": 4,
+      "n": 6
+    }
+  },
+  {
+    "verb": "think"
+  },
+  {
+    "verb": "write"
+  },
+  {
+    "verb": "compact"
+  },
+  {
+    "verb": "image"
+  },
+  {
+    "verb": "imageGen"
+  },
+  {
+    "verb": "waitChildren",
+    "n": 3
+  },
+  {
+    "verb": "workflow",
+    "arg": "judge-eval"
+  },
+  {
+    "verb": "limit"
+  },
+  {
+    "verb": "host",
+    "arg": "mac-studio"
+  },
+  {
+    "verb": "provisioning"
+  },
+  {
+    "verb": "starting"
+  },
+  {
+    "verb": "stopping"
+  },
+  {
+    "verb": "silent",
+    "minutes": 9,
+    "last": {
+      "verb": "test"
+    }
+  },
+  {
+    "verb": "silent",
+    "minutes": 31,
+    "last": {
+      "verb": "tool",
+      "service": "Asana",
+      "toolVerb": "comment",
+      "arg": "Счёт Kalinka",
+      "outbound": true
+    }
+  }
+]

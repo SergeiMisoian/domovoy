@@ -1,0 +1,68 @@
+{
+  "type": "transient",
+  "id": "tr_toast_0004",
+  "at": "2026-12-11T17:42:00.000Z",
+  "kind": "toast",
+  "items": [
+    {
+      "familyId": "thr_fireflies",
+      "title": {
+        "tag": "ops",
+        "text": "Сводка встреч Fireflies за неделю"
+      },
+      "result": {
+        "line": "Итог: 6 встреч, 3 решения и 2 новые задачи в Asana; письмо Kalinka ждёт вашего согласования.",
+        "facts": {
+          "durationMs": 360000,
+          "children": {
+            "done": 3,
+            "total": 3,
+            "failed": 0
+          },
+          "link": null
+        },
+        "hasQuestion": true
+      }
+    },
+    {
+      "familyId": "thr_merge",
+      "title": {
+        "tag": "fix",
+        "text": "worktree merge conflict"
+      },
+      "result": {
+        "line": "Конфликт в worktree-pool.ts разрешён, ветка пересобрана, тесты зелёные.",
+        "facts": {
+          "durationMs": 1020000,
+          "children": null,
+          "link": {
+            "label": "PR #412",
+            "url": "https://github.com/example/bb-plugins/pull/412"
+          }
+        },
+        "hasQuestion": false
+      }
+    },
+    {
+      "familyId": "thr_judge",
+      "title": {
+        "tag": "research",
+        "text": "Judge eval harness"
+      },
+      "result": {
+        "line": "Прогон 24 судей завершён: 22 зелёных, r12 и r19 вернули пустой ответ.",
+        "facts": {
+          "durationMs": 3780000,
+          "children": {
+            "done": 22,
+            "total": 24,
+            "failed": 2
+          },
+          "link": null
+        },
+        "hasQuestion": false
+      }
+    }
+  ],
+  "cue": "done"
+}

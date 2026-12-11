@@ -1,0 +1,157 @@
+{
+  "contract": "domovoy.v1",
+  "fixtures": [
+    {
+      "name": "snapshot-busy",
+      "file": "snapshot-busy.json",
+      "schema": "Snapshot",
+      "many": false,
+      "count": 26,
+      "note": "peak afternoon: 17 families, 9 requests of every kind"
+    },
+    {
+      "name": "snapshot-calm",
+      "file": "snapshot-calm.json",
+      "schema": "Snapshot",
+      "many": false,
+      "count": 3,
+      "note": "one running family, meters below the fuel line"
+    },
+    {
+      "name": "snapshot-empty",
+      "file": "snapshot-empty.json",
+      "schema": "Snapshot",
+      "many": false,
+      "count": 0,
+      "note": "Покой: nothing at all"
+    },
+    {
+      "name": "snapshot-quiet",
+      "file": "snapshot-quiet.json",
+      "schema": "Snapshot",
+      "many": false,
+      "count": 4,
+      "note": "Тишина до утра + режим показа + pinned"
+    },
+    {
+      "name": "snapshot-en",
+      "file": "snapshot-en.json",
+      "schema": "Snapshot",
+      "many": false,
+      "count": 5,
+      "note": "English UI, multi-question request"
+    },
+    {
+      "name": "transient-alert",
+      "file": "transient-alert.json",
+      "schema": "Transient",
+      "many": false,
+      "count": 1,
+      "note": "question + dangerous send, one nod, pager 1 of 2"
+    },
+    {
+      "name": "transient-failure",
+      "file": "transient-failure.json",
+      "schema": "Transient",
+      "many": false,
+      "count": 1,
+      "note": "rate-limited root failure (no cue)"
+    },
+    {
+      "name": "transient-toast-single",
+      "file": "transient-toast-single.json",
+      "schema": "Transient",
+      "many": false,
+      "count": 1,
+      "note": "one Итог with «В ответе есть вопрос»"
+    },
+    {
+      "name": "transient-toast-batch",
+      "file": "transient-toast-batch.json",
+      "schema": "Transient",
+      "many": false,
+      "count": 1,
+      "note": "three completions within 20 s"
+    },
+    {
+      "name": "transient-digest",
+      "file": "transient-digest.json",
+      "schema": "Transient",
+      "many": false,
+      "count": 1,
+      "note": "«Пока вас не было · 47 мин»"
+    },
+    {
+      "name": "patch-busy",
+      "file": "patch-busy.json",
+      "schema": "Patch",
+      "many": false,
+      "count": 6,
+      "note": "rev 42 after snapshot-busy: family, order, requests, ears, counts"
+    },
+    {
+      "name": "patch-misc",
+      "file": "patch-misc.json",
+      "schema": "Patch",
+      "many": false,
+      "count": 7,
+      "note": "rev 43: familyRemove, usage, hygiene, state, ears variants"
+    },
+    {
+      "name": "server-messages",
+      "file": "server-messages.json",
+      "schema": "ServerMessage",
+      "many": true,
+      "count": 5,
+      "note": "hello, bye, pong, failure with cue"
+    },
+    {
+      "name": "client-messages",
+      "file": "client-messages.json",
+      "schema": "ClientMessage",
+      "many": true,
+      "count": 9,
+      "note": "hello, viewport, presence, resync, log, ping"
+    },
+    {
+      "name": "intents",
+      "file": "intents.json",
+      "schema": "Intent",
+      "many": true,
+      "count": 24,
+      "note": "every intent type"
+    },
+    {
+      "name": "intent-results",
+      "file": "intent-results.json",
+      "schema": "IntentResult",
+      "many": true,
+      "count": 33,
+      "note": "every flash key and error code"
+    },
+    {
+      "name": "now-lines",
+      "file": "now-lines.json",
+      "schema": "NowLine",
+      "many": true,
+      "count": 33,
+      "note": "every «Сейчас» / wait verb"
+    },
+    {
+      "name": "handshake",
+      "file": "handshake.json",
+      "schema": "Handshake",
+      "many": false,
+      "count": 1,
+      "note": "stdin line 1"
+    },
+    {
+      "name": "health",
+      "file": "health.json",
+      "schema": "Health",
+      "many": false,
+      "count": 1,
+      "note": "GET /v1/health"
+    }
+  ]
+}

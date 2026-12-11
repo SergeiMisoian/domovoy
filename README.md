@@ -1,97 +1,73 @@
-# bb-plugin-notchwip
+# bb-plugin-domovoy — «Домовой» (Domovoy)
 
-A native macOS notch companion for bb. The plugin server (TypeScript, this
-package) keeps a live model of your bb threads and serves it to a native helper
-app (Swift, `native/`) that draws the notch. "notchwip" is a placeholder name:
-see [Renaming](#renaming).
+A native macOS notch companion for bb. The plugin server (TypeScript, this package) keeps a live model of your bb
+threads — families, requests, ears — and serves it on contract `domovoy.v1` to a native helper app (Swift,
+`native/`) that draws the notch. Design: `docs/SPEC.md` (authoritative) and `docs/final-mockup.html`; decisions of
+the base: `docs/DECISIONS.md`.
 
 ```
 bb server
- └─ server.ts (plugin)
-     ├─ settings            src/settings.ts   one flat bb settings form (Russian labels)
-     ├─ model service       src/model.ts      sweeps + bb.sdk.subscribe("thread:changed") + bb.events
-     │                      src/derive.ts     pure rules: state, families, visibility, interactions
-     ├─ bridge              src/bridge.ts     token HTTP routes + /events WebSocket (src/commands.ts)
-     ├─ helper service      src/helper.ts     swiftc build → signed .app → spawn + supervise
-     └─ CLI                 src/cli.ts        bb notchwip status|restart|rebuild|snapshot|doctor
- └─ child: <plugin files>/native/<hash>/NotchWIP.app   (LSUIElement, ad-hoc signed)
+ └─ server.ts (plugin, thin wiring)
+     ├─ settings          src/settings.ts            12 P0 settings (§9.1), Russian labels
+     ├─ model service     src/model/**               DomovoyModel (src/contract/seams.ts): sweeps + subscribe + events
+     │                                               → families → ears → patches ≤ 4 Hz + transients
+     ├─ bridge            src/bridge/http.ts         GET /v1/snapshot · WS /v1/stream · POST /v1/intent · GET /v1/health
+     ├─ actions           src/actions/**             intents → SDK calls (guarded resolve, deny + send, …)
+     ├─ helper service    src/helper/**              swiftc build (hash cache, log) → signed .app → spawn + supervise
+     └─ CLI               src/cli.ts                 bb domovoy status|doctor|restart|rebuild|snapshot|quiet|present
+ └─ child: ~/.bb/plugins/domovoy/files/native/<hash>/Domovoy.app   (LSUIElement, ad-hoc signed, local.domovoy.helper)
 ```
 
-The plugin is headless (no `bb.app`). The wire contract is `src/contract.ts`;
-its Swift mirror is `native/Sources/Models.swift`.
+The plugin is headless (no `bb.app`). The wire contract is `src/contract/v1.ts` (zod, single source of truth);
+fixtures in `src/contract/fixtures/`; the Swift mirror is `native/Sources/Model/Contract.swift`.
 
 ## Bridge
 
-Base URL: `http://127.0.0.1:<port>/api/v1/plugins/notchwip/http`, header
-`x-bb-plugin-token: <token>` on every request (bb checks it; the handlers check
-it again).
+Base URL `http://127.0.0.1:<port>/api/v1/plugins/domovoy/http`, header `x-bb-plugin-token: <token>` on every
+request (bb checks it; the handlers check it again).
 
 | Route | Purpose |
 | --- | --- |
-| `GET /snapshot` | `Snapshot`: visible threads in attention order, pending interactions, counts, usage, client settings, `live`. |
-| `POST /command` | One `Command` (zod-validated) → `CommandResult`. 400 invalid, 401 token, 404 unknown thread/interaction, 409 refused by bb. |
-| `WS /events` | First message `{type:"snapshot"}`, then deltas: `thread`, `thread-removed`, `interaction`, `interaction-removed`, `counts`, `usage`, `settings`, `alert`, `live`, and `ping` every 20 s. Updates per thread/interaction are coalesced to ≤ 10 per second; an alert flushes pending updates first. Closes with 1012 when the plugin stops. |
+| `GET /v1/snapshot` | full `Snapshot` |
+| `WS /v1/stream` | server → helper: `hello`, `snapshot`, `patch`, `transient`, `bye`, `pong`; helper → server: `hello`, `viewport`, `presence`, `resync`, `log`, `ping` |
+| `POST /v1/intent` | one `Intent` → `IntentResult` (≤ 128 KB, zod-validated) |
+| `GET /v1/health` | `{ok, rev, helper}` |
 
-The helper gets `{baseUrl, token, pluginId, protocol}` as the first JSON line
-on stdin and exits on stdin EOF. Exit code 77 means "token rejected"; the
-supervisor respawns it with a fresh handshake.
+The helper gets `{baseUrl, token, pluginId, contract, lang, logLevel}` as the first stdin line and exits on stdin
+EOF (exit codes: 64 bad handshake, 65 contract mismatch → rebuild, 66 unauthorized → respawn, 73 already running).
 
-## State rules (src/derive.ts)
+## Native helper
 
-- **State ladder**: `needs` (pending request) › `error` (failed, unread) › `done`
-  (idle, unread) › `running` › `queued` › `idle`.
-- **Quiet completion**: a thread is never `done` while it has background work
-  (agents, commands, workflows, plan mode), a queued message, or any busy
-  descendant (running, queued or waiting for you, at any depth). It reads as
-  `running` (or `queued`) until everything below it settles.
-- **Families**: `rootId`/`depth` follow `parentThreadId` through threads the
-  model knows; a child of an archived/hidden parent is its own root.
-  `children` rolls up all descendants into disjoint buckets
-  (`running`, `needs`, `error`, `done` = finished).
-- **Visibility**: archived and hidden threads never enter the model. Idle, read
-  threads untouched for `idleWindowHours` (default 24) are dropped unless
-  pinned; ancestors of every shown thread are always shown.
-- **Counts**: `needs`/`error` per thread; `done`/`running`/`queued` per family root.
-- **Detail reads** happen only for shown threads: what it is doing now
-  (`threads.events.list`, ≥ 700 ms apart per thread), context % (≥ 5 s apart),
-  model, preview of the last output (done/error rows), error text.
-- **Alerts**: `needs` for every new pending request; `done` for root threads
-  after a 2.5 s settle and a fresh re-read; `error` after 1.5 s unless the error
-  cleared or a retry is queued. Nothing fires for what already existed at start.
-
-## Helper build
-
-On service start the plugin compiles `native/Sources/*.swift` with
-`xcrun swiftc -O -parse-as-library -target arm64-apple-macos14.0` into
-`~/.bb/plugins/notchwip/files/native/<hash>/NotchWIP.app`, writes Info.plist
-(LSUIElement, bundle id, microphone/speech usage placeholders), signs ad hoc,
-and publishes atomically. The hash covers the sources, the compiler version
-and the Info.plist, so an unchanged tree reuses the build. Each compile writes
-`files/native/build.log`; a failing source is not recompiled until it changes
-or you run `bb notchwip rebuild`. Toolchain or build failures show as the
-plugin's needs-configuration message and in `bb notchwip status`; the server
-keeps running. `helperEnabled = false` stops the helper.
+```
+native/Sources/
+  App/        main (modes), Lifecycle (handshake, lock, EOF), Log, Brand, Render (--render)     WP-3
+  Shell/      ScreenGeometry, NotchShape (+ ShapeSpec, bandWidth, NeckRule), Presenter, StageLayout,
+              KeyRouter, HotKey, Activation, StageWindow                                         WP-3
+  Design/     Tokens (SPEC §7), Mark                                                             WP-0
+  Model/      Contract (WP-0) · Store, BridgeClient, IntentBus, ViewportReporter                 WP-4
+  Audio/ Strings/ Voice/                                                                         WP-4
+  Views/Compact/ (StageRoot …)                                                                   WP-5
+  Views/Deck/ Views/Cards/                                                                       WP-6
+  SelfTest/                                                                                      WP-7
+native/Legacy/   v0 foundation code, not compiled (reference for porting)
+```
 
 ## Develop
 
+```sh
+npm test                    # node:test (contract fixtures are regenerated here), incl. real swiftc helper tests
+npm run test:fast           # without the swiftc tests
+npx tsc --noEmit
+bb plugin build             # dist/ only; installs nothing
+native/build.sh             # .build/Domovoy.app (prints the warning count; --werror fails on warnings)
+.build/Domovoy.app/Contents/MacOS/Domovoy --selftest
+.build/Domovoy.app/Contents/MacOS/Domovoy --render src/contract/fixtures/snapshot-busy.json /tmp/domovoy-render --geometry all
 ```
-npm install
-npm run typecheck          # tsc --noEmit
-npm test                   # node --test on test/*.test.ts (compiles a trivial Swift file, ~1–3 s)
-npm run test:fast          # same without the Swift compile
-bb plugin build            # dist/server.js + server.meta.json
-```
 
-Tests use the SDK's `createFakePluginHost` and a scriptable fake SDK
-(`test/fixtures.ts`); they never build or launch the real helper.
+Offscreen modes never show a window and never need bb. Do not run the helper without arguments by hand: the plugin's
+helper service launches it.
 
-Install as a path plugin (`bb plugin install /Users/work/.agents/plugins/bb-plugin-notchwip`)
-only when you mean to run it: the helper service builds and shows the notch.
+## Install
 
-## Renaming
-
-Names live in `src/brand.ts` (TS) and `native/Sources/Brand.swift` (Swift).
-bb also derives names from the package, so a rename touches:
-`package.json` `name` (`bb-plugin-<id>`) and `bb.name`, the `skills/<id>/`
-directory and its front matter, plus the two brand files.
-`test/brand.test.ts` fails when they drift.
+The user installs it as a path plugin (`bb plugin install /Users/work/.agents/plugins/bb-plugin-domovoy`). Nothing in
+this repository installs, enables or reloads plugins or changes bb settings.
