@@ -160,6 +160,19 @@ describe('CLI copy', () => {
     }
   })
 
+  it('reports an incompatible contract and a taken shortcut in doctor', async () => {
+    const t = await setup()
+    try {
+      t.helperState.lastExit = { at: Date.now(), code: 65, signal: null, stderr: [] }
+      const result = await t.run(['doctor'])
+      assert.match(result.stdout ?? '', /другом контракте \(выход 65\)/)
+      assert.match(result.stdout ?? '', /Сочетание ctrl\+option\+k занято/)
+      assert.notEqual(result.exitCode, 0)
+    } finally {
+      await t.host.harness.lifecycle.dispose()
+    }
+  })
+
   it('rebuild prints the build log path; quiet / present confirm in Russian; English when the language is en', async () => {
     const t = await setup()
     assert.equal((await t.run(['rebuild'])).stdout, 'Собираю помощника… журнал: /nonexistent/cache/build-current.log')
