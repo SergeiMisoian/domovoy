@@ -77,12 +77,12 @@ struct QuestionCard: View {
         HStack(spacing: 5) {
             ForEach(questions.indices, id: \.self) { index in
                 Circle()
-                    .fill(index == step ? DeckColor.primary : (index < step ? DeckColor.secondary : Tokens.RGBA.white(0.2).color))
+                    .fill(index == step ? DeckColor.primary : (index < step ? text.ink.secondary : Tokens.RGBA.white(0.2).color))
                     .frame(width: 5, height: 5)
             }
             Text(verbatim: text.t("card.questionOf", ["i": step + 1, "n": questions.count]))
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(DeckColor.tertiary)
+                .foregroundStyle(text.ink.tertiary)
                 .padding(.leading, 4)
         }
         .frame(height: 16)
@@ -100,11 +100,11 @@ struct QuestionCard: View {
                 model.update(key) { $0.field = .ownAnswer; $0.text = $0.freeText[question.id] ?? "" }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: Tokens.Symbol.edit).font(.system(size: 12)).foregroundStyle(DeckColor.tertiary)
+                    Image(systemName: Tokens.Symbol.edit).font(.system(size: 12)).foregroundStyle(text.ink.tertiary)
                     let typed = draft.freeText[question.id] ?? ""
                     Text(verbatim: typed.isEmpty ? text.t("card.ownAnswer") : typed)
                         .font(.system(size: 12))
-                        .foregroundStyle(typed.isEmpty ? DeckColor.tertiary : DeckColor.primary)
+                        .foregroundStyle(typed.isEmpty ? text.ink.tertiary : DeckColor.primary)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Keycap(label: "r")
@@ -146,7 +146,7 @@ struct OptionRow: View {
                     if let description = option.description, !description.isEmpty {
                         Text(verbatim: text.secret(description))
                             .font(Tokens.Typography.optionDescription.font)
-                            .foregroundStyle(DeckColor.secondary)
+                            .foregroundStyle(text.ink.secondary)
                             .lineLimit(1)
                     }
                 }

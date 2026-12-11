@@ -99,7 +99,7 @@ struct RequestRow: View {
         HStack(spacing: 6) {
             if let tag = text.tag(request.title) {
                 Text(verbatim: tag).font(Tokens.Typography.tag.font).tracking(Tokens.Typography.tag.tracking)
-                    .foregroundStyle(DeckColor.tertiary).fixedSize()
+                    .foregroundStyle(text.ink.tertiary).fixedSize()
             }
             Text(verbatim: text.title(request.title, project: request.project))
                 .font(Tokens.Typography.rowTitle.font)
@@ -114,11 +114,11 @@ struct RequestRow: View {
         HStack(spacing: 5) {
             if request.approval?.danger == .send { OutboundMark() }
             if let from = text.from(request), !text.presenting {
-                Text(verbatim: from).foregroundStyle(DeckColor.tertiary).lineLimit(1).fixedSize()
+                Text(verbatim: from).foregroundStyle(text.ink.tertiary).lineLimit(1).fixedSize()
             }
             Text(verbatim: text.requestDetail(request))
                 .font(mono ? Tokens.Typography.mono.font : Tokens.Typography.meta.font)
-                .foregroundStyle(request.kind == .question ? DeckColor.emphasis : DeckColor.secondary)
+                .foregroundStyle(request.kind == .question ? DeckColor.emphasis : text.ink.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
             if hasButtons {
@@ -184,7 +184,7 @@ struct FailedRow: View {
                 HStack(spacing: 6) {
                     if let tag = text.tag(family.title) {
                         Text(verbatim: tag).font(Tokens.Typography.tag.font).tracking(Tokens.Typography.tag.tracking)
-                            .foregroundStyle(DeckColor.tertiary).fixedSize()
+                            .foregroundStyle(text.ink.tertiary).fixedSize()
                     }
                     Text(verbatim: text.title(family.title, project: family.project))
                         .font(Tokens.Typography.rowTitle.font)
@@ -194,9 +194,9 @@ struct FailedRow: View {
                 }
                 HStack(spacing: 5) {
                     ProjectMark(mark: family.project.mark)
-                    Text(verbatim: family.project.name).foregroundStyle(DeckColor.secondary).lineLimit(1).fixedSize()
-                    Text(verbatim: "·").foregroundStyle(DeckColor.tertiary)
-                    Text(verbatim: text.status(family)).foregroundStyle(DeckColor.secondary).lineLimit(1)
+                    Text(verbatim: family.project.name).foregroundStyle(text.ink.secondary).lineLimit(1).fixedSize()
+                    Text(verbatim: "·").foregroundStyle(text.ink.tertiary)
+                    Text(verbatim: text.status(family)).foregroundStyle(text.ink.secondary).lineLimit(1)
                     AgeLabel(kind: .ago, since: family.since, text: text)
                 }
                 .font(Tokens.Typography.meta.font)

@@ -50,9 +50,9 @@ struct ToolbarView: View {
         } label: {
             HStack(spacing: 5) {
                 Text(verbatim: text.t(item.key))
-                    .foregroundStyle(selected ? DeckColor.primary : DeckColor.secondary)
+                    .foregroundStyle(selected ? DeckColor.primary : text.ink.secondary)
                 Text(verbatim: String(Self.count(item, model.store)))
-                    .foregroundStyle(DeckColor.tertiary)
+                    .foregroundStyle(text.ink.tertiary)
                     .contentTransition(.numericText())
             }
             .font(Tokens.Typography.lanePill.font)
@@ -76,12 +76,12 @@ struct SearchField: View {
         HStack(spacing: 6) {
             Image(systemName: Tokens.Symbol.search)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(DeckColor.tertiary)
+                .foregroundStyle(text.ink.tertiary)
             ZStack(alignment: .leading) {
                 if model.query.isEmpty || text.presenting {
                     Text(verbatim: text.t("search.placeholder"))
                         .font(.system(size: 11.5))
-                        .foregroundStyle(DeckColor.tertiary)
+                        .foregroundStyle(text.ink.tertiary)
                         .lineLimit(1)
                         .allowsHitTesting(false)
                 }

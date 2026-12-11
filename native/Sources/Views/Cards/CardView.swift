@@ -15,11 +15,12 @@ struct CardView: View {
     @Environment(Strings.self) private var strings
     @Environment(IntentBus.self) private var bus
     @Environment(\.viewportReporter) private var viewport
+    @Environment(\.stageAccessibility) private var accessibility
     @Environment(\.stageGeometry) private var geometry
 
     var body: some View {
         let model = DeckModel.attach(presenter: presenter, store: store, bus: bus, strings: strings)
-        let text = DeckText(strings: strings, store: store)
+        let text = DeckText(strings: strings, store: store, increaseContrast: accessibility.increaseContrast)
         let isPlan = target.requestId.flatMap { model.request($0) }?.kind == .plan
         let width = isPlan ? Tokens.Geometry.planCardWidth : geometry.panelWidth
         let band = geometry.hasNotch ? geometry.bandHeight : 0
@@ -73,7 +74,7 @@ struct CardFrame: View {
             if text.presenting {
                 Text(verbatim: text.t("row.hidden"))
                     .font(Tokens.Typography.cardPrompt.font)
-                    .foregroundStyle(DeckColor.secondary)
+                    .foregroundStyle(text.ink.secondary)
                     .padding(.top, 12)
             } else {
                 content(draft: draft)
@@ -131,7 +132,7 @@ struct CardFrame: View {
             } else {
                 Text(verbatim: text.t("err.resolved"))
                     .font(Tokens.Typography.cardPrompt.font)
-                    .foregroundStyle(DeckColor.secondary)
+                    .foregroundStyle(text.ink.secondary)
             }
         case .result(let id):
             if let family = model.store.family(id) {
@@ -178,7 +179,7 @@ struct CardHeader: View {
                             Image(systemName: Tokens.Symbol.back).font(.system(size: 10.5, weight: .semibold))
                             Text(verbatim: text.t("card.back")).font(.system(size: 12))
                         }
-                        .foregroundStyle(DeckColor.tertiary)
+                        .foregroundStyle(text.ink.tertiary)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -199,7 +200,7 @@ struct CardHeader: View {
                     Button { model.openInBb(thread) } label: {
                         Image(systemName: Tokens.Symbol.openInBb)
                             .font(.system(size: 12.5))
-                            .foregroundStyle(DeckColor.secondary)
+                            .foregroundStyle(text.ink.secondary)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -209,7 +210,7 @@ struct CardHeader: View {
             .frame(height: 20)
             Text(verbatim: modelLine)
                 .font(.system(size: 11))
-                .foregroundStyle(DeckColor.tertiary)
+                .foregroundStyle(text.ink.tertiary)
                 .lineLimit(1)
                 .padding(.leading, model.presenter.cardFromPanel ? backWidth : 0)
         }
@@ -236,8 +237,8 @@ struct CardHeader: View {
             ?? family.map { text.title($0.title, project: $0.project) } ?? ""
         var line = AttributedString()
         for part in [project?.name].compactMap({ $0 }) + crumbs {
-            line += styled(part, DeckColor.secondary)
-            line += styled(" › ", DeckColor.tertiary)
+            line += styled(part, text.ink.secondary)
+            line += styled(" › ", text.ink.tertiary)
         }
         line += styled(title, DeckColor.primary)
         return HStack(spacing: 5) {
@@ -257,7 +258,7 @@ struct CardHeader: View {
                 HStack(spacing: 2) {
                     Text(verbatim: text.t("pager", ["i": index + 1, "n": list.count]))
                         .font(Tokens.Typography.age.font)
-                        .foregroundStyle(DeckColor.tertiary)
+                        .foregroundStyle(text.ink.tertiary)
                         .padding(.trailing, 4)
                     pageButton("chevron.left") { model.page(-1, from: id) }
                     pageButton("chevron.right") { model.page(1, from: id) }
@@ -271,7 +272,7 @@ struct CardHeader: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(DeckColor.tertiary)
+                .foregroundStyle(text.ink.tertiary)
                 .frame(width: 14, height: 16)
                 .contentShape(Rectangle())
         }

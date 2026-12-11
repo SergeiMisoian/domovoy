@@ -27,14 +27,14 @@ struct PlanCard: View {
                 if let path = plan?.path, !text.presenting {
                     Text(verbatim: path)
                         .font(Tokens.Typography.mono.font)
-                        .foregroundStyle(DeckColor.tertiary)
+                        .foregroundStyle(text.ink.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
             }
             FitOrScroll(maxHeight: bodyMax) {
                 if text.presenting {
-                    Text(verbatim: text.t("row.hidden")).font(.system(size: 12.5)).foregroundStyle(DeckColor.secondary)
+                    Text(verbatim: text.t("row.hidden")).font(.system(size: 12.5)).foregroundStyle(text.ink.secondary)
                 } else {
                     MarkdownView(markdown: plan?.markdown ?? "")
                 }
@@ -68,7 +68,6 @@ extension DeckModel {
     func revisePlan(_ request: Request) {
         let key = Self.key(.request(request.id))
         let note = draft(key).text.trimmingCharacters(in: .whitespacesAndNewlines)
-        update(key) { $0.field = nil }
         if note.isEmpty {
             decide(request, .deny, fromCard: true)
         } else {

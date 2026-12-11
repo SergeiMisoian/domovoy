@@ -77,6 +77,7 @@ final class DeckModel {
     var replyThread: String?
     var replyText = ""
     var sendingReply = false
+    private var unsentReplies: [String: String] = [:]
     var confirm: DeckConfirm?
     /// Lane and selection to restore when a card returns to the panel.
     var lastLane: Lane = .all
@@ -332,6 +333,14 @@ final class DeckModel {
         }
     }
 
+    func beginReply(_ threadId: String) {
+        guard !sendingReply, !store.presenting else { return }
+        if replyThread != threadId {
+            replyText = unsentReplies.removeValue(forKey: threadId) ?? ""
+            replyThread = threadId
+        }
+    }
+
     /// Reply / queue / steer (§5.4): held 2 s with «Отправляется… ⌘Z».
     func reply(threadId: String, text: String, steer: Bool, card: String? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -351,9 +360,9 @@ final class DeckModel {
                     draft.field = .reply
                     if case .failed(let code, let message) = result { draft.error = self.errorText(code, message) }
                 }
-            } else if self.replyThread == nil, case .panel = self.presenter.mode {
-                self.replyText = text
-                self.replyThread = threadId
+            } else {
+                self.unsentReplies[threadId] = text
+                if self.replyThread == nil, case .panel = self.presenter.mode { self.beginReply(threadId) }
             }
         }
     }
@@ -361,11 +370,11 @@ final class DeckModel {
     // MARK: Request intents (cards and needs rows)
 
     func resolve(_ request: Request, _ intent: Intent, held: Bool, fromCard: Bool, holdConfirmed: Bool = false) {
-        guard !offline else { store.showFlash("err.offline", isError: true); return }
         let key = Self.key(.request(request.id))
         guard !store.presenting, !draft(key).busy, !answered.contains(request.id) else { return }
         cancelHold()
-        update(key) { $0.error = nil; $0.required = false; $0.busy = true }
+        let field = draft(key).field
+        update(key) { $0.field = nil; $0.error = nil; $0.required = false; $0.busy = true }
         send(intent, hold: held ? IntentBus.answerHold : nil, holdConfirmed: holdConfirmed) { result in
             self.update(key) { $0.busy = false }
             switch result {
@@ -377,7 +386,7 @@ final class DeckModel {
                 if fromCard { self.after(Tokens.Motion.answerTotal) { self.advance(from: request.id) } }
             case .failed(let code, let message):
                 let text = self.errorText(code, message)
-                self.update(key) { $0.error = text }
+                self.update(key) { $0.error = text; $0.field = field }
                 if code == .alreadyResolved || code == .expired {
                     self.answered.insert(request.id)
                     if fromCard { self.after(Tokens.Motion.flash) { self.advance(from: request.id) } }
@@ -390,7 +399,7 @@ final class DeckModel {
     func decide(_ request: Request, _ decision: Decision, fromCard: Bool, holdConfirmed: Bool = false) {
         if holdConfirmed {
             guard presenter.armed, presenter.mode == .card(.request(request.id)),
-                  store.request(request.id)?.approval == request.approval else { return }
+                  store.request(request.id) == nil || store.request(request.id)?.approval == request.approval else { return }
         }
         switch request.kind {
         case .approval:
@@ -462,11 +471,17 @@ final class DeckModel {
     func refresh(rows: [String]) {
         let live = Set(store.requests.map(\.id))
         if !answered.isSubset(of: live) { answered.formIntersection(live) }
-        if cache.count > 64 { cache = cache.filter { live.contains($0.key) } }
+        cache = cache.filter { live.contains($0.key) }
+        let targets = Set(live.map { Self.key(.request($0)) } + store.families.flatMap {
+            [Self.key(.result($0.id)), Self.key(.failure($0.id))]
+        })
+        if drafts.keys.contains(where: { !targets.contains($0) }) {
+            drafts = drafts.filter { targets.contains($0.key) || $0.value.busy }
+        }
         let ids = Set(rows)
         if let seen = seenRows {
             let added = ids.subtracting(seen)
-            if !added.isEmpty {
+            if !added.isEmpty && !presenter.reduceMotion {
                 // New rows slide in with a fill highlight that fades white 7 % → 0 over 1.2 s (§4.4).
                 fresh.formUnion(added)
                 after(0.05) {

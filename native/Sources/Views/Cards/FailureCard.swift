@@ -20,7 +20,7 @@ struct FailureCard: View {
             if let message = family.error?.text, !message.isEmpty {
                 Text(verbatim: text.secret(message))
                     .font(.system(size: 11, weight: .regular, design: .monospaced))
-                    .foregroundStyle(DeckColor.secondary)
+                    .foregroundStyle(text.ink.secondary)
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10)
@@ -34,7 +34,7 @@ struct FailureCard: View {
                     LadderView(ladder: ladder, rollup: rollup)
                     Text(verbatim: text.t("card.familyDone", ["done": rollup.done, "total": rollup.total, "failed": rollup.failed]))
                         .font(.system(size: 11.5))
-                        .foregroundStyle(DeckColor.secondary)
+                        .foregroundStyle(text.ink.secondary)
                 }
                 .padding(.top, 10)
             }

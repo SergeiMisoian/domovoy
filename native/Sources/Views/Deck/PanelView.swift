@@ -15,11 +15,12 @@ struct PanelView: View {
     @Environment(Presenter.self) private var presenter
     @Environment(Strings.self) private var strings
     @Environment(IntentBus.self) private var bus
+    @Environment(\.stageAccessibility) private var accessibility
     @Environment(\.stageGeometry) private var geometry
 
     var body: some View {
         let model = DeckModel.attach(presenter: presenter, store: store, bus: bus, strings: strings)
-        let text = DeckText(strings: strings, store: store)
+        let text = DeckText(strings: strings, store: store, increaseContrast: accessibility.increaseContrast)
         let layout = PanelLayout(geometry: geometry, model: model, text: text, lane: lane, hints: presenter.keyHints)
         PanelBody(model: model, text: text, layout: layout, lane: lane, selection: selection)
             .environment(\.deckKeyHints, presenter.keyHints)
@@ -106,6 +107,7 @@ private struct PanelBody: View {
         .padding(.top, -layout.band)
         .preference(key: StageContentHeightKey.self, value: layout.contentHeight)
         .onAppear {
+            if model.store.presenting { model.closeSearch(); model.replyThread = nil }
             model.lastLane = lane
             model.refresh(rows: layout.list.all.map(\.id))
         }
@@ -156,20 +158,20 @@ struct RowStack: View {
     }
 
     private var items: some View {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                DeckRowView(row: row, model: model, text: text, selection: selection)
-                    .padding(.bottom, PanelList.gap(after: row, before: index + 1 < rows.count ? rows[index + 1] : nil))
-                    .background {
-                        if let viewportHeight {
-                            GeometryReader { geo in
-                                let frame = geo.frame(in: .named("deckScroll"))
-                                Color.clear.preference(key: VisibleDeckRows.self,
-                                                       value: frame.minY < viewportHeight && frame.maxY > 0 ? [row.id] : [])
-                            }
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            DeckRowView(row: row, model: model, text: text, selection: selection)
+                .padding(.bottom, PanelList.gap(after: row, before: index + 1 < rows.count ? rows[index + 1] : nil))
+                .background {
+                    if let viewportHeight {
+                        GeometryReader { geo in
+                            let frame = geo.frame(in: .named("deckScroll"))
+                            Color.clear.preference(key: VisibleDeckRows.self,
+                                                   value: frame.minY < viewportHeight && frame.maxY > 0 ? [row.id] : [])
                         }
                     }
-                    .id(row.id)
-            }
+                }
+                .id(row.id)
+        }
     }
 }
 
@@ -198,7 +200,7 @@ private struct ScrollRegion: View {
                 .frame(height: height)
                 .onChange(of: selection) {
                     guard let selection, let row = rows.first(where: { $0.selectId == selection }) else { return }
-                    withAnimation(Tokens.Motion.selection.animation) { proxy.scrollTo(row.id) }
+                    withAnimation(model.presenter.fastKeyRepeat || model.presenter.reduceMotion ? nil : Tokens.Motion.selection.animation) { proxy.scrollTo(row.id) }
                 }
             }
         }
@@ -256,7 +258,7 @@ private struct StaleBanner: View {
                 .font(.system(size: 11.5))
                 .lineLimit(1)
         }
-        .foregroundStyle(DeckColor.tertiary)
+        .foregroundStyle(text.ink.tertiary)
         .padding(.horizontal, Tokens.Space.panelInset)
         .frame(maxWidth: .infinity, minHeight: DeckMetrics.banner, maxHeight: DeckMetrics.banner, alignment: .leading)
     }
@@ -451,8 +453,7 @@ extension DeckModel {
             return
         }
         guard let thread = Self.thread(of: row) else { return }
-        replyText = ""
-        replyThread = thread
+        beginReply(thread)
     }
 
     private func rowMarkRead(_ row: DeckRow?) {

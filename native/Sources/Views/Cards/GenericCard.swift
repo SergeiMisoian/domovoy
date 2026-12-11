@@ -16,7 +16,7 @@ struct GenericCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: text.t("card.generic"))
                 .font(.system(size: 12.5))
-                .foregroundStyle(DeckColor.secondary)
+                .foregroundStyle(text.ink.secondary)
                 .padding(.top, 6)
             CardActions {
                 CardLink(title: text.t("card.later"), key: "n", keyFirst: true) { model.later(request) }

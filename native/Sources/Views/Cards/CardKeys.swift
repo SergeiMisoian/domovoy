@@ -62,9 +62,10 @@ extension DeckModel {
             case .archive: archiveAndLeave(family)
             case .no: leaveCard()
             case .reply:
-                replyText = ""
-                replyThread = family.id
-                leaveCard()
+                guard !sendingReply else { return true }
+                beginReply(family.id)
+                if presenter.cardFromPanel { leaveCard() }
+                else { presenter.open(.panel(lane: .all, selection: family.id), source: .hotkey) }
             default: break
             }
         }

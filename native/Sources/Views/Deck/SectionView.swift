@@ -68,7 +68,7 @@ struct AgeLabel: View {
     private func label(_ text: DeckText) -> some View {
         Text(verbatim: value(text))
             .font(Tokens.Typography.age.font)
-            .foregroundStyle(DeckColor.tertiary)
+            .foregroundStyle(text.ink.tertiary)
             .lineLimit(1)
             .fixedSize()
     }
@@ -117,7 +117,7 @@ struct SectionHeader: View {
                 .buttonStyle(.plain)
             }
         }
-        .foregroundStyle(DeckColor.tertiary)
+        .foregroundStyle(text.ink.tertiary)
         .padding(.horizontal, DeckMetrics.rowInner)
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, minHeight: DeckMetrics.sectionHeader, maxHeight: DeckMetrics.sectionHeader,
@@ -147,20 +147,20 @@ struct IdleLine: View {
         HStack(spacing: 7) {
             Image(systemName: Tokens.State.idle.symbol ?? "circle")
                 .font(.system(size: 11))
-                .foregroundStyle(DeckColor.tertiary)
+                .foregroundStyle(text.ink.tertiary)
             if let split {
-                Text(styled(String(line[..<split.upperBound]), DeckColor.secondary)
-                    + styled(String(line[split.upperBound...]), DeckColor.tertiary))
+                Text(styled(String(line[..<split.upperBound]), text.ink.secondary)
+                    + styled(String(line[split.upperBound...]), text.ink.tertiary))
                     .font(.system(size: 11.5))
                     .lineLimit(1)
             } else {
-                Text(verbatim: line).font(.system(size: 11.5)).foregroundStyle(DeckColor.secondary).lineLimit(1)
+                Text(verbatim: line).font(.system(size: 11.5)).foregroundStyle(text.ink.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
             Text(verbatim: text.t("hygiene.line", ["n": store.snap.hygiene.live, "m": store.snap.hygiene.stale,
                                                      "d": store.snap.hygiene.staleDays]))
                 .font(.system(size: 11))
-                .foregroundStyle(DeckColor.tertiary)
+                .foregroundStyle(text.ink.tertiary)
                 .lineLimit(1)
         }
         .rowChrome(height: DeckMetrics.idleLine, onTap: { model.idleOpen.toggle() })
@@ -180,7 +180,7 @@ struct EmptyRow: View {
             DomovoyMark(mood: .dozing, dim: true, size: 14)
             Text(verbatim: text.t(key))
                 .font(.system(size: 12))
-                .foregroundStyle(DeckColor.tertiary)
+                .foregroundStyle(text.ink.tertiary)
         }
         .rowChrome(height: Tokens.Size.rowHeight)
     }
@@ -195,7 +195,7 @@ struct CalmRow: View {
             DomovoyMark(mood: .dozing, dim: true, size: 16)
             Text(verbatim: text.t("band.calm"))
                 .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(DeckColor.tertiary)
+                .foregroundStyle(text.ink.tertiary)
         }
         .frame(maxWidth: .infinity)
         .frame(height: Tokens.Size.rowHeight)
@@ -211,10 +211,10 @@ struct ShowAllRow: View {
         HStack(spacing: 6) {
             Text(verbatim: text.t("list.more"))
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(DeckColor.secondary)
+                .foregroundStyle(text.ink.secondary)
             Image(systemName: Tokens.Symbol.openInBb)
                 .font(.system(size: 11))
-                .foregroundStyle(DeckColor.tertiary)
+                .foregroundStyle(text.ink.tertiary)
         }
         .rowChrome(height: DeckMetrics.idleLine, onTap: { model.activateBb() })
     }

@@ -93,7 +93,7 @@ struct ApprovalCard: View {
                     if !meta.isEmpty {
                         Text(verbatim: meta)
                             .font(Tokens.Typography.mono.font)
-                            .foregroundStyle(DeckColor.tertiary)
+                            .foregroundStyle(text.ink.tertiary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -106,7 +106,7 @@ struct ApprovalCard: View {
                 }
                 Text(verbatim: text.t("card.filesOpenForDiff"))
                     .font(.system(size: 11.5))
-                    .foregroundStyle(DeckColor.tertiary)
+                    .foregroundStyle(text.ink.tertiary)
             case .permissionGrant:
                 if let grant = approval.grant {
                     VStack(alignment: .leading, spacing: 4) {
@@ -122,7 +122,7 @@ struct ApprovalCard: View {
                             Text(verbatim: text.secret(label)).font(.system(size: 13, weight: .semibold)).foregroundStyle(DeckColor.primary)
                         }
                         if let detail = tool.detail {
-                            Text(verbatim: text.secret(detail)).font(.system(size: 12)).foregroundStyle(DeckColor.secondary)
+                            Text(verbatim: text.secret(detail)).font(.system(size: 12)).foregroundStyle(text.ink.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -137,7 +137,7 @@ struct ApprovalCard: View {
             if let reason = approval.reason, !reason.isEmpty {
                 Text(verbatim: text.secret(reason))
                     .font(.system(size: 12))
-                    .foregroundStyle(DeckColor.secondary)
+                    .foregroundStyle(text.ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -154,7 +154,7 @@ struct ApprovalCard: View {
 
     private func grantLine(_ line: String, _ symbol: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(DeckColor.tertiary).frame(width: 14)
+            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(text.ink.tertiary).frame(width: 14)
             Text(verbatim: line).font(.system(size: 12.5)).foregroundStyle(DeckColor.primary).lineLimit(1).truncationMode(.middle)
         }
     }
@@ -230,7 +230,7 @@ struct FileLine: View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
                 .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(DeckColor.tertiary)
+                .foregroundStyle(text.ink.tertiary)
                 .frame(width: 14)
             Text(verbatim: text.secret(file.path))
                 .font(.system(size: 11.5, weight: .medium, design: .monospaced))
@@ -263,7 +263,6 @@ extension DeckModel {
         let key = Self.key(.request(request.id))
         let reason = draft(key).text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !reason.isEmpty else { return }
-        update(key) { $0.field = nil }
         resolve(request, .denyWithReason(requestId: request.id, text: reason), held: false, fromCard: true)
     }
 }

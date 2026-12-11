@@ -62,10 +62,10 @@ struct BandView: View {
                 Image(systemName: Tokens.State.done.symbol ?? "")
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(DeckColor.mint)
-                label(text.t("band.done", ["n": counts.done]), DeckColor.secondary)
+                label(text.t("band.done", ["n": counts.done]), text.ink.secondary)
             } else {
                 DomovoyMark(mood: .dozing, dim: true, size: 14)
-                label(text.t("band.calm"), DeckColor.tertiary)
+                label(text.t("band.calm"), text.ink.tertiary)
             }
         }
     }
@@ -90,16 +90,16 @@ struct BandView: View {
             switch store.snap.ears.right {
             case .work(let count, let progress):
                 FamilyRing(progress: progress ?? 0.3, size: Tokens.Geometry.ringSize, stroke: Tokens.Geometry.ringStroke)
-                label(text.t("band.working", ["n": count]), DeckColor.secondary)
+                label(text.t("band.working", ["n": count]), text.ink.secondary)
             case .stalled(let count):
                 Image(systemName: Tokens.State.stalled.symbol ?? "hourglass")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(DeckColor.work)
-                label(text.t("band.working", ["n": count]) + " · " + text.t("band.stalled"), DeckColor.secondary)
+                label(text.t("band.working", ["n": count]) + " · " + text.t("band.stalled"), text.ink.secondary)
             case .none:
                 if store.snap.counts.working > 0 {
                     FamilyRing(progress: 0.3, size: Tokens.Geometry.ringSize, stroke: Tokens.Geometry.ringStroke)
-                    label(text.t("band.working", ["n": store.snap.counts.working]), DeckColor.secondary)
+                    label(text.t("band.working", ["n": store.snap.counts.working]), text.ink.secondary)
                 }
             }
             if store.snap.ears.quiet || store.snap.state.isQuiet(at: text.now) {
@@ -110,12 +110,12 @@ struct BandView: View {
             if store.snap.state.presenting {
                 Image(systemName: Tokens.Symbol.presenting)
                     .font(.system(size: 9))
-                    .foregroundStyle(DeckColor.tertiary)
+                    .foregroundStyle(text.ink.tertiary)
             }
             if model.presenter.pinned {
                 Image(systemName: Tokens.Symbol.pin)
                     .font(.system(size: 9))
-                    .foregroundStyle(DeckColor.tertiary)
+                    .foregroundStyle(text.ink.tertiary)
             }
             Spacer(minLength: 4)
             DeckMenu(model: model, text: text)
@@ -166,7 +166,7 @@ struct DeckMenu: View {
     private var glyph: some View {
         Image(systemName: Tokens.Symbol.menu)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(DeckColor.secondary)
+            .foregroundStyle(text.ink.secondary)
             .frame(width: 22, height: 18)
             .contentShape(Rectangle())
     }

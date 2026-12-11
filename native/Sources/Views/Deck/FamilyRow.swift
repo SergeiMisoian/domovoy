@@ -57,11 +57,11 @@ struct FamilyRow: View {
         HStack(spacing: 6) {
             if let tag = text.tag(family.title) {
                 Text(verbatim: tag).font(Tokens.Typography.tag.font).tracking(Tokens.Typography.tag.tracking)
-                    .foregroundStyle(DeckColor.tertiary).fixedSize()
+                    .foregroundStyle(text.ink.tertiary).fixedSize()
             }
             Text(verbatim: text.title(family.title, project: family.project))
                 .font(Tokens.Typography.rowTitle.font)
-                .foregroundStyle(family.state == .idle ? DeckColor.secondary : DeckColor.primary)
+                .foregroundStyle(family.state == .idle ? text.ink.secondary : DeckColor.primary)
                 .lineLimit(1)
             if !family.members.isEmpty || (family.more?.n ?? 0) > 0 {
                 Button {
@@ -69,7 +69,7 @@ struct FamilyRow: View {
                 } label: {
                     Image(systemName: expanded ? Tokens.Symbol.collapse : Tokens.Symbol.expand)
                         .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(DeckColor.tertiary)
+                        .foregroundStyle(text.ink.tertiary)
                         .frame(width: 14, height: 14)
                         .contentShape(Rectangle())
                 }
@@ -79,7 +79,7 @@ struct FamilyRow: View {
             if family.queued > 0 { DeckBadge(text: text.t("row.queued", ["n": family.queued])) }
             if let background = family.background { DeckBadge(text: text.t("row.bg", ["what": text.secret(background)])) }
             if family.pinned {
-                Image(systemName: Tokens.Symbol.pin).font(.system(size: 9.5)).foregroundStyle(DeckColor.tertiary)
+                Image(systemName: Tokens.Symbol.pin).font(.system(size: 9.5)).foregroundStyle(text.ink.tertiary)
             }
         }
     }
@@ -87,11 +87,11 @@ struct FamilyRow: View {
     private var statusLine: some View {
         HStack(spacing: 5) {
             ProjectMark(mark: family.project.mark)
-            Text(verbatim: family.project.name).foregroundStyle(DeckColor.secondary).lineLimit(1).fixedSize()
+            Text(verbatim: family.project.name).foregroundStyle(text.ink.secondary).lineLimit(1).fixedSize()
             if !status.characters.isEmpty {
-                Text(verbatim: "·").foregroundStyle(DeckColor.tertiary)
+                Text(verbatim: "·").foregroundStyle(text.ink.tertiary)
                 Text(status)
-                    .foregroundStyle(family.state == .done ? DeckColor.emphasis : DeckColor.secondary)
+                    .foregroundStyle(family.state == .done ? DeckColor.emphasis : text.ink.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(-1)
@@ -125,7 +125,7 @@ struct FamilyRow: View {
         let hoisted = !family.requestIds.isEmpty
         var out = AttributedString()
         for (index, part) in text.rollupParts(rollup, hoisted: hoisted, withLive: false).enumerated() {
-            if index > 0 { out += styled(" · ", DeckColor.tertiary) }
+            if index > 0 { out += styled(" · ", text.ink.tertiary) }
             out += styled(part.text, part.color)
         }
         return out
@@ -133,7 +133,8 @@ struct FamilyRow: View {
 
     private var accessibility: String {
         let state = text.t(Tokens.State.family(family.state).key, ["n": 1])
-        return "\(text.title(family.title, project: family.project)), \(family.project.name), \(state)"
+        let age = family.state.isLive ? text.clock(since: family.since) : text.ago(since: family.since)
+        return "\(text.title(family.title, project: family.project)), \(family.project.name), \(state), \(age)"
     }
 }
 

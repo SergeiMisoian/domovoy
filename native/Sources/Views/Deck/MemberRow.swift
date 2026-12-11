@@ -51,7 +51,7 @@ struct MemberRow: View {
                         ProjectMark(mark: project.mark)
                         Text(verbatim: project.name)
                             .font(Tokens.Typography.meta.font)
-                            .foregroundStyle(DeckColor.secondary)
+                            .foregroundStyle(text.ink.secondary)
                             .lineLimit(1)
                             .fixedSize()
                     }
@@ -82,16 +82,16 @@ struct MemberRow: View {
             case .needs:
                 Text(verbatim: "↑").foregroundStyle(DeckColor.amber)
                 if let request {
-                    Text(verbatim: text.requestDetail(request)).foregroundStyle(DeckColor.secondary).lineLimit(1)
+                    Text(verbatim: text.requestDetail(request)).foregroundStyle(text.ink.secondary).lineLimit(1)
                 } else {
-                    Text(verbatim: text.t("kind.question")).foregroundStyle(DeckColor.secondary)
+                    Text(verbatim: text.t("kind.question")).foregroundStyle(text.ink.secondary)
                 }
             case .failed:
-                Text(verbatim: text.secret(text.failureLine(member.error))).foregroundStyle(DeckColor.secondary).lineLimit(1)
+                Text(verbatim: text.secret(text.failureLine(member.error))).foregroundStyle(text.ink.secondary).lineLimit(1)
             default:
                 if let now = member.now {
                     Text(text.nowAttributed(now, mono: Tokens.Typography.mono.font))
-                        .foregroundStyle(DeckColor.secondary)
+                        .foregroundStyle(text.ink.secondary)
                         .lineLimit(1)
                     if now.isOutbound && !text.presenting { OutboundMark() }
                 }

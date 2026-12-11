@@ -34,7 +34,7 @@ struct ResultCard: View {
                 if !line.isEmpty {
                     Text(verbatim: line)
                         .font(Tokens.Typography.mono.font)
-                        .foregroundStyle(DeckColor.secondary)
+                        .foregroundStyle(text.ink.secondary)
                         .padding(.top, 8)
                 }
             }
@@ -43,7 +43,7 @@ struct ResultCard: View {
                     if let ladder = family.ladder { LadderView(ladder: ladder, rollup: rollup) }
                     Text(verbatim: text.t("card.familyDone", ["done": rollup.done, "total": rollup.total, "failed": rollup.failed]))
                         .font(.system(size: 11.5))
-                        .foregroundStyle(DeckColor.secondary)
+                        .foregroundStyle(text.ink.secondary)
                 }
                 .padding(.top, 8)
             }

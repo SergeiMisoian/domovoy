@@ -69,20 +69,20 @@ struct MeterView: View {
             if gauge {
                 Image(systemName: Tokens.State.limitSymbol)
                     .font(.system(size: 11))
-                    .foregroundStyle(DeckColor.tertiary)
+                    .foregroundStyle(text.ink.tertiary)
             }
             Text(verbatim: pieces.before.trimmingCharacters(in: .whitespaces))
                 .font(Tokens.Typography.meter.font)
-                .foregroundStyle(DeckColor.secondary)
+                .foregroundStyle(text.ink.secondary)
                 .lineLimit(1)
             bar
             Text(verbatim: pieces.percent + unit.replacingOccurrences(of: " ", with: Tokens.Typo.nbsp))
                 .font(Tokens.Typography.meterDigits.font)
-                .foregroundStyle(DeckColor.secondary)
+                .foregroundStyle(text.ink.secondary)
             if !rest.isEmpty {
                 Text(verbatim: rest.trimmingCharacters(in: .whitespaces))
                     .font(Tokens.Typography.meter.font)
-                    .foregroundStyle(DeckColor.tertiary)
+                    .foregroundStyle(text.ink.tertiary)
                     .lineLimit(1)
             }
         }
@@ -128,7 +128,7 @@ struct HintLine: View {
                     ForEach(item.keys, id: \.self) { Keycap(label: $0) }
                     Text(verbatim: item.label)
                         .font(.system(size: 10.5))
-                        .foregroundStyle(DeckColor.tertiary)
+                        .foregroundStyle(text.ink.tertiary)
                         .lineLimit(1)
                 }
                 .fixedSize()

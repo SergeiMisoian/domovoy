@@ -7,12 +7,14 @@ import SwiftUI
 @MainActor
 struct DeckText {
     let strings: Strings
+    let ink: CompactInk
     /// Режим показа (§4.14): titles become «Тред · {tag}», texts «Скрыто».
     let presenting: Bool
     /// Reference time for ages (DeckEnv.now).
     private(set) var now: Date
 
-    init(strings: Strings, store: Store) {
+    init(strings: Strings, store: Store, increaseContrast: Bool = false) {
+        ink = CompactInk(increaseContrast: increaseContrast)
         self.strings = strings
         presenting = store.snap.state.presenting
         now = DeckEnv.now(store)
@@ -114,12 +116,12 @@ struct DeckText {
 
     /// Roll-up parts «18/24», «1 ждёт ↑», «1 сбой», «2 в работе» (zero parts omitted). `hoisted`: requests of children.
     func rollupParts(_ rollup: Rollup, hoisted: Bool, withLive: Bool) -> [(text: String, color: Color)] {
-        var parts: [(String, Color)] = [(t("rollup", ["done": rollup.done, "total": rollup.total]), DeckColor.secondary)]
+        var parts: [(String, Color)] = [(t("rollup", ["done": rollup.done, "total": rollup.total]), ink.secondary)]
         if rollup.needs > 0 {
             parts.append((t(hoisted ? "row.waitsUp" : "rollup.needs", ["n": rollup.needs]), DeckColor.amber))
         }
         if rollup.failed > 0 { parts.append((t("rollup.failed", ["n": rollup.failed]), DeckColor.coral)) }
-        if withLive && rollup.live > 0 { parts.append((t("rollup.live", ["n": rollup.live]), DeckColor.secondary)) }
+        if withLive && rollup.live > 0 { parts.append((t("rollup.live", ["n": rollup.live]), ink.secondary)) }
         return parts
     }
 
