@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local build of the native helper («Домовой», Domovoy.app) for tests and offscreen QA.
 # The plugin server compiles the same sources with the same flags at service start (src/helper/build.ts):
-#   xcrun swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macos14.0 \
+#   xcrun swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macos14.0 -whole-module-optimization -num-threads 3 \
 #     -module-cache-path <cache>/.mcache -o <App>/Contents/MacOS/Domovoy <every native/Sources/**/*.swift>
 # The file list is recursive and sorted by the byte order of the path relative to native/Sources
 # (LC_ALL=C sort here, plain code-unit order in src/helper/paths.ts), so both builds compile the same list in the
@@ -32,6 +32,7 @@ for arg in "$@"; do
     *) echo "unknown option $arg" >&2; exit 2 ;;
   esac
 done
+SWIFT_FLAGS+=(-whole-module-optimization -num-threads 3)
 
 if ! xcrun --find swiftc >/dev/null 2>&1; then
   echo "error: swiftc not found. Install the Xcode Command Line Tools: xcode-select --install" >&2

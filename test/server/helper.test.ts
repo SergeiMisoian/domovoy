@@ -17,6 +17,7 @@ import {
   cleanScratch,
   ensureHelperBuilt,
   isStaleScratch,
+  runBuildProcess,
   runSelftest,
   swiftSources,
   swiftcArgs,
@@ -273,12 +274,32 @@ describe('superviseHelper: exit codes, crash record, restart budget', () => {
 })
 
 describe('build scratch', () => {
-  it('removes .tmp build dirs of dead processes or older than 10 min, keeps a live one', async () => {
+  it('aborting the driver also stops its compiler subprocess', async () => {
+    const controller = new AbortController()
+    const marker = join(root, 'compiler.pid')
+    const build = runBuildProcess('/bin/sh', ['-c', 'sleep 30 & echo $! > compiler.pid; wait'], root, controller.signal)
+    const rejected = assert.rejects(build, { name: 'AbortError' })
+    try {
+      await until(() => existsSync(marker), 5_000, 'compiler started')
+    } finally {
+      controller.abort()
+    }
+    await rejected
+    const pid = Number(await readFile(marker, 'utf8'))
+    assert.ok(pid > 1)
+    await until(() => {
+      try { process.kill(pid, 0); return false } catch { return true }
+    }, 3_000, 'compiler exited')
+    await assert.rejects(runBuildProcess('/bin/sleep', ['10'], root, undefined, 50), /timed out/)
+  })
+
+  it('keeps scratch while the compiler is within its deadline and removes stale builds', async () => {
     const cache = join(root, 'scratch')
     const now = Date.now()
     const live = `.tmp-abc-${process.pid}-${now}`
     const dead = `.tmp-abc-999999-${now}`
-    const old = `.tmp-abc-${process.pid}-${now - 11 * 60_000}`
+    const old = `.tmp-abc-${process.pid}-${now - 22 * 60_000}`
+    assert.equal(isStaleScratch(old, now - 7 * 60_000), false)
     for (const name of [live, dead, old, 'keepme']) await mkdir(join(cache, name), { recursive: true })
     assert.equal(isStaleScratch(live, now), false)
     assert.equal(isStaleScratch(dead, now), true)
@@ -300,7 +321,7 @@ describe('source list', () => {
     assert.deepEqual(files, ['App/main.swift', 'Model/Contract.swift', 'Views/Cards/a.swift', 'Views/Deck/b.swift', 'Z.swift', 'a.swift'])
     assert.deepEqual([...files].sort(byteOrder), files)
     assert.deepEqual(await swiftSources(join(root, 'order')), files.map((f) => join(dir, f)))
-    assert.deepEqual(swiftcArgs(['x.swift'], '/o', '/m').slice(0, 7), ['swiftc', ...SWIFT_FLAGS])
+    assert.deepEqual(swiftcArgs(['x.swift'], '/o', '/m').slice(0, 1 + SWIFT_FLAGS.length), ['swiftc', ...SWIFT_FLAGS])
     assert.ok(SWIFT_FLAGS.join(' ').includes('-swift-version 5'))
   })
 })

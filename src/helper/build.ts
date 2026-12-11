@@ -12,8 +12,8 @@ import { sortedSwiftFiles } from './paths.ts'
 export const SWIFT_TARGET = 'arm64-apple-macos14.0'
 export const MIN_MACOS = '14.0'
 /** Everything but -module-cache-path / -o / the file list; part of the hash. Keep in step with native/build.sh. */
-export const SWIFT_FLAGS = ['-O', '-swift-version', '5', '-parse-as-library', '-target', SWIFT_TARGET] as const
-const BUILD_TIMEOUT_MS = 180_000
+export const SWIFT_FLAGS = ['-O', '-swift-version', '5', '-parse-as-library', '-target', SWIFT_TARGET, '-whole-module-optimization', '-num-threads', '3'] as const
+const BUILD_TIMEOUT_MS = 20 * 60_000
 /** Build logs kept in the cache dir (SPEC §10.9). */
 const KEEP_LOGS = 3
 
@@ -37,7 +37,7 @@ export class HelperBuildError extends Error {
 /** Lines of the build log kept on a failure. */
 const TAIL_LINES = 20
 /** A `.tmp-*` build dir older than this, or owned by a dead process, is scratch left by an interrupted build. */
-const SCRATCH_MAX_AGE_MS = 10 * 60_000
+const SCRATCH_MAX_AGE_MS = BUILD_TIMEOUT_MS + 60_000
 
 interface RunResult {
   stdout: string
@@ -68,6 +68,37 @@ export function run(
         }
       },
     )
+  })
+}
+
+export async function runBuildProcess(
+  command: string, args: readonly string[], cwd: string, signal?: AbortSignal, timeoutMs = BUILD_TIMEOUT_MS,
+): Promise<RunResult> {
+  signal?.throwIfAborted()
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    let failure: Error | undefined
+    const stop = (error: Error) => {
+      if (failure) return
+      failure = error
+      if (!child.pid) return
+      try { process.kill(-child.pid, 'SIGKILL') } catch { child.kill('SIGKILL') }
+    }
+    const abort = () => stop(Object.assign(new Error('Build cancelled'), { name: 'AbortError' }))
+    const timer = setTimeout(() => stop(new Error('Swift build timed out after ' + timeoutMs + ' ms')), timeoutMs)
+    signal?.addEventListener('abort', abort, { once: true })
+    child.stdout.setEncoding('utf8').on('data', (data) => { stdout = (stdout + data).slice(-1_000_000) })
+    child.stderr.setEncoding('utf8').on('data', (data) => { stderr = (stderr + data).slice(-1_000_000) })
+    child.once('error', (error) => { failure ??= error })
+    child.once('close', (code, killedBy) => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
+      if (failure || code !== 0) {
+        reject(Object.assign(failure ?? new Error('swiftc exited with ' + (killedBy ?? code)), { stdout, stderr }))
+      } else resolve({ stdout, stderr })
+    })
   })
 }
 
@@ -249,7 +280,7 @@ export async function ensureHelperBuilt(opts: BuildOptions): Promise<BuildResult
     if (sources.length === 0) throw new HelperBuildError('no Swift sources in native/Sources', hash, null)
     opts.log(`compiling ${sources.length} Swift file(s) for ${hash}`)
     try {
-      const out = await run('xcrun', args, { signal: opts.signal, timeoutMs: BUILD_TIMEOUT_MS, cwd: opts.nativeDir })
+      const out = await runBuildProcess('xcrun', args, opts.nativeDir, opts.signal)
       logLines.push(out.stdout, out.stderr)
     } catch (error) {
       const stderr = (error as { stderr?: string }).stderr ?? ''
@@ -304,7 +335,7 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-/** True for a `.tmp-<hash>-<pid>-<ms>` dir that no running build owns (dead pid, or older than 10 min). */
+/** True for a dead owner or a scratch directory older than the compiler deadline plus cleanup grace. */
 export function isStaleScratch(name: string, now: number): boolean {
   const match = /^\.tmp-[0-9a-f]+-(\d+)-(\d+)$/.exec(name)
   if (match === null) return name.startsWith('.tmp-')
