@@ -1,9 +1,35 @@
-// GENERATED ONCE by WP-0 from docs/SPEC.md §8 (the RU / EN copy table), then owned by WP-4: edit by hand.
+// Every key of SPEC §8 in RU and EN (generated once by WP-0 from the spec, owned and edited by hand by WP-4).
 // Plurals use ICU-lite: {n, plural, one{…} few{…} many{…} other{…}} with #, and {x, select, 0{} other{…}}.
-// ok.deniedReasonFailed is an addition of the contract (SPEC §10.7 «Отклонено; причину отправить не удалось»).
+// The selftest (ClientChecks "copy.spec") re-reads docs/SPEC.md §8 and compares every pattern with this table.
+// Deliberate differences from the §8 text, each rendering the spec's own example unchanged:
+//   - \u{00A0} (NBSP) before units: time.*, row.context, meter.*, hygiene.line (SPEC §7.4 «3 мин», «62 %»);
+//   - plural branches where a flat «{n} …» is ungrammatical for other n: rollup.needs, row.waitsUp, digest.needs,
+//     digest.failed, rollup.more ({failed}), hygiene.line ({n}), EN section.idle.line — see `pluralUpgrades`;
+//   - additions (`additions`): ok.deniedReasonFailed (contract, SPEC §10.7), time.h («2 ч» for whole hours), and the
+//     alert / peek / cheat-sheet labels the views need, worded from SPEC §4.4, §4.6 and §5.3.
 // The cli.* keys of §8 live on the TypeScript side.
 
 enum StringTable {
+    /// Keys whose pattern adds plural branches to the §8 text, with the arguments at which both render the same
+    /// text (the selftest compares them there; at other counts only ours is grammatical).
+    static let pluralUpgrades: [String: [String: Int]] = [
+        "rollup.needs": ["n": 1],
+        "row.waitsUp": ["n": 1],
+        "digest.needs": ["n": 2],
+        "digest.failed": ["n": 1],
+        "rollup.more": ["n": 21, "done": 18, "live": 1, "queued": 2, "failed": 1],
+        "hygiene.line": ["n": 315, "m": 41, "d": 14],
+        "section.idle.line": ["n": 12],
+    ]
+
+    /// Keys this table has beyond §8.
+    static let additions: Set<String> = [
+        "ok.deniedReasonFailed", "time.h",
+        // Requested by WP-5 (alert actions, peek, pager a11y) and WP-6 (cheat sheet); wording from SPEC §4.4, §4.6, §5.3.
+        "alert.approve", "alert.openPlan", "alert.open", "peek.more", "a11y.alert.pager",
+        "keys.move", "keys.expand", "keys.open", "keys.undo", "keys.stop", "keys.back",
+    ]
+
     static let ru: [String: String] = [
         "app.name": "Домовой",
         "app.tagline": "Домовой живёт в чёлке",
@@ -40,21 +66,22 @@ enum StringTable {
         "row.waiting": "ждёт {t}",
         "row.ago": "{t} назад",
         "row.from": "из {root}",
-        "row.waitsUp": "{n} ждёт ↑",
+        "row.waitsUp": "{n, plural, one{# ждёт} other{# ждут}} ↑",
         "rollup": "{done}/{total}",
-        "rollup.needs": "{n} ждёт",
+        "rollup.needs": "{n, plural, one{# ждёт} other{# ждут}}",
         "rollup.failed": "{n, plural, one{# сбой} few{# сбоя} other{# сбоев}}",
         "rollup.live": "{n} в работе",
-        "rollup.more": "ещё {n}: {done} готово, {live} в работе, {queued} в очереди, {failed} сбой",
+        "rollup.more": "ещё {n}: {done} готово, {live} в работе, {queued} в очереди, {failed, plural, one{# сбой} few{# сбоя} other{# сбоев}}",
         "row.queued": "+{n} в очереди",
         "row.bg": "фон: {what}",
-        "row.context": "контекст {p} %",
+        "row.context": "контекст {p}\u{00A0}%",
         "row.redacted": "Тред · {tag}",
         "row.hidden": "Скрыто",
         "time.now": "сейчас",
-        "time.min": "{n} мин",
-        "time.hm": "{h} ч {m} мин",
-        "time.d": "{n} дн",
+        "time.min": "{n}\u{00A0}мин",
+        "time.h": "{h}\u{00A0}ч",
+        "time.hm": "{h}\u{00A0}ч {m}\u{00A0}мин",
+        "time.d": "{n}\u{00A0}дн",
         "now.test": "Запускает тесты",
         "now.build": "Собирает",
         "now.push": "Публикует ветку",
@@ -161,9 +188,9 @@ enum StringTable {
         "toast.open": "Открыть",
         "toast.read": "Прочитано",
         "digest.title": "Пока вас не было · {t}",
-        "digest.needs": "{n} ждут",
+        "digest.needs": "{n, plural, one{# ждёт} other{# ждут}}",
         "digest.done": "{n} готово",
-        "digest.failed": "{n} сбой",
+        "digest.failed": "{n, plural, one{# сбой} few{# сбоя} other{# сбоев}}",
         "digest.cta": "⌃⌥K — разобрать",
         "ok.allowed": "Разрешено",
         "ok.session": "Разрешено на сессию",
@@ -207,16 +234,28 @@ enum StringTable {
         "menu.openBb": "Открыть bb",
         "conn.stale": "Нет связи с bb — данные от {time}",
         "conn.reconnecting": "Переподключение…",
-        "meter.line": "{provider} · {window} {p} % · сброс {when}",
+        "meter.line": "{provider} · {window} {p}\u{00A0}% · сброс {when}",
         "meter.window.week": "неделя",
-        "meter.window.5h": "5 ч",
-        "meter.limitPeek": "Лимит {provider}: {window} {p} % · сброс {when}",
-        "hygiene.line": "{n} живых · {m} без движения {d}+ дн",
+        "meter.window.5h": "5\u{00A0}ч",
+        "meter.limitPeek": "Лимит {provider}: {window} {p}\u{00A0}% · сброс {when}",
+        "hygiene.line": "{n, plural, one{# живой} other{# живых}} · {m} без движения {d}+\u{00A0}дн",
         "hygiene.tidy": "Убрать…",
         "hygiene.confirm": "Архивировать {m}? Можно вернуть",
         "hint.footer": "y n да/нет · 1–9 вариант · r ответить · o в bb · e прочитано · ? клавиши",
         "keys.title": "Клавиши",
         "ok.deniedReasonFailed": "Отклонено; причину отправить не удалось",
+        // Additions beyond §8 (copy that appears elsewhere in the spec: §4.4 alert actions, §4.6 «ещё N», §5.3 keys).
+        "alert.approve": "Утвердить",
+        "alert.openPlan": "Открыть план",
+        "alert.open": "Открыть",
+        "peek.more": "ещё {n}",
+        "a11y.alert.pager": "запрос {i} из {n}",
+        "keys.move": "следующая / предыдущая",
+        "keys.expand": "раскрыть / свернуть",
+        "keys.open": "открыть карточку",
+        "keys.undo": "отменить",
+        "keys.stop": "остановить (дважды)",
+        "keys.back": "назад / закрыть",
     ]
 
     static let en: [String: String] = [
@@ -243,7 +282,7 @@ enum StringTable {
         "section.working": "Working",
         "section.done": "Done",
         "section.idle": "Idle",
-        "section.idle.line": "Idle: {n} threads · show",
+        "section.idle.line": "Idle: {n, plural, one{# thread} other{# threads}} · show",
         "section.done.markAll": "Mark all read",
         "search.placeholder": "Search threads",
         "search.inBb": "Search in bb",
@@ -267,9 +306,10 @@ enum StringTable {
         "row.redacted": "Thread · {tag}",
         "row.hidden": "Hidden",
         "time.now": "now",
-        "time.min": "{n} min",
-        "time.hm": "{h} h {m} min",
-        "time.d": "{n} d",
+        "time.min": "{n}\u{00A0}min",
+        "time.h": "{h}\u{00A0}h",
+        "time.hm": "{h}\u{00A0}h {m}\u{00A0}min",
+        "time.d": "{n}\u{00A0}d",
         "now.test": "Running tests",
         "now.build": "Building",
         "now.push": "Pushing branch",
@@ -426,11 +466,23 @@ enum StringTable {
         "meter.window.week": "week",
         "meter.window.5h": "5h",
         "meter.limitPeek": "{provider} limit: {window} {p}% · resets {when}",
-        "hygiene.line": "{n} live · {m} idle {d}+ d",
+        "hygiene.line": "{n} live · {m} idle {d}+\u{00A0}d",
         "hygiene.tidy": "Tidy…",
         "hygiene.confirm": "Archive {m}? You can undo",
         "hint.footer": "y n yes/no · 1–9 option · r reply · o open · e read · ? keys",
         "keys.title": "Keys",
         "ok.deniedReasonFailed": "Denied; the reason could not be sent",
+        // Additions beyond §8 (see the RU table).
+        "alert.approve": "Approve",
+        "alert.openPlan": "Open plan",
+        "alert.open": "Open",
+        "peek.more": "{n} more",
+        "a11y.alert.pager": "request {i} of {n}",
+        "keys.move": "next / previous",
+        "keys.expand": "expand / collapse",
+        "keys.open": "open the card",
+        "keys.undo": "undo",
+        "keys.stop": "stop (press twice)",
+        "keys.back": "back / close",
     ]
 }

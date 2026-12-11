@@ -1,10 +1,17 @@
 import Foundation
 
 // Authenticated loopback bridge to the plugin on contract domovoy.v1 (SPEC §10.6, §4.15). Owned by WP-4.
-// WP-0 moved the foundation client onto v1: WS /v1/stream (hello → snapshot → patches / transients), client hello
-// with geometry + hotkey, resync on a rev gap, POST /v1/intent → IntentResult, GET /v1/snapshot fallback,
-// bye{contract} → exit 65, 401 → exit 66, backoff 0.5 → 8 s jittered, 1012 / healthy close → at once.
-// TODO(WP-4): presence / viewport resend after reconnect (ViewportReporter.resend), stale timer feeding Store.conn.
+// - WS /v1/stream: server hello → client hello (contract, helper hash, geometry, hotkey) → snapshot → patches and
+//   transients; a rev gap is answered by the Store with `resync`; unknown message types are ignored.
+// - Reconnect: at once (0.25 s) after a healthy session or a 1012 / 1005 close (plugin reload — URLSession reports
+//   1005 for server closes on macOS 26), then backoff 0.5 → 8 s with ±20 % jitter. While the socket fails, the UI
+//   stays fresh from GET /v1/snapshot. A watchdog pings a silent socket (45 s) and reconnects on a lost pong.
+// - 401 on any route → exit 66 (HelperExit.unauthorized; the supervisor respawns with a fresh token) — never a
+//   reconnect loop. `hello` / `bye{contract}` of another major → exit 65 (the supervisor rebuilds).
+// - POST /v1/intent → IntentResult; transport errors become `offline`, never a throw.
+// - Loopback only, no redirects, ephemeral session (no cache, cookies or proxy), header `x-bb-plugin-token`.
+// `bind(store:viewport:presence:)` wires the stream into the Store (messages, resync, connection → stale after
+// 5 s) and re-sends viewport and presence after every reconnect.
 
 /// URLs of the plugin's token routes, derived from the handshake `baseUrl`
 /// (`http://127.0.0.1:<port>/api/v1/plugins/domovoy/http`).
@@ -57,7 +64,7 @@ enum Backoff {
                       jitter: Double = Double.random(in: -1...1)) -> TimeInterval {
         if attempt == 0 && (wasHealthy || closeCode == serviceRestartCloseCode) { return fastRetry }
         let raw = min(cap, base * pow(2, Double(max(0, min(attempt, 16)))))
-        return max(0.1, raw * (1 + 0.2 * max(-1, min(1, jitter))))
+        return min(cap, max(0.1, raw * (1 + 0.2 * max(-1, min(1, jitter)))))
     }
 }
 
@@ -79,7 +86,8 @@ final class BridgeClient: IntentTransport {
     /// Build hash of this helper, sent in the client hello.
     var helperHash = "dev"
 
-    /// Every decoded server message except hello / bye / pong (handled here). Set to `store.handle`.
+    /// Every decoded server message except bye / pong (handled here): hello (after the contract check), snapshot,
+    /// patch, transient. Set to `store.handle` (or use `bind`).
     var onMessage: (ServerMessage) -> Void = { _ in }
     var onState: (SocketState) -> Void = { _ in }
     /// Geometry and hotkey report for the client hello.
@@ -98,8 +106,15 @@ final class BridgeClient: IntentTransport {
 
     private(set) var stats = Stats()
     private(set) var state: SocketState = .stopped {
-        didSet { if state != oldValue { onState(state) } }
+        didSet {
+            guard state != oldValue else { return }
+            onState(state)
+            for sink in stateSinks { sink(state) }
+        }
     }
+    /// Extra observers installed by `bind` (so the app's own `onState` / `onConnected` stay untouched).
+    private var stateSinks: [(SocketState) -> Void] = []
+    private var connectedSinks: [() -> Void] = []
 
     private var runTask: Task<Void, Never>?
     private var watchdogTask: Task<Void, Never>?
@@ -129,6 +144,30 @@ final class BridgeClient: IntentTransport {
         guard ProcessLifecycle.isLoopback(handshake.baseUrl),
               let endpoints = BridgeEndpoints(baseUrl: handshake.baseUrl) else { return nil }
         self.init(endpoints: endpoints, token: handshake.token)
+    }
+
+    // MARK: Wiring
+
+    /// Wires this client into the model (call once, before `start()`):
+    /// messages → `store.handle`; a rev gap → `resync`; socket up / down → `store.socket(up:)` (stale after 5 s);
+    /// after every (re)connect hello → the last viewport and presence again (the server forgot them).
+    /// Composes with `onState` / `onConnected`, which stay free for the app.
+    func bind(store: Store, viewport: ViewportReporter? = nil, presence: PresenceReporter? = nil) {
+        onMessage = { [weak self, weak store] message in
+            store?.handle(message)
+            if case .snapshot = message, self?.socket != nil, self?.state.isConnected == true {
+                store?.socket(up: true)
+            }
+        }
+        store.onResync = { [weak self] rev in self?.resync(from: rev) }
+        stateSinks.append { [weak store] state in
+            if !state.isConnected { store?.socket(up: false) }
+        }
+        connectedSinks.append { [weak viewport, weak presence] in
+            viewport?.resend()
+            presence?.resend()
+        }
+        store.socket(up: false)
     }
 
     // MARK: Lifecycle
@@ -200,7 +239,12 @@ final class BridgeClient: IntentTransport {
         lastMessageAt = Date()
         task.resume()
         startWatchdog(for: task)
+        let baselineDeadline = Task {
+            try? await Task.sleep(for: .seconds(Tokens.Timing.staleAfter))
+            if !Task.isCancelled { task.cancel(with: .goingAway, reason: nil) }
+        }
         defer {
+            baselineDeadline.cancel()
             watchdogTask?.cancel()
             watchdogTask = nil
             if socket === task { socket = nil }
@@ -211,12 +255,13 @@ final class BridgeClient: IntentTransport {
             while !Task.isCancelled {
                 let message = try await task.receive()
                 lastMessageAt = Date()
-                if !received {
-                    received = true
-                    state = .connected
-                    Log.info("bridge", "connected")
+                if let decoded = decode(message) {
+                    if case .snapshot = decoded, state.isConnected {
+                        received = true
+                        baselineDeadline.cancel()
+                    }
+                    handle(decoded, hasBaseline: received)
                 }
-                handle(message)
             }
             task.cancel(with: .goingAway, reason: nil)
             return Outcome(receivedMessages: received, closeCode: nil, error: nil)
@@ -234,12 +279,12 @@ final class BridgeClient: IntentTransport {
         }
     }
 
-    private func handle(_ message: URLSessionWebSocketTask.Message) {
+    private func decode(_ message: URLSessionWebSocketTask.Message) -> ServerMessage? {
         let data: Data
         switch message {
         case .string(let text): data = Data(text.utf8)
         case .data(let bytes): data = bytes
-        @unknown default: return
+        @unknown default: return nil
         }
         let decoded: ServerMessage
         do {
@@ -247,27 +292,35 @@ final class BridgeClient: IntentTransport {
         } catch {
             stats.decodeFailures += 1
             Log.warn("bridge", "undecodable message (\(data.count) bytes): \(Self.describe(error))")
-            return
+            return nil
         }
         stats.messages += 1
+        return decoded
+    }
+
+    private func handle(_ decoded: ServerMessage, hasBaseline: Bool) {
         switch decoded {
         case .hello(let hello):
             guard Contract.sameMajor(hello.contract) else {
                 onContractMismatch(hello.contract)
                 return
             }
+            state = .connected
+            Log.info("bridge", "connected")
+            onMessage(decoded)
             let (geometry, hotkey) = helloInfo()
             send(.hello(contract: Contract.id, helper: helperHash, geometry: geometry, hotkey: hotkey))
             stats.hellosSent += 1
             onConnected()
+            for sink in connectedSinks { sink() }
         case .bye(let reason):
-            if reason == .contract { onContractMismatch("bye") }
+            if reason == .contract { onContractMismatch("bye") } else { Log.info("bridge", "server said bye (\(reason.rawValue))") }
         case .pong:
             break
         case .unknown(let type):
             Log.debug("bridge", "ignoring unknown message type \(type)")
         case .snapshot, .patch, .transient:
-            onMessage(decoded)
+            if hasBaseline { onMessage(decoded) }
         }
     }
 
@@ -371,10 +424,11 @@ final class BridgeClient: IntentTransport {
                 markUnauthorized()
                 return .failed(code: .offline, message: "unauthorized")
             }
-            if let decoded = try? JSONDecoder().decode(IntentResult.self, from: data) { return decoded }
-            return (200..<300).contains(status)
-                ? .ok(IntentSuccess(flash: nil))
-                : .failed(code: .sdkError, message: "HTTP \(status)")
+            guard let decoded = try? JSONDecoder().decode(IntentResult.self, from: data),
+                  !decoded.isOK || (200..<300).contains(status) else {
+                return .failed(code: .sdkError, message: "HTTP \(status)")
+            }
+            return decoded
         } catch {
             return .failed(code: .offline, message: Self.describe(error))
         }
