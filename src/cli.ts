@@ -87,8 +87,6 @@ export interface CliDeps {
 
 /** Each doctor check answers within this (they run in parallel), so `doctor` stays far below 2 s. */
 const CHECK_BUDGET_MS = 900
-/** `rebuild` names the log of the hash it is about to build, if that is known this fast (P0-22: < 1 s). */
-const REBUILD_BUDGET_MS = 500
 
 function ago(lang: Lang, at: number | null, now: number): string {
   if (at === null) return lang === 'en' ? 'never' : 'никогда'
@@ -443,11 +441,7 @@ export function createCli(deps: CliDeps) {
         run: async () => {
           deps.control.request('rebuild')
           const paths = deps.nativePaths()
-          let path = paths === null ? '—' : `${paths.cacheDir}/build-<hash>.log`
-          if (paths !== null) {
-            const info = await budget(() => inspectBuild(paths), null, REBUILD_BUDGET_MS)
-            if (info !== null) path = buildLogPath(paths.cacheDir, info.hash)
-          }
+          const path = paths === null ? '—' : buildLogPath(paths.cacheDir, 'current')
           return { exitCode: 0, stdout: cliText(deps.lang(), 'cli.building', { path }) }
         },
       }),

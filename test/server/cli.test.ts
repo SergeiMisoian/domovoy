@@ -130,7 +130,7 @@ describe('CLI timing (P0-22: no handler > 2 s)', () => {
 describe('CLI copy', () => {
   it('rebuild prints the build log path; quiet / present confirm in Russian; English when the language is en', async () => {
     const t = await setup()
-    assert.match((await t.run(['rebuild'])).stdout ?? '', /^Собираю помощника… журнал: \/nonexistent\/cache\/build-.*\.log$/)
+    assert.equal((await t.run(['rebuild'])).stdout, 'Собираю помощника… журнал: /nonexistent/cache/build-current.log')
     assert.match((await t.run(['quiet', 'morning'])).stdout ?? '', /^Тишина до 09:00$/)
     assert.equal((await t.run(['quiet', 'off'])).stdout, 'Тишина выключена')
     assert.equal((await t.run(['present', 'on'])).stdout, 'Режим показа: тексты скрыты')

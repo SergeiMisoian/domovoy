@@ -4,8 +4,8 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { mkdir, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { DISPLAY_NAME, HELPER_BUNDLE_ID, HELPER_NAME } from '../shared/brand.ts'
 import { sortedSwiftFiles } from './paths.ts'
 
@@ -277,6 +277,10 @@ export async function ensureHelperBuilt(opts: BuildOptions): Promise<BuildResult
   const args = swiftcArgs(sources, tmpExecutable, join(opts.cacheDir, '.mcache'))
   const logLines = [`# ${new Date().toISOString()} build ${hash}`, `# ${compiler.split('\n')[0]}`, `$ xcrun ${args.join(' ')}`]
   try {
+    await writeFile(logPath, logLines.join('\n') + '\n')
+    const pendingLink = join(tmpDir, 'current.log')
+    await symlink(basename(logPath), pendingLink)
+    await rename(pendingLink, buildLogPath(opts.cacheDir, 'current'))
     if (sources.length === 0) throw new HelperBuildError('no Swift sources in native/Sources', hash, null)
     opts.log(`compiling ${sources.length} Swift file(s) for ${hash}`)
     try {
@@ -349,6 +353,7 @@ async function pruneCache(cacheDir: string, hash: string): Promise<void> {
   const now = Date.now()
   for (const entry of await readdir(cacheDir, { withFileTypes: true })) {
     if (entry.name === hash || entry.name === '.mcache') continue
+    if (entry.name === 'build-current.log' && entry.isSymbolicLink()) continue
     if (entry.isFile() && /^build-[0-9a-f]+\.log$/.test(entry.name)) continue
     if (entry.name.startsWith('.tmp-') && !isStaleScratch(entry.name, now)) continue
     await rm(join(cacheDir, entry.name), { recursive: true, force: true })

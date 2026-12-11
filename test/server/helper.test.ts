@@ -351,6 +351,7 @@ describe('ensureHelperBuilt + supervise (trivial Swift)', { skip: skipSwift ? `$
     assert.equal(build.cached, false)
     assert.ok(build.appPath.endsWith(`${build.hash}/${HELPER_NAME}.app`))
     assert.ok(existsSync(build.executable))
+    assert.equal(await readFile(join(cacheDir, 'build-current.log'), 'utf8'), await readFile(build.logPath, 'utf8'))
     const plist = await readFile(join(build.appPath, 'Contents', 'Info.plist'), 'utf8')
     for (const needle of [
       `<string>${HELPER_BUNDLE_ID}</string>`,
