@@ -198,7 +198,7 @@ private struct ScrollRegion: View {
                 .coordinateSpace(name: "deckScroll")
                 .scrollIndicators(.never)
                 .frame(height: height)
-                .onChange(of: selection) {
+                .onChange(of: selection, initial: true) {
                     guard let selection, let row = rows.first(where: { $0.selectId == selection }) else { return }
                     withAnimation(model.presenter.fastKeyRepeat || model.presenter.reduceMotion ? nil : Tokens.Motion.selection.animation) { proxy.scrollTo(row.id) }
                 }

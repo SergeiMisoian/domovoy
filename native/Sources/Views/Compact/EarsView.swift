@@ -1,17 +1,24 @@
+import AppKit
 import SwiftUI
 
-// D1 Ушки (SPEC §4.2): two static ears beside the hardware notch, one unit of the same width E.
-// Left «вам»: L1 oldest request kind + total (amber) > L2 failed roots (coral) > L3 unread done (mint glyph, white
-// count) > L4 Барон (BaronView) when only the right ear has content, or idle (`Presenter.showsIdleBaron`, dozing).
-// Right «работа»: R1 static ring + running families (white 62 %) > R2 hourglass when every running family is silent >
-// R3 empty, or R4 Барон when only the left ear is occupied (live, notch, showWork always, no quiet / fuel / fold).
-// Modifiers: Тишина (moon instead of the ring), the fuel line (2 pt bar, no extra width), Нет связи (glyphs at 40 %; the dashed rim is the stage's).
-// Nothing here loops: only numeric transitions and a 180 ms glyph cross-fade when a value changes.
+// D1 Ушки — «Барон на поводке» (SPEC §4.2 as amended by docs/BARON.md): two ears beside the hardware notch, one unit
+// of the same width E, and the leash under it.
+// Left: Барон (BaronView). His pose is the second layer of the signal; he is the way to the whole list.
+// Right: ONE sign and its number (`WorkSignal`), by priority — «×» no connection (no number) > the oldest request's
+// kind + requests (amber) > failed roots (coral) > unread results (mint ✓, white count; stays until read) > the
+// static ring + working families (white 62 %), the hourglass when every one of them is silent. The number is always
+// the count of exactly what the sign names. Signs differ by shape, not by colour.
+// Under the notch: the leash (LeashView) — thick strokes for threads pinned in bb, thin ones for background work.
+// Modifiers: Тишина (Барон sleeps, the moon instead of the ring), the fuel line (2 pt bar, no extra width), Нет связи
+// (Барон turns away at 40 %, the line is torn; the dashed rim is the stage's).
+// Nothing here loops. Reactions come from the snapshot's own facts (`Presenter.baronReaction`), each once: a request
+// → the head tilts towards the sign and one impulse runs along the leash; a result → two short ear lifts. A near
+// pointer moves the pupils only; the pointer on Барон is petting. Off with Тишина, Reduce Motion, Low Power,
+// presenting and no connection: the same picture, still.
 
 struct EarsView: View {
-    /// `showWork = hover` hides the right ear in D1 but not in the peek or the neck.
-    var showsWork = true
-    /// The toast's ✓ is landing in the left ear (matchedGeometry fold, §4.5).
+    let signal: WorkSignal
+    /// The toast's ✓ is landing in the right ear (matchedGeometry fold, §4.5).
     var foldGhost = false
     var namespace: Namespace.ID?
 
@@ -21,61 +28,98 @@ struct EarsView: View {
     @Environment(\.stageGeometry) private var geometry
     @Environment(\.earWidth) private var earWidth
     @Environment(\.stageAccessibility) private var a11y
-    @State private var displayedLeft: LeftEar?
+    var reaction: BaronReaction
 
     var body: some View {
-        let ears = store.ears
-        let right = showsWork ? ears.right : .none
-        // Hover opens the peek: that is the petting.
-        // Idle (`showsIdleBaron`): dozes in the left ear in .ears / .peek;
-        // the peek then drops its own Барон. Not over a landing ✓ in .ears.
-        // The calm peek seats its own Барон, so no ear Барон duplicates it.
-        // Only the left ear busy, right free and live: he sits on the right.
+        let stale = CompactEnv.isStale(store)
         let peeking = presenter.mode == .peek
         let earsOrPeek = presenter.mode == .ears || peeking
+        // The calm peek seats its own Барон unless he already idles in the ear.
         let calmPeek = peeking && store.peekRows().rows.isEmpty
         let idle = presenter.showsIdleBaron
-        let idleSits = idle && earsOrPeek && !(foldGhost && presenter.mode == .ears)
-        let baronSits = idleSits || ((right != .none || ears.quiet) && !calmPeek)
-        let still = CompactEnv.isStale(store) || ears.quiet || store.snap.state.presenting
-        let mood: BaronView.Mood = (ears.quiet || (idle && !peeking))
-            ? .dozing
-            : ((peeking && !still) ? .petted : .calm)
-        let flaps = !still && !CompactEnv.reduceMotion(a11y, presenter) && !a11y.lowPower
-        let fuelLit = ears.fuel.map { $0 != .unknown } ?? false
-        let baronRight = ears.left != .none && right == .none && !ears.quiet && !fuelLit && !foldGhost
-            && earsOrPeek && !calmPeek && store.settings.showWork == .always
-            && store.hasSnapshot && store.conn.isLive && geometry.hasNotch
-            && !presenter.away && !store.presenting
+        let baronSits = (idle && earsOrPeek) || (!signal.isEmpty && !calmPeek)
+        let lively = Self.lively(store: store, presenter: presenter, a11y: a11y)
+        let pointer = lively ? presenter.pointerAt : nil
+        let seat = Self.baronSeat(geometry: geometry, ear: earWidth)
+        let petted = pointer.map { seat.contains($0) } ?? false
+        let pose = BaronPose.make(for: signal, idle: idle, attentive: lively && (peeking || pointer != nil),
+                                  petted: petted)
+        let band = signal.leash.isEmpty ? 0 : Tokens.Leash.band
         HStack(spacing: 0) {
             Spacer(minLength: 0)
-            EarLeftContent(left: displayedLeft ?? ears.left, rightHasContent: baronSits, foldGhost: foldGhost,
-                           namespace: namespace, baron: mood,
-                           baronFlaps: flaps)
-                .padding(.trailing, Tokens.Geometry.earInsetNotch)
-                .frame(width: earWidth, height: geometry.notch.height, alignment: .trailing)
+            ZStack {
+                if baronSits {
+                    BaronView(pose: pose, size: BaronView.earSize,
+                              look: Self.look(from: CGPoint(x: seat.midX, y: seat.midY), to: pointer),
+                              flapSerial: reaction.result, nudgeSerial: reaction.request,
+                              lively: lively, frozen: presenter.baronFrame)
+                        .transition(.opacity.animation(.easeOut(duration: Tokens.Motion.glyphCrossfade)))
+                }
+            }
+            .padding(.trailing, Tokens.Geometry.earInsetNotch)
+            .frame(width: earWidth, height: geometry.notch.height, alignment: .trailing)
+            .opacity(stale ? 0.4 : 1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(strings.t("a11y.baron"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { presenter.clickCompact(.baron) }
             Color.clear.frame(width: geometry.notch.width, height: geometry.notch.height)
-            EarRightContent(right: right, quiet: ears.quiet, baron: baronRight ? mood : nil, baronFlaps: flaps)
+                .accessibilityHidden(true)
+            SignContent(signal: signal, foldGhost: foldGhost, namespace: namespace)
                 .padding(.leading, Tokens.Geometry.earInsetNotch)
                 .frame(width: earWidth, height: geometry.notch.height, alignment: .leading)
-                .overlay(alignment: .top) { fuelLine(ears.fuel) }
+                .overlay(alignment: .top) { fuelLine(store.ears.fuel) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Self.accessibilityLabel(store: store, strings: strings))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { presenter.clickCompact(.status) }
             Spacer(minLength: 0)
         }
         .frame(width: Tokens.Geometry.stageWidth, height: geometry.notch.height)
-        .opacity(CompactEnv.isStale(store) ? 0.4 : 1)
-        .onChange(of: ears.left, initial: true) { _, value in
-            if !presenter.nod.atBottom && !foldGhost { displayedLeft = value }
+        .overlay(alignment: .top) {
+            if !signal.leash.isEmpty {
+                LeashView(leash: signal.leash, width: geometry.notch.width - 2 * Tokens.Leash.sideInset,
+                          hovered: presenter.hoveredLeashId, pulseSerial: reaction.request,
+                          requestFamilyId: reaction.requestFamilyId, lively: lively, frozenPulse: presenter.baronFrame?.pulse)
+                    .opacity(stale ? 0.6 : 1)
+                    .offset(y: geometry.notch.height)
+                    .transition(.opacity.animation(.easeOut(duration: Tokens.Motion.glyphCrossfade)))
+            }
         }
-        .onChange(of: presenter.nod.atBottom) { _, dipping in
-            if !dipping { displayedLeft = store.ears.left }
+        // While a neck surface is up the stage takes the mouse: the ears stay full-size targets there too.
+        .overlay(alignment: .top) {
+            Color.clear
+                .frame(width: geometry.notch.width + 2 * earWidth, height: geometry.notch.height + band)
+                .contentShape(Rectangle())
+                .gesture(SpatialTapGesture().onEnded { tap in
+                    let x = geometry.stageCx - geometry.notch.width / 2 - earWidth + tap.location.x
+                    let zone = CompactZone.at(CGPoint(x: x, y: tap.location.y), geometry: geometry, leash: signal.leash)
+                    presenter.clickCompact(zone, command: NSEvent.modifierFlags.contains(.command))
+                })
+                .accessibilityHidden(true)
         }
-        .onChange(of: foldGhost) { _, flying in
-            if !flying { displayedLeft = store.ears.left }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.accessibilityLabel(store: store, strings: strings))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { presenter.clickEars() }
+    }
+
+    /// Reactions may move: connected, not Тишина / presenting, no Reduce Motion, no Low Power.
+    @MainActor
+    static func lively(store: Store, presenter: Presenter, a11y: StageAccessibility) -> Bool {
+        !presenter.away && store.conn.isLive && !store.ears.quiet && store.quietUntil == nil && !store.state.presenting
+            && !CompactEnv.reduceMotion(a11y, presenter) && !a11y.lowPower
+    }
+
+    /// Барон's ear in stage coordinates: the pointer on it is petting; its centre is where his eyes are.
+    static func baronSeat(geometry g: StageGeometry, ear E: CGFloat) -> CGRect {
+        CGRect(x: g.stageCx - g.notch.width / 2 - E, y: 0, width: E, height: g.notch.height)
+    }
+
+    /// The pupils' direction towards the pointer, −1 … 1 per axis; full at `Tokens.Baron.gazeFull` pt and beyond.
+    static func look(from eye: CGPoint, to pointer: CGPoint?) -> CGSize? {
+        guard let pointer else { return nil }
+        let dx = pointer.x - eye.x, dy = pointer.y - eye.y
+        let distance = (dx * dx + dy * dy).squareRoot()
+        guard distance > 0.5 else { return .zero }
+        let k = min(1, distance / Tokens.Baron.gazeFull) / distance
+        return CGSize(width: dx * k, height: dy * k)
     }
 
     /// 2 pt bar at y = N.h − 4, width E − 12, radius 1; amber ≥ 85 %, coral ≥ 95 %. Adds no width.
@@ -91,7 +135,7 @@ struct EarsView: View {
         }
     }
 
-    // MARK: VoiceOver (§7.9): «Домовой: 2 запроса ждут ответа; в работе 3 треда»
+    // MARK: VoiceOver (§7.9): «Домовой: 2 запроса ждут ответа; в работе 3 треда; закреплённых в работе: 1»
 
     @MainActor
     static func accessibilityLabel(store: Store, strings: Strings) -> String {
@@ -103,95 +147,71 @@ struct EarsView: View {
     }
 }
 
-// MARK: - Left «вам» (shared by the ears and the capsule)
+// MARK: - The sign and its number (shared by the right ear and the capsule)
 
-struct EarLeftContent: View {
-    let left: LeftEar
-    var rightHasContent: Bool
+struct SignContent: View {
+    let signal: WorkSignal
     var foldGhost = false
     var namespace: Namespace.ID?
-    /// L4: Барон's pose and whether petting may flap his ears.
-    var baron: BaronView.Mood = .calm
-    var baronFlaps = false
 
     var body: some View {
         HStack(spacing: Tokens.Geometry.earGlyphGap) {
-            switch left {
-            case .needs(let glyph, let n):
-                glyphSlot(Tokens.State.request(glyph).symbol ?? "", color: Tokens.Palette.amber, isDone: false)
-                EarCount(n: n, color: Tokens.Palette.amber)
-            case .failed(let n):
-                glyphSlot(Tokens.State.failed.symbol ?? "", color: Tokens.Palette.coral, isDone: false)
-                EarCount(n: n, color: Tokens.Palette.coral)
-            case .done(let n):
-                glyphSlot(Tokens.State.done.symbol ?? "", color: Tokens.Palette.mint, isDone: true)
-                EarCount(n: n, color: Tokens.Palette.work)
+            switch signal.sign {
+            case .offline:
+                glyphSlot(Tokens.Sign.offline, color: Tokens.Palette.work, isResult: false)
+            case .request(let kind):
+                glyphSlot(Tokens.Sign.request(kind), color: Tokens.Palette.amber, isResult: false)
+                EarCount(n: signal.count ?? 0, color: Tokens.Palette.amber)
+            case .failed:
+                glyphSlot(Tokens.Sign.failed, color: Tokens.Palette.coral, isResult: false)
+                EarCount(n: signal.count ?? 0, color: Tokens.Palette.coral)
+            case .result:
+                glyphSlot(Tokens.Sign.result, color: Tokens.Palette.mint, isResult: true)
+                EarCount(n: signal.count ?? 0, color: Tokens.Palette.work)
                     .offset(y: foldGhost ? -1 : 0)
                     .animation(.easeOut(duration: Tokens.Motion.counts), value: foldGhost)
+            case .work(let progress):
+                ZStack {
+                    if signal.quiet { moon } else { CompactRing(progress: progress).transition(.opacity) }
+                    ghost
+                }
+                EarCount(n: signal.count ?? 0, color: Tokens.Palette.work)
+            case .stalled:
+                ZStack {
+                    if signal.quiet { moon } else { EarGlyph(symbol: Tokens.Sign.stalled, color: Tokens.Palette.work) }
+                    ghost
+                }
+                EarCount(n: signal.count ?? 0, color: Tokens.Palette.work)
             case .none:
                 ZStack {
-                    if rightHasContent {
-                        BaronView(mood: baron, size: BaronView.earSize, flaps: baronFlaps)
-                            .transition(.opacity.animation(.easeOut(duration: Tokens.Motion.glyphCrossfade)))
-                    }
+                    if signal.quiet { moon }
                     ghost
                 }
             }
         }
         .fixedSize()
+        .animation(.easeOut(duration: Tokens.Motion.glyphCrossfade), value: signal.quiet)
     }
 
-    private func glyphSlot(_ symbol: String, color: Tokens.RGBA, isDone: Bool) -> some View {
+    private func glyphSlot(_ symbol: String, color: Tokens.RGBA, isResult: Bool) -> some View {
         ZStack {
             EarGlyph(symbol: symbol, color: color)
                 .id(symbol)
                 .transition(.opacity.animation(.easeOut(duration: Tokens.Motion.glyphCrossfade)))
-            if !isDone { ghost }
+            if !isResult { ghost }
         }
-        .modifier(FoldTarget(active: foldGhost && isDone, namespace: namespace))
+        .modifier(FoldTarget(active: foldGhost && isResult, namespace: namespace))
         .animation(.easeOut(duration: Tokens.Motion.glyphCrossfade), value: symbol)
     }
 
-    /// The ✓ that flew in from the toast; lands on the real ✓ when L3 shows, else fades on top of the ear.
+    /// The ✓ that flew in from the toast; lands on the real ✓ when the sign is the result, else fades on top.
     @ViewBuilder private var ghost: some View {
         if foldGhost, let namespace {
-            EarGlyph(symbol: Tokens.State.done.symbol ?? "", color: Tokens.Palette.mint)
+            EarGlyph(symbol: Tokens.Sign.result, color: Tokens.Palette.mint)
                 .matchedGeometryEffect(id: CompactMetric.foldCheckID, in: namespace)
                 .animation(Tokens.Motion.toastFold.animation, value: foldGhost)
                 .transition(.opacity.animation(.easeOut(duration: Tokens.Motion.glyphCrossfade)))
         }
-    }
-}
-
-// MARK: - Right «работа»
-
-struct EarRightContent: View {
-    let right: RightEar
-    let quiet: Bool
-    /// R4: Барон in the free right ear while only the left one is occupied (mirrors L4 beside the notch).
-    var baron: BaronView.Mood?
-    var baronFlaps = false
-
-    var body: some View {
-        HStack(spacing: Tokens.Geometry.earGlyphGap) {
-            switch right {
-            case .work(let n, let progress):
-                if quiet { moon } else { CompactRing(progress: progress).transition(.opacity) }
-                EarCount(n: n, color: Tokens.Palette.work)
-            case .stalled(let n):
-                if quiet { moon } else { EarGlyph(symbol: Tokens.State.stalled.symbol ?? "hourglass", color: Tokens.Palette.work) }
-                EarCount(n: n, color: Tokens.Palette.work)
-            case .none:
-                if quiet {
-                    moon
-                } else if let baron {
-                    BaronView(mood: baron, size: BaronView.earSize, flaps: baronFlaps)
-                        .transition(.opacity.animation(.easeOut(duration: Tokens.Motion.glyphCrossfade)))
-                }
-            }
-        }
-        .fixedSize()
-        .animation(.easeOut(duration: Tokens.Motion.glyphCrossfade), value: quiet)
     }
 
     private var moon: some View {

@@ -147,7 +147,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
 
         bridge.helloInfo = { [weak self] in
             guard let self else { return (nil, nil) }
-            return (self.geometry.report(ear: StageLayout.earWidth(for: self.store.snap.ears)), HotKeyCenter.shared.report)
+            return (self.geometry.report(ear: StageLayout.earWidth(for: self.store)), HotKeyCenter.shared.report)
         }
         store.onTransient = { [weak self] transient in self?.transient(transient) }
         store.onFactsChanged = { [weak self] in self?.factsChanged() }

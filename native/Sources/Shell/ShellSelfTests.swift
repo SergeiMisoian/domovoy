@@ -218,7 +218,9 @@ final class ShellLayoutSuite: ClientSuite {
         t.equal(presenter.contentHeight(for: .peek), 0, "heights are kept per presentation")
         presenter.showNodFrame(NodState(dip: 3, glint: 0.2, tint: .amber, serial: 1))
         t.equal(StageLayout.spec(for: .nod, geometry: g, ear: 28, content: 0, store: store, presenter: presenter).height,
-                g.notch.height + 3, "the nod spec follows the presenter's dip")
+                g.notch.height + 3 + StageLayout.leashBand(store: store),
+                "the nod spec follows the presenter's dip (over the leash band while work is in flight)")
+        t.equal(StageLayout.leashBand(store: store), Tokens.Leash.band, "the busy fixture has work in flight: the band shows")
         if let plan = busy.requests.first(where: { $0.kind == .plan }) {
             t.equal(StageLayout.spec(for: .card(.request(plan.id)), geometry: g, ear: 28, content: 300, store: store,
                                      presenter: presenter).bodyW, 640, "plan card 640 wide")
@@ -237,8 +239,8 @@ final class ShellLayoutSuite: ClientSuite {
         t.equal(StageLayout.rim(for: .panel(lane: .all, selection: nil), store: store, increaseContrast: true),
                 Tokens.Rim.highContrast, "Increase Contrast: white 30 %")
         t.equal(StageLayout.rim(for: .ears, store: store, increaseContrast: false).a, 0, "ears: no rim")
-        t.equal(StageLayout.hotZoneEar(for: .dormant, ears: busy.ears), 0, "dormant hot zone has no ears")
-        t.check(StageLayout.estimatedCapsuleWidth(for: busy.ears) >= 44 && StageLayout.estimatedCapsuleWidth(for: busy.ears) <= 240,
+        t.equal(StageLayout.hotZoneEar(for: .dormant, store: store), 0, "dormant hot zone has no ears")
+        t.check(StageLayout.estimatedCapsuleWidth(for: store) >= 44 && StageLayout.estimatedCapsuleWidth(for: store) <= 240,
                 "capsule width estimate within 44…240")
     }
 }

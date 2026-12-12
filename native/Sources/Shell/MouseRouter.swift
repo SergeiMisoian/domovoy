@@ -22,6 +22,9 @@ final class MouseRouter {
     var shapeContains: (CGPoint) -> Bool = { _ in false }
 
     var onInside: (Bool) -> Void = { _ in }
+    /// Every sample while the pointer is inside (global AppKit coordinates), then `nil` once when it leaves.
+    /// Барон's pupils and the leash highlight follow it; no monitor or timer is added for this.
+    var onPoint: (CGPoint?) -> Void = { _ in }
     var onDwell: () -> Void = {}
     var onLeft: () -> Void = {}
     var onShapeInside: (Bool) -> Void = { _ in }
@@ -86,8 +89,12 @@ final class MouseRouter {
                 }
             }
             onInside(isInside)
+            if !isInside { onPoint(nil) }
         }
-        if inside { considerDwell() }
+        if inside {
+            onPoint(point)
+            considerDwell()
+        }
     }
 
     private func considerDwell() {
@@ -132,6 +139,7 @@ final class MouseRouter {
         if inside {
             inside = false
             onInside(false)
+            onPoint(nil)
         }
     }
 

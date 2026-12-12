@@ -85,8 +85,12 @@ final class StageCoordinator {
             }
         }
         hotZone.view.onPointer = { [weak self] point in MainActor.assumeIsolated { self?.mouse.pointer(at: point) } }
-        hotZone.view.onClick = { event in
-            MainActor.assumeIsolated { presenter.clickEars(command: event.modifierFlags.contains(.command)) }
+        hotZone.view.onClick = { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let command = event.modifierFlags.contains(.command)
+                presenter.clickCompact(self.zone(at: NSEvent.mouseLocation) ?? .notch, command: command)
+            }
         }
         hotZone.view.onRightClick = { [weak self] event in
             MainActor.assumeIsolated {
@@ -95,6 +99,10 @@ final class StageCoordinator {
             }
         }
         mouse.onInside = { presenter.pointer(inside: $0) }
+        mouse.onPoint = { [weak self] point in
+            guard let self else { return }
+            presenter.pointerMoved(point.map { self.geometry.stagePoint($0) }, zone: point.flatMap { self.zone(at: $0) })
+        }
         mouse.onDwell = { presenter.hoverDwell() }
         mouse.onLeft = { presenter.hoverLeft() }
         mouse.onOutsideClick = { presenter.outsideClick() }
@@ -103,6 +111,19 @@ final class StageCoordinator {
             self.stage?.setInteractive(inside)
         }
         presenter.onTransition = { [weak self] _, _ in self?.refresh() }
+    }
+
+    /// The part of the compact surface at a global point: the ears and the leash on a notch, the two halves of the
+    /// capsule without one. nil while another surface is open (its own views take the clicks).
+    private func zone(at global: CGPoint) -> CompactZone? {
+        guard presenter.mode.isCompact || presenter.mode == .peek, mouse.hotZone?.contains(global) == true else { return nil }
+        let point = geometry.stagePoint(global)
+        if geometry.hasNotch {
+            let leash = presenter.mode.signal(in: store).leash
+            return CompactZone.at(point, geometry: geometry, leash: leash)
+        }
+        let spec = StageLayout.capsuleSpec(geometry: geometry, store: store, presenter: presenter)
+        return CapsuleView.zone(atX: point.x - (geometry.stageCx - spec.bodyW / 2))
     }
 
     /// Screens changed (debounced by SystemObservers): rebuild the geometry, move the stage once.
@@ -156,14 +177,13 @@ final class StageCoordinator {
             return
         }
         let mode = presenter.mode
-        let ears = store.snap.ears
         let g = geometry
 
         var capsuleWidth: CGFloat?
         if !g.hasNotch, presenter.capsuleVisible {
             capsuleWidth = StageLayout.capsuleSpec(geometry: g, store: store, presenter: presenter).bodyW
         }
-        let zone = g.hotZone(ear: StageLayout.hotZoneEar(for: mode, ears: ears), capsuleWidth: capsuleWidth)
+        let zone = g.hotZone(ear: StageLayout.hotZoneEar(for: mode, store: store), capsuleWidth: capsuleWidth)
         hotZone.setFrame(zone)
         mouse.hotZone = zone
 
@@ -249,6 +269,7 @@ final class StageCoordinator {
     private func observe() {
         withObservationTracking {
             _ = store.snap.ears
+            _ = store.signal
             _ = store.snap.requests.count
             _ = store.conn
             _ = presenter.armed

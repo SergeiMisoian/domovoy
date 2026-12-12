@@ -6,6 +6,8 @@ import SwiftUI
 // Footer while the fuel line is lit: «Лимит Codex: неделя 91 % · сброс 17 дек.» (plus «Тишина до 09:00» in quiet).
 // Offline: the banner «Нет связи с bb — данные от 17:40». Nothing to show: Барон and «Всё спокойно»
 // (idle, `showsIdleBaron`: only the text — Барон stays in the left ear).
+// The leash: the thread whose stroke the pointer is on is always among the rows, lit, so the 1–2 pt line names its
+// thread here; a thread pinned in bb carries the pin beside its age.
 // The peek never opens bb, never marks read, never takes focus; clicks: a request / failure / done row → its card,
 // a running row or the background → the panel with that row selected; ⌘-click → open in bb. The shell reports the
 // peek's viewport (StageCoordinator).
@@ -20,7 +22,8 @@ struct PeekView: View {
     @Environment(\.viewportReporter) private var viewport
 
     var body: some View {
-        let peek = store.peekRows()
+        let pointed = presenter.hoveredLeashId
+        let peek = Self.rows(store.peekRows(), keeping: pointed, store: store)
         let ink = CompactInk(increaseContrast: a11y.increaseContrast)
         let now = CompactEnv.now(store)
         VStack(alignment: .leading, spacing: 0) {
@@ -32,7 +35,8 @@ struct PeekView: View {
             }
             if peek.rows.isEmpty { calm(ink) }
             ForEach(Array(peek.rows.enumerated()), id: \.element.id) { offset, row in
-                PeekRowView(row: row, now: now, onTap: { tap(row) }, onOpen: { tap(row, command: true) })
+                PeekRowView(row: row, now: now, pointed: Self.familyId(row) == pointed,
+                            onTap: { tap(row) }, onOpen: { tap(row, command: true) })
                     .modifier(PeekStagger(index: offset, reduceMotion: CompactEnv.reduceMotion(a11y, presenter)
                                             || a11y.lowPower))
             }
@@ -58,6 +62,28 @@ struct PeekView: View {
             })
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// The family a row belongs to (a request row: the asking thread's family).
+    static func familyId(_ row: PeekRow) -> String {
+        switch row {
+        case .request(let request): return request.familyId
+        case .family(let family): return family.id
+        }
+    }
+
+    /// The peek's rows with the pointed thread among them: when its row did not make the cut it takes the last place.
+    @MainActor
+    static func rows(_ peek: PeekRows, keeping id: String?, store: Store) -> PeekRows {
+        guard let id, let family = store.family(id), !peek.rows.isEmpty,
+              !peek.rows.contains(where: { familyId($0) == id }) else { return peek }
+        var rows = peek.rows
+        if family.lane == .needs, let request = store.requestTarget(forFamily: id) {
+            rows[rows.count - 1] = .request(request)
+        } else {
+            rows[rows.count - 1] = .family(family)
+        }
+        return PeekRows(rows: rows, more: peek.more)
     }
 
     private func tap(_ row: PeekRow, command: Bool = false) {
@@ -106,7 +132,7 @@ struct PeekView: View {
                 Color.clear.frame(width: CompactMetric.gutter)
             } else {
                 PeekBaron(dozing: store.snap.ears.quiet,
-                          reacts: !CompactEnv.isStale(store) && !store.snap.state.presenting,
+                          reacts: EarsView.lively(store: store, presenter: presenter, a11y: a11y),
                           flaps: !CompactEnv.reduceMotion(a11y, presenter) && !a11y.lowPower)
                     .frame(width: CompactMetric.gutter)
             }
@@ -213,6 +239,8 @@ private struct PeekBaron: View {
 private struct PeekRowView: View {
     let row: PeekRow
     let now: Date
+    /// The pointer is on this thread's stroke of the leash.
+    var pointed = false
     let onTap: () -> Void
     let onOpen: () -> Void
 
@@ -232,15 +260,23 @@ private struct PeekRowView: View {
         CompactSummary(title: title, detail: status.text, mono: status.mono, outbound: status.outbound) {
             glyph
         } metadata: {
-            Text(age)
-                .compactStyle(Tokens.Typography.age)
-                .foregroundStyle(ink.tertiary)
+            HStack(spacing: 4) {
+                if isPinned {
+                    Image(systemName: Tokens.Symbol.pin)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(ink.tertiary)
+                        .accessibilityHidden(true)
+                }
+                Text(age)
+                    .compactStyle(Tokens.Typography.age)
+                    .foregroundStyle(ink.tertiary)
+            }
         }
         .padding(.horizontal, CompactMetric.peekRowPadding)
         .background {
             RoundedRectangle(cornerRadius: CompactMetric.rowRadius, style: .continuous)
                 .fill(Tokens.Palette.fillRow.color)
-                .opacity(hovered ? 1 : 0)
+                .opacity(hovered || pointed ? 1 : 0)
         }
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
@@ -276,11 +312,20 @@ private struct PeekRowView: View {
         return Double(rollup.done) / Double(rollup.total)
     }
 
+    /// Pinned in bb (the thick stroke of the leash).
+    private var isPinned: Bool {
+        store.family(PeekView.familyId(row))?.pinned ?? false
+    }
+
     private var title: String {
+        let title: Title
+        let project: ProjectRef
         switch row {
-        case .request(let r): return Format.title(r.title, project: r.project, presenting: presenting, lang: lang)
-        case .family(let f): return Format.title(f.title, project: f.project, presenting: presenting, lang: lang)
+        case .request(let r): (title, project) = (r.title, r.project)
+        case .family(let f): (title, project) = (f.title, f.project)
         }
+        let name = Format.title(title, project: project, presenting: presenting, lang: lang)
+        return pointed && !presenting ? "\(name) · \(project.name)" : name
     }
 
     /// The question, the command (mono), the plan / form line, the failure reason, «Сейчас» (+ the roll-up) or Итог.
@@ -357,7 +402,8 @@ private struct PeekRowView: View {
             project = f.project.name
             state = strings.t(Tokens.State.family(f.state).key, ["n": 1])
         }
-        return [title, project, state, status, age].filter { !$0.isEmpty }.joined(separator: ", ")
+        let pin = isPinned ? strings.t("peek.pinned") : ""
+        return [title, pointed && !presenting ? "" : project, state, status, pin, age].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
