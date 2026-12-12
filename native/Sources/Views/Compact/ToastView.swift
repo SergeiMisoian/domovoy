@@ -3,11 +3,10 @@ import SwiftUI
 
 // D4 Итог (SPEC §4.5): a root or a whole family settled; the server batches completions within 20 s.
 // Single results put facts and actions on the same baseline. Batches follow the peek layout.
-// A click on the body opens the Result card. On exit the ✓ travels to the left ear (matchedGeometry in StageRoot).
+// A click on the body opens the Result card.
 
 struct ToastView: View {
     let transientId: String
-    var namespace: Namespace.ID?
 
     @Environment(Store.self) private var store
     @Environment(Presenter.self) private var presenter
@@ -44,8 +43,7 @@ struct ToastView: View {
         return VStack(alignment: .leading, spacing: 0) {
             NeckHeader(symbol: Tokens.State.done.symbol ?? "", color: Tokens.Palette.mint, word: strings.t("toast.done"),
                        tag: presenting ? nil : item.title.tag,
-                       title: CompactCopy.title(item.title, project: project, presenting: presenting, strings: strings),
-                       glyphID: CompactMetric.foldCheckID, namespace: namespace) {
+                       title: CompactCopy.title(item.title, project: project, presenting: presenting, strings: strings)) {
                 if presenting { CompactPresentingMark() }
             }
             .accessibilityElement(children: .combine)
@@ -131,8 +129,7 @@ struct ToastView: View {
     private func batch(_ items: [ToastItem], total: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             NeckHeader(symbol: Tokens.State.done.symbol ?? "", color: Tokens.Palette.mint,
-                       word: strings.t("toast.batch", ["n": total]), title: "",
-                       glyphID: CompactMetric.foldCheckID, namespace: namespace) {
+                       word: strings.t("toast.batch", ["n": total]), title: "") {
                 if presenting { CompactPresentingMark() }
             }
             .accessibilityElement(children: .combine)

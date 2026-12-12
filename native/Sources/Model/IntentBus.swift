@@ -194,6 +194,7 @@ final class IntentBus: IntentSending {
 
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let transport: IntentTransport
+    var isDryRun: Bool { transport is DryRunTransport }
     @ObservationIgnored private var cancelled: Set<UUID> = []
     @ObservationIgnored private var holdTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var settled: [String: Date] = [:]

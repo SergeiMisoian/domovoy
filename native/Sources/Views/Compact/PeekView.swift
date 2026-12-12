@@ -4,10 +4,7 @@ import SwiftUI
 // D5 Взгляд (§4.6). Up to three rows, ordered by store.peekRows().
 // The title shares its baseline with the age; the second line is reserved for the status.
 // Footer while the fuel line is lit: «Лимит Codex: неделя 91 % · сброс 17 дек.» (plus «Тишина до 09:00» in quiet).
-// Offline: the banner «Нет связи с bb — данные от 17:40». Nothing to show: Барон and «Всё спокойно»
-// (idle, `showsIdleBaron`: only the text — Барон stays in the left ear).
-// The leash: the thread whose stroke the pointer is on is always among the rows, lit, so the 1–2 pt line names its
-// thread here; a thread pinned in bb carries the pin beside its age.
+// The strip under the pointer always gets a named row, even outside the first three or the ranked root window.
 // The peek never opens bb, never marks read, never takes focus; clicks: a request / failure / done row → its card,
 // a running row or the background → the panel with that row selected; ⌘-click → open in bb. The shell reports the
 // peek's viewport (StageCoordinator).
@@ -22,7 +19,7 @@ struct PeekView: View {
     @Environment(\.viewportReporter) private var viewport
 
     var body: some View {
-        let pointed = presenter.hoveredLeashId
+        let pointed = presenter.pointedID.flatMap(store.signal.strip)
         let peek = Self.rows(store.peekRows(), keeping: pointed, store: store)
         let ink = CompactInk(increaseContrast: a11y.increaseContrast)
         let now = CompactEnv.now(store)
@@ -35,7 +32,7 @@ struct PeekView: View {
             }
             if peek.rows.isEmpty { calm(ink) }
             ForEach(Array(peek.rows.enumerated()), id: \.element.id) { offset, row in
-                PeekRowView(row: row, now: now, pointed: Self.familyId(row) == pointed,
+                PeekRowView(row: row, now: now, pointed: row.id == pointed?.rowID,
                             onTap: { tap(row) }, onOpen: { tap(row, command: true) })
                     .modifier(PeekStagger(index: offset, reduceMotion: CompactEnv.reduceMotion(a11y, presenter)
                                             || a11y.lowPower))
@@ -74,15 +71,15 @@ struct PeekView: View {
 
     /// The peek's rows with the pointed thread among them: when its row did not make the cut it takes the last place.
     @MainActor
-    static func rows(_ peek: PeekRows, keeping id: String?, store: Store) -> PeekRows {
-        guard let id, let family = store.family(id), !peek.rows.isEmpty,
-              !peek.rows.contains(where: { familyId($0) == id }) else { return peek }
+    static func rows(_ peek: PeekRows, keeping strip: ThreadStrip?, store: Store) -> PeekRows {
+        guard let strip, !peek.rows.contains(where: { $0.id == strip.rowID }) else { return peek }
+        let row: PeekRow
+        if let request = strip.requestID.flatMap(store.request) { row = .request(request) }
+        else if let family = store.family(strip.id) { row = .family(family) }
+        else { return peek }
         var rows = peek.rows
-        if family.lane == .needs, let request = store.requestTarget(forFamily: id) {
-            rows[rows.count - 1] = .request(request)
-        } else {
-            rows[rows.count - 1] = .family(family)
-        }
+        if rows.count == Tokens.Geometry.peekMaxRows { rows.removeLast() }
+        rows.append(row)
         return PeekRows(rows: rows, more: peek.more)
     }
 
@@ -127,15 +124,7 @@ struct PeekView: View {
 
     private func calm(_ ink: CompactInk) -> some View {
         HStack(spacing: 0) {
-            // Idle: Барон already sits (petted) in the left ear, so the gutter stays empty and the text keeps its column.
-            if presenter.showsIdleBaron {
-                Color.clear.frame(width: CompactMetric.gutter)
-            } else {
-                PeekBaron(dozing: store.snap.ears.quiet,
-                          reacts: EarsView.lively(store: store, presenter: presenter, a11y: a11y),
-                          flaps: !CompactEnv.reduceMotion(a11y, presenter) && !a11y.lowPower)
-                    .frame(width: CompactMetric.gutter)
-            }
+            Color.clear.frame(width: CompactMetric.gutter)
             Text(strings.t("band.calm"))
                 .compactStyle(Tokens.Typography.memberTitle)
                 .foregroundStyle(ink.tertiary)
@@ -215,31 +204,12 @@ struct PeekView: View {
     }
 }
 
-// MARK: - Барон in the calm peek
-
-/// Larger than the gutter (centred on it, overflowing into the 6 pt row padding and the 8 pt gap, never the text)
-/// so he can be petted: the pointer over him squints, smiles and flaps the ears once; leaving brings the calm face.
-private struct PeekBaron: View {
-    var dozing: Bool
-    var reacts: Bool
-    var flaps: Bool
-
-    @State private var petted = false
-
-    var body: some View {
-        BaronView(mood: dozing ? .dozing : (petted && reacts ? .petted : .calm),
-                  size: min(BaronView.peekSize, Tokens.Geometry.peekRowHeight), flaps: flaps && reacts)
-            .contentShape(Rectangle())
-            .onHover { petted = $0 }
-    }
-}
-
 // MARK: - One row
 
 private struct PeekRowView: View {
     let row: PeekRow
     let now: Date
-    /// The pointer is on this thread's stroke of the leash.
+    /// The pointer is on this thread's strip.
     var pointed = false
     let onTap: () -> Void
     let onOpen: () -> Void
@@ -257,7 +227,7 @@ private struct PeekRowView: View {
     var body: some View {
         let ink = CompactInk(increaseContrast: a11y.increaseContrast)
         let status = self.status
-        CompactSummary(title: title, detail: status.text, mono: status.mono, outbound: status.outbound) {
+        CompactSummary(title: title, detail: detail(status.text), mono: status.mono, outbound: status.outbound) {
             glyph
         } metadata: {
             HStack(spacing: 4) {
@@ -312,7 +282,7 @@ private struct PeekRowView: View {
         return Double(rollup.done) / Double(rollup.total)
     }
 
-    /// Pinned in bb (the thick stroke of the leash).
+    /// Pinned in bb.
     private var isPinned: Bool {
         store.family(PeekView.familyId(row))?.pinned ?? false
     }
@@ -326,6 +296,25 @@ private struct PeekRowView: View {
         }
         let name = Format.title(title, project: project, presenting: presenting, lang: lang)
         return pointed && !presenting ? "\(name) · \(project.name)" : name
+    }
+
+    /// Colour is supplementary. Keep the state first so it survives truncation; never unmask the body.
+    private func detail(_ status: String) -> String {
+        guard !presenting else { return status }
+        let word = stateWord
+        return status.isEmpty || status == word ? word : word + " · " + status
+    }
+
+    private var stateWord: String {
+        switch row {
+        case .request(let request): return strings.t(Tokens.State.request(request.kind).key)
+        case .family(let family):
+            switch family.state {
+            case .queued: return strings.t("strip.queued")
+            case .running, .needs: return strings.t("strip.working")
+            default: return strings.t(Tokens.State.family(family.state).key, ["n": 1])
+            }
+        }
     }
 
     /// The question, the command (mono), the plan / form line, the failure reason, «Сейчас» (+ the roll-up) or Итог.
@@ -393,17 +382,12 @@ private struct PeekRowView: View {
     /// VoiceOver (§7.9): title, project, state, status, age.
     private func accessibilityText(status: String) -> String {
         let project: String
-        let state: String
         switch row {
-        case .request(let r):
-            project = r.project.name
-            state = strings.t(Tokens.State.request(r.kind).key)
-        case .family(let f):
-            project = f.project.name
-            state = strings.t(Tokens.State.family(f.state).key, ["n": 1])
+        case .request(let r): project = r.project.name
+        case .family(let f): project = f.project.name
         }
         let pin = isPinned ? strings.t("peek.pinned") : ""
-        return [title, pointed && !presenting ? "" : project, state, status, pin, age].filter { !$0.isEmpty }.joined(separator: ", ")
+        return [title, pointed || presenting ? "" : project, stateWord, status, pin, age].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 

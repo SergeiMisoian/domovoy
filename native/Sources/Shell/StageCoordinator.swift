@@ -101,7 +101,7 @@ final class StageCoordinator {
         mouse.onInside = { presenter.pointer(inside: $0) }
         mouse.onPoint = { [weak self] point in
             guard let self else { return }
-            presenter.pointerMoved(point.map { self.geometry.stagePoint($0) }, zone: point.flatMap { self.zone(at: $0) })
+            presenter.pointerMoved(zone: point.flatMap { self.zone(at: $0) })
         }
         mouse.onDwell = { presenter.hoverDwell() }
         mouse.onLeft = { presenter.hoverLeft() }
@@ -113,17 +113,9 @@ final class StageCoordinator {
         presenter.onTransition = { [weak self] _, _ in self?.refresh() }
     }
 
-    /// The part of the compact surface at a global point: the ears and the leash on a notch, the two halves of the
-    /// capsule without one. nil while another surface is open (its own views take the clicks).
     private func zone(at global: CGPoint) -> CompactZone? {
-        guard presenter.mode.isCompact || presenter.mode == .peek, mouse.hotZone?.contains(global) == true else { return nil }
-        let point = geometry.stagePoint(global)
-        if geometry.hasNotch {
-            let leash = presenter.mode.signal(in: store).leash
-            return CompactZone.at(point, geometry: geometry, leash: leash)
-        }
-        let spec = StageLayout.capsuleSpec(geometry: geometry, store: store, presenter: presenter)
-        return CapsuleView.zone(atX: point.x - (geometry.stageCx - spec.bodyW / 2))
+        guard presenter.mode.isCompact || presenter.mode == .peek else { return nil }
+        return CompactZone.hover(at: geometry.stagePoint(global), geometry: geometry, signal: store.signal)
     }
 
     /// Screens changed (debounced by SystemObservers): rebuild the geometry, move the stage once.
@@ -183,9 +175,9 @@ final class StageCoordinator {
         if !g.hasNotch, presenter.capsuleVisible {
             capsuleWidth = StageLayout.capsuleSpec(geometry: g, store: store, presenter: presenter).bodyW
         }
-        let zone = g.hotZone(ear: StageLayout.hotZoneEar(for: mode, store: store), capsuleWidth: capsuleWidth)
+        let zone = g.hotZone(ear: StageLayout.hotZoneEar(for: mode), capsuleWidth: capsuleWidth)
         hotZone.setFrame(zone)
-        mouse.hotZone = zone
+        mouse.hotZone = g.hoverArea(zone, mode: mode)
 
         if mode.isInteractive {
             let specs = StageLayout.hitSpecs(for: mode, geometry: g, store: store, presenter: presenter)
@@ -273,7 +265,6 @@ final class StageCoordinator {
             _ = store.snap.requests.count
             _ = store.conn
             _ = presenter.armed
-            _ = presenter.capsuleWidth
             _ = presenter.contentHeights
         } onChange: { [weak self] in
             Task { @MainActor in

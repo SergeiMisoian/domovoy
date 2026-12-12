@@ -17,7 +17,7 @@ final class AcceptanceSuite: SelfTestSuite {
         copy(t)
     }
 
-    /// P0-02: ears are N.w + 2E wide, E from the larger count, equal on both sides; the fuel line adds no width.
+    /// P0-02: ears are N.w + 2E wide, fixed E, equal on both sides; the fuel line adds no width.
     @MainActor
     static func ears(_ t: SelfTest.Run) {
         t.begin("P0-02 ears")
@@ -28,14 +28,9 @@ final class AcceptanceSuite: SelfTestSuite {
                         "\(width) vs \(g.notch.width + 2 * E)")
             }
         }
-        let mixed = Ears(left: .needs(glyph: .question, count: 7), right: .work(count: 42, progress: 0.5), fuel: nil, quiet: false)
-        t.equal(StageLayout.earWidth(for: mixed), 36, "one E for both ears (the larger count: 42 → 36)")
-        var fuelled = mixed
-        fuelled.fuel = .coral
-        t.equal(StageLayout.earWidth(for: fuelled), StageLayout.earWidth(for: mixed), "the fuel line adds no width (P0-27)")
-        var quiet = mixed
-        quiet.quiet = true
-        t.equal(StageLayout.earWidth(for: quiet), StageLayout.earWidth(for: mixed), "the moon adds no width (P0-17)")
+        t.equal(StageLayout.hotZoneEar(for: .ears), 28, "constant width for every count")
+        t.equal(StageLayout.hotZoneEar(for: .peek), 28, "same target through the transition")
+        t.equal(StageLayout.hotZoneEar(for: .nod), 28, "stable during attention")
         let mac = StageGeometry.thisMac
         let widest = Tokens.Geometry.earWidths.max() ?? 44
         t.check(widest + Tokens.Geometry.ears.s <= (mac.gapRight ?? 55) - 4,

@@ -248,11 +248,12 @@ final class DeckModel {
 
     /// «Открыть bb» / «Показать все в bb» (no thread).
     func activateBb() {
-        if !DeckEnv.isOffscreen { activator.activateBB() }
+        if !bus.isDryRun && !DeckEnv.isOffscreen { activator.activateBB() }
         if !presenter.pinned { presenter.collapse() }
     }
 
     var bbCLI: URL? {
+        guard !bus.isDryRun else { return nil }
         let home = FileManager.default.homeDirectoryForCurrentUser
         let paths: [String?] = [ProcessInfo.processInfo.environment["BB_CLI"], home.appendingPathComponent(".local/bin/bb").path]
         guard let path = paths.compactMap({ $0 }).first(where: {
@@ -277,7 +278,7 @@ final class DeckModel {
     }
 
     func showLog() {
-        guard !DeckEnv.isOffscreen, HelperMain.buildHash != "dev" else { return }
+        guard !bus.isDryRun, !DeckEnv.isOffscreen, HelperMain.buildHash != "dev" else { return }
         let log = HelperMain.filesDirectory.appendingPathComponent("native/build-\(HelperMain.buildHash).log")
         NSWorkspace.shared.activateFileViewerSelecting([log])
     }

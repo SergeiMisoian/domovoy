@@ -11,7 +11,12 @@ enum CompactEnv {
     /// `--render` / `--selftest` run with the `.prohibited` activation policy; the supervised helper is `.accessory`.
     /// Offscreen there is no clock and no lifecycle: views show their resting (or peak) frame and use the
     /// snapshot's `now` so fixture ages are deterministic.
-    static var isOffscreen: Bool { NSApplication.shared.activationPolicy() == .prohibited }
+    static var isOffscreen: Bool {
+        // AppKit may not have applied the new activation policy yet on the first ImageRenderer pass.
+        let mode = CommandLine.arguments.dropFirst().first
+        return mode == "--render" || mode == "--selftest" || mode == "--selftest-shell"
+            || NSApplication.shared.activationPolicy() == .prohibited
+    }
 
     /// Reference time for ages: the snapshot's `now` offscreen (fixtures), the store's clock live.
     static func now(_ store: Store) -> Date {
@@ -74,9 +79,6 @@ enum CompactMetric {
     static let capsuleShadowY: CGFloat = 6
     /// Detached cards (capsule mode) key line.
     static let detachedKeyLine: CGFloat = 1
-    /// Ear glyph cross-fade id namespace for the toast fold.
-    static let foldCheckID = "domovoy.fold.check"
-
     // Shared insets and spacing.
     /// The glyph gutter (a 14 pt glyph in its 16 pt box) and the gap to the text column, 24 pt in.
     static let gutter: CGFloat = lineGlyph + 2
@@ -363,8 +365,6 @@ struct NeckHeader<Trailing: View>: View {
     var tag: String?
     let title: String
     var badge: String?
-    var glyphID: String?
-    var namespace: Namespace.ID?
     @ViewBuilder var trailing: Trailing
 
     @Environment(\.stageAccessibility) private var a11y
@@ -401,12 +401,7 @@ struct NeckHeader<Trailing: View>: View {
     }
 
     @ViewBuilder private var glyph: some View {
-        let view = CompactGlyph(symbol: symbol, size: CompactMetric.lineGlyph, color: color.color)
-        if let glyphID, let namespace {
-            view.matchedGeometryEffect(id: glyphID, in: namespace)
-        } else {
-            view
-        }
+        CompactGlyph(symbol: symbol, size: CompactMetric.lineGlyph, color: color.color)
     }
 }
 

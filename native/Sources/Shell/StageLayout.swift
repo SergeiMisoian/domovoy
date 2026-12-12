@@ -2,13 +2,12 @@ import SwiftUI
 
 // SEAM: owned by WP-3 (native-window-shell).
 // The shell turns (presentation, geometry, content size) into the one ShapeSpec the stage draws (SPEC §10.14):
-// views never size the silhouette themselves; they report their content height through `StageContentHeightKey`
-// (the capsule its width through `StageCapsuleWidthKey`). `StageHost` (below) wraps the views' StageRoot, collects
-// those reports into the Presenter (per presentation, so a re-shown surface keeps its height) and injects the
+// views never size the silhouette themselves; they report their content height through `StageContentHeightKey`.
+// `StageHost` (below) wraps StageRoot, collects those reports into the Presenter (per presentation, so a re-shown surface keeps its height) and injects the
 // environment. The fallback heights are the §3.3 table until a view has reported its real size.
 //
-// Capsule mode (no notch, §3.3 / §4.10): the resting surface is the 26 pt capsule 6 pt below the menu bar (drawn only
-// while there is a fact), and every other presentation is a detached card 6 pt under it — same widths, radius 18.
+// Capsule mode (no notch, §3.3 / §4.10): the resting surface is the 26 pt capsule 6 pt below the menu bar,
+// and every other presentation is a detached card 6 pt under it — same widths, radius 18.
 
 /// The chosen screen's geometry, for every view on the stage.
 struct StageGeometryKey: EnvironmentKey {
@@ -67,48 +66,12 @@ struct StageContentHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// The capsule view reports the width its content needs (44 … 240 is applied by the shell).
-struct StageCapsuleWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
-
 @MainActor
 enum StageLayout {
-    /// E for the current ears: wide enough for the larger of the two counts (§3.1).
-    static func earWidth(for ears: Ears) -> CGFloat {
-        Tokens.Geometry.earWidth(forCount: max(ears.left.count ?? 0, ears.right.count ?? 0))
-    }
+    /// No count-dependent growth in the menu bar, even when requests arrive in a large batch.
+    static func hotZoneEar(for mode: Presentation) -> CGFloat { mode == .dormant ? 0 : Tokens.Pixel.ear }
 
-    /// E in use: the ears' own counts, and the number beside the sign (unread results outlive the ears' decay).
-    static func earWidth(for store: Store) -> CGFloat {
-        max(earWidth(for: store.ears), Tokens.Geometry.earWidth(forCount: store.signal.count ?? 0))
-    }
-
-    /// Ear width the hot zone covers: 0 while dormant (only the notch hovers).
-    static func hotZoneEar(for mode: Presentation, store: Store) -> CGFloat {
-        mode == .dormant ? 0 : earWidth(for: store)
-    }
-
-    /// A torn line and a nod's impulse need the same band as the resting leash.
-    static func leashBand(store: Store, mode: Presentation = .ears) -> CGFloat {
-        mode.signal(in: store).leash.isEmpty ? 0 : Tokens.Leash.band
-    }
-
-    /// Estimated capsule width (§4.10: Барон · the sign and its number · 1 pt divider · work, 8 pt insets) until the
-    /// view reports.
-    static func estimatedCapsuleWidth(for store: Store) -> CGFloat {
-        func side(_ count: Int?) -> CGFloat {
-            guard let count else { return 11 }
-            let digits = CGFloat(count > 99 ? 3 : String(count).count)
-            return 11 + Tokens.Geometry.earGlyphGap + digits * 7.6
-        }
-        let signal = store.signal
-        var width = 2 * Tokens.Space.capsuleInset + 8 + CapsuleView.baronSize
-        if signal.sign != .none || signal.quiet { width += 8 + side(signal.count) }
-        if CapsuleView.showsWorkBeside(signal) { width += 1 + 2 * 8 + side(signal.working) }
-        return min(max(width, Tokens.Geometry.capsuleMinWidth), Tokens.Geometry.capsuleMaxWidth)
-    }
+    static func stripBand(store: Store) -> CGFloat { store.signal.isEmpty ? 0 : Tokens.Pixel.band }
 
     /// Fallback content heights below the flare (§3.3 at N 185 × 32, M 33), until views report.
     static func fallbackContent(_ mode: Presentation, store: Store, presenter: Presenter? = nil) -> CGFloat {
@@ -149,12 +112,12 @@ enum StageLayout {
             return .dormant(g)
         case .capsule:
             // A notched screen never shows the capsule; treat a stray .capsule as the ears.
-            return store.restingSignal.isEmpty ? .dormant(g) : .ears(g, ear: E, leash: leashBand(store: store))
+            return store.signal.isEmpty ? .dormant(g) : .ears(g, ear: E, band: stripBand(store: store))
         case .ears:
-            return .ears(g, ear: E, leash: leashBand(store: store))
+            return .ears(g, ear: E, band: stripBand(store: store))
         case .nod:
             return .ears(g, ear: E, dip: presenter?.nod.dip ?? Tokens.Geometry.nodDip,
-                         leash: leashBand(store: store, mode: .nod))
+                         band: stripBand(store: store))
         case .alert, .failure, .toast, .digest, .peek:
             return .neck(g, ear: E, content: height)
         case .panel:
@@ -172,7 +135,7 @@ enum StageLayout {
         return g.panelWidth
     }
 
-    /// Capsule mode: the main surface. Resting → the capsule (hidden without a fact); others → a detached card.
+    /// Capsule mode: the main surface. Resting → the capsule; others → a detached card.
     static func detachedSpec(for mode: Presentation, geometry g: StageGeometry, content: CGFloat, store: Store,
                              presenter: Presenter?) -> ShapeSpec {
         switch mode {
@@ -191,18 +154,16 @@ enum StageLayout {
         }
     }
 
-    /// The capsule (D9) in capsule mode: visible while the ears have a fact (or the connection is stale) or another
-    /// surface is open under it; otherwise nothing.
+    /// Match the visible capsule including its idle hover target.
     static func capsuleSpec(geometry g: StageGeometry, store: Store, presenter: Presenter?) -> ShapeSpec {
         let visible = presenter?.capsuleVisible ?? !store.signal.isEmpty
         guard visible else { return .hidden(g) }
-        let reported = presenter?.capsuleWidth ?? 0
-        return .capsule(g, width: reported > 0 ? reported : estimatedCapsuleWidth(for: store))
+        return .capsule(g, width: Tokens.Pixel.capsuleWidth)
     }
 
     /// Every shape that takes clicks now (stage coordinates): the main surface, plus the capsule above a detached card.
     static func hitSpecs(for mode: Presentation, geometry g: StageGeometry, store: Store, presenter: Presenter) -> [ShapeSpec] {
-        let main = spec(for: mode, geometry: g, ear: earWidth(for: store), content: 0, store: store,
+        let main = spec(for: mode, geometry: g, ear: Tokens.Pixel.ear, content: 0, store: store,
                         presenter: presenter)
         if !g.hasNotch, !mode.isCompact {
             return [main, capsuleSpec(geometry: g, store: store, presenter: presenter)].filter { !$0.isEmpty }
@@ -212,7 +173,7 @@ enum StageLayout {
 
     /// The spec the stage draws right now (views can call this instead of composing the inputs themselves).
     static func currentSpec(store: Store, presenter: Presenter, geometry g: StageGeometry) -> ShapeSpec {
-        spec(for: presenter.mode, geometry: g, ear: earWidth(for: store), content: 0, store: store,
+        spec(for: presenter.mode, geometry: g, ear: Tokens.Pixel.ear, content: 0, store: store,
              presenter: presenter)
     }
 
@@ -254,12 +215,9 @@ struct StageHost<Content: View>: View {
             .environment(\.stageGeometry, geometry)
             .environment(\.stageAccessibility, presenter.accessibility)
             .environment(\.viewportReporter, viewport)
-            .environment(\.earWidth, StageLayout.earWidth(for: store))
+            .environment(\.earWidth, Tokens.Pixel.ear)
             .onPreferenceChange(StageContentHeightKey.self) { height in
                 MainActor.assumeIsolated { presenter.reportContent(height: height, for: presenter.mode) }
-            }
-            .onPreferenceChange(StageCapsuleWidthKey.self) { width in
-                MainActor.assumeIsolated { if width > 0, abs(presenter.capsuleWidth - width) > 0.5 { presenter.capsuleWidth = width } }
             }
             .frame(width: Tokens.Geometry.stageWidth, alignment: .top)
             .frame(maxHeight: .infinity, alignment: .top)

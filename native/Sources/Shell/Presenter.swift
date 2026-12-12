@@ -85,15 +85,6 @@ enum Presentation: Hashable, Sendable {
         }
     }
 
-    /// One visibility rule for drawing, band height, hit testing and actions. A nod reveals the impulse.
-    @MainActor
-    func signal(in store: Store) -> WorkSignal {
-        switch self {
-        case .dormant, .ears, .capsule: return store.restingSignal
-        default: return store.signal
-        }
-    }
-
     /// D3 / D4 / D8: a server transient on the neck (or a detached card under the capsule), with a timeout.
     var isTransient: Bool {
         switch self {
@@ -183,16 +174,6 @@ struct NodState: Hashable, Sendable {
     var serial = 0
     /// The left-ear glyph swaps in at the bottom of the dip (§4.3).
     var atBottom: Bool { dip >= Tokens.Geometry.nodDip - 0.01 }
-}
-
-/// Барон's one-shot reactions (BR-02), counted from the snapshot's own facts: a request appeared → the head turns to
-/// the sign and one impulse runs along the leash; an unread result appeared → two short ear lifts.
-struct BaronReaction: Hashable, Sendable {
-    enum Kind: Hashable, Sendable { case request, result }
-    var request = 0
-    var result = 0
-    var last: Kind?
-    var requestFamilyId: String?
 }
 
 /// A transient that arrived while the panel or card was open: the band glints once (§4.4 «Open panel or card»).
@@ -321,14 +302,11 @@ final class Presenter {
     private(set) var highlights: Set<String> = []
     /// The pointer is over the hot zone or the visible shape (MouseRouter).
     private(set) var hovering = false
-    /// Where it is, in stage coordinates (whole points), while it is there: Барон's pupils follow it.
-    private(set) var pointerAt: CGPoint?
-    /// The part of the compact surface under it (the stroke of the leash it points at is highlighted and named).
-    private(set) var hoverZone: CompactZone?
-    /// `--render`: Барон's reactions frozen at one moment.
-    var baronFrame: BaronFrame?
-    /// Барон's reactions to new requests and results (see `BaronReaction`).
-    private(set) var baronReaction = BaronReaction()
+    /// Keep the pointed thread in the peek while crossing into the row, including the detached capsule gap.
+    private(set) var pointedID: String?
+    private(set) var jumpStart: Date?
+    /// Deterministic offscreen sampling of the same sprite as the live view.
+    var previewElapsed: TimeInterval?
     /// Locked or asleep: nothing is drawn (§4.13).
     private(set) var away = false
     /// The transient on stage (D3 / D4 / D8) and the ones waiting (≤ 2 waiting + 1 on stage).
@@ -346,8 +324,6 @@ final class Presenter {
     var accessibility = StageAccessibility()
     /// Content heights the views reported, per `Presentation.layoutKey`.
     private(set) var contentHeights: [String: CGFloat] = [:]
-    /// Width the capsule view reported (0 = estimate from the ears).
-    var capsuleWidth: CGFloat = 0
     /// The animation of the last transition (views may reuse it for content).
     private(set) var animation: Animation = .default
 
@@ -359,6 +335,7 @@ final class Presenter {
     @ObservationIgnored var onFocusLoss: (() -> Void)?
 
     @ObservationIgnored private var itemTimer: ShellTimer?
+    @ObservationIgnored private var jumpTimer: ShellTimer?
     @ObservationIgnored private var nodTimers: [ShellTimer] = []
     @ObservationIgnored private var glintTimer: ShellTimer?
     @ObservationIgnored private var highlightTimers: [String: ShellTimer] = [:]
@@ -370,9 +347,9 @@ final class Presenter {
     @ObservationIgnored private var panelReturn: Presentation = .panel(lane: .all, selection: nil)
     @ObservationIgnored private var responders: [(id: String, handler: @MainActor (KeyCommand) -> Bool)] = []
     @ObservationIgnored private var foldSerial = 0
-    /// Requests and unread results of the previous snapshot (nil before the first one: a quiet baseline).
-    @ObservationIgnored private var seenRequests: Set<String>?
-    @ObservationIgnored private var seenResults: Set<String>?
+    @ObservationIgnored private var baselineDate: Date?
+    @ObservationIgnored private var previousSignal: WorkSignal?
+    @ObservationIgnored private var recentEvents: [Attention] = []
     @ObservationIgnored private var glintSerial = 0
 
     init(store: Store, clock: ShellClock? = nil) {
@@ -384,24 +361,18 @@ final class Presenter {
     // MARK: Resting
 
     /// Where the presenter rests when nothing is open: ears, capsule or dormant.
-    /// Capsule mode always rests in `.capsule`; StageLayout draws nothing (and the hot zone is gone) while the ears
-    /// are empty, so the capsule never sits on screen without a fact.
     var restingMode: Presentation {
         if capsuleMode { return .capsule }
-        if store.restingSignal.isEmpty && !showsIdleBaron { return .dormant }
-        return .ears
+        if store.conn.isStale || !store.signal.isEmpty || showsIdleHero { return .ears }
+        return .dormant
     }
 
-    /// Confirmed physical notch, connected, showWork «always», nothing in the ears: rest in `.ears` with Baron instead
-    /// of the bare D0, and let hover peek. No Baron before the shell assigns geometry, before the first snapshot,
-    /// with «on hover», while presenting or away; stale rests in bare ears and capsule in `.capsule` instead.
-    var showsIdleBaron: Bool {
-        screenHasNotch == true && store.hasSnapshot && store.conn.isLive && !away && !store.presenting
+    var showsIdleHero: Bool {
+        screenHasNotch != nil && store.hasSnapshot && store.conn.isLive && !away && !store.presenting
             && store.settings.showWork == .always && store.signal.isEmpty
     }
 
-    /// The capsule has something to show (ears content, or the stale connection state).
-    var capsuleVisible: Bool { !store.signal.isEmpty || !mode.isCompact }
+    var capsuleVisible: Bool { showsIdleHero || store.conn.isStale || !store.signal.isEmpty || !mode.isCompact }
 
     /// Any row a peek could show (§4.1: hover peeks only if there is any data).
     var hasPeekData: Bool {
@@ -437,6 +408,8 @@ final class Presenter {
     private func go(_ next: Presentation, animation explicit: Animation? = nil) {
         let from = mode
         guard from != next else { return }
+        if next.isOpened { endJump() }
+        if from == .peek { pointedID = nil }
         let a = explicit ?? Self.animation(from: from, to: next, reduceMotion: reduceMotion)
         animation = a
         withAnimation(a) { mode = next }
@@ -458,7 +431,7 @@ final class Presenter {
     /// A server transient arrived (already de-duplicated by Store).
     func handle(_ t: Transient) {
         guard let item = StageItem(t) else { return }
-        guard !away, store.quietUntil == nil else { return }
+        guard !away, store.quietUntil == nil, !store.ears.quiet, !store.presenting else { return }
         pruneTransients()
         transients[t.id] = t
         // An open panel or card is never interrupted: the band glints and the rows highlight instead.
@@ -742,23 +715,14 @@ final class Presenter {
         }
     }
 
-    /// The pointer moved inside the hot zone or the visible shape (`nil` = it left). Reuses MouseRouter's samples:
-    /// no monitor and no timer of its own. Whole points only, so a resting pointer re-renders nothing.
-    func pointerMoved(_ point: CGPoint?, zone: CompactZone?) {
-        let rounded = point.map { CGPoint(x: $0.x.rounded(), y: $0.y.rounded()) }
-        if pointerAt != rounded { pointerAt = rounded }
-        if hoverZone != zone { hoverZone = zone }
-    }
-
-    /// The leash stroke under the pointer (a family id, or `LeashSegment.bundleID`).
-    var hoveredLeashId: String? {
-        if case .leash(let id)? = hoverZone { return id }
-        return nil
+    func pointerMoved(zone: CompactZone?) {
+        if case .strip(let id) = zone { pointedID = id }
+        else if zone != nil || mode != .peek { pointedID = nil }
     }
 
     /// Hover dwell (150 ms, slow pointer) over the hot zone: D5 Взгляд, if there is anything to show.
     func hoverDwell() {
-        guard !away, mode.isCompact, mode != .nod, current == nil, hasPeekData || showsIdleBaron else { return }
+        guard !away, mode.isCompact, mode != .nod, current == nil, hasPeekData || showsIdleHero else { return }
         if let until = peekBlockedUntil, clock.now < until { return }
         if capsuleMode && !capsuleVisible { return }
         go(.peek)
@@ -766,6 +730,7 @@ final class Presenter {
 
     /// The pointer stayed outside for the exit grace (350 ms): the peek closes.
     func hoverLeft() {
+        pointedID = nil
         if mode == .peek { go(restingMode) }
     }
 
@@ -788,70 +753,27 @@ final class Presenter {
         open(.oldestRequestOrPanel, source: .click)
     }
 
-    /// A click on the compact surface by zone (BR-04): Барон → the whole list; the sign → its one request / result /
-    /// thread, else the matching list; a stroke of the leash → the list on that thread's row; the notch → as before.
-    /// ⌘-click opens the zone's thread in bb. Every card keeps its own confirmations: nothing is answered, approved
-    /// or marked read from here.
+    /// A click only navigates. A hoisted request selects its request row, not the concurrent root work row.
     func clickCompact(_ zone: CompactZone, command: Bool = false) {
+        guard !away else { return }
+        if command && !store.canAct {
+            store.showFlash("err.offline", isError: true)
+            return
+        }
         switch zone {
         case .notch:
             clickEars(command: command)
-        case .baron:
+        case .hero:
+            if command, let id = topThreadId { openInBb(id) }
+            else { open(.panel(lane: .all, selection: nil), source: .click) }
+        case .strip(let id):
+            guard let strip = store.signal.strip(id) else { return }
             if command {
-                if let id = topThreadId { openInBb(id) }
-                return
-            }
-            open(.panel(lane: .all, selection: nil), source: .click)
-        case .status:
-            guard let target = statusTarget else {
-                clickEars(command: command)
-                return
-            }
-            if command, let id = target.threadId {
-                openInBb(id)
-                return
-            }
-            open(target.open, source: .click)
-        case .leash(let id):
-            guard id != LeashSegment.bundleID, let family = store.family(id) else {
-                // Requests without running work have no row in the working lane.
-                let lane: Lane = store.requests.isEmpty ? .working : .all
-                open(.panel(lane: lane, selection: nil), source: .click)
-                return
-            }
-            if command {
-                openInBb(id)
+                let request = strip.requestID.flatMap(store.request)
+                openInBb(request?.threadId ?? id)
             } else {
-                let row = family.lane == .needs ? store.requestTarget(forFamily: id)?.id : nil
-                open(.panel(lane: .all, selection: row ?? id), source: .click)
+                open(.panel(lane: .all, selection: strip.rowID), source: .click)
             }
-        }
-    }
-
-    /// Only the first 60 active families are listed. Both clicks must respect the full count on the sign.
-    private var statusTarget: (open: OpenTarget, threadId: String?)? {
-        let signal = mode.signal(in: store)
-        let single = signal.count == 1
-        switch signal.sign {
-        case .none:
-            return nil
-        case .offline:
-            return (.panel(lane: .all, selection: nil), nil)
-        case .request:
-            let first = store.requests.first
-            if single, let first { return (.card(.request(first.id)), first.threadId) }
-            return (.panel(lane: .needs, selection: first?.id), nil)
-        case .failed:
-            let id = store.failedFamilies.first?.id
-            if single, let id { return (.card(.failure(id)), id) }
-            return (.panel(lane: .needs, selection: id), nil)
-        case .result:
-            let id = store.doneFamilies.first?.id
-            if single, let id { return (.card(.result(id)), id) }
-            return (.panel(lane: .done, selection: id), nil)
-        case .work, .stalled:
-            let id = single ? store.workingFamilies.first?.id : nil
-            return (.panel(lane: .working, selection: id), id)
         }
     }
 
@@ -1019,8 +941,8 @@ final class Presenter {
         guard value else { return }
         clearStage()
         hovering = false
-        pointerAt = nil
-        hoverZone = nil
+        pointedID = nil
+        endJump()
         armed = false
         keyHints = false
         cardFromPanel = false
@@ -1055,7 +977,8 @@ final class Presenter {
             settle()
         }
         if store.hasSnapshot, pinned != store.snap.state.pinned { pinned = store.snap.state.pinned }
-        noteBaronFacts()
+        noteAttention()
+        if let pointedID, store.signal.strip(pointedID) == nil { self.pointedID = nil }
         switch mode {
         case .dormant, .ears, .capsule:
             go(restingMode)
@@ -1067,7 +990,7 @@ final class Presenter {
                 go(.alert(ids: live, index: min(index, live.count - 1)))
             }
         case .peek:
-            if !hasPeekData && !showsIdleBaron { go(restingMode) }
+            if !hasPeekData && !showsIdleHero { go(restingMode) }
         case .panel(let lane, let selection):
             if let selection, !selectableIds(lane).contains(selection) {
                 mode = .panel(lane: lane, selection: nil)
@@ -1077,30 +1000,60 @@ final class Presenter {
         }
     }
 
-    /// Compares the snapshot's requests and unread results with the previous ones. The first snapshot is the
-    /// baseline; nothing reacts while away, in Тишина, presenting, without a connection, or with Reduce Motion / Low
-    /// Power. A request outranks a result: when both arrive together only the request reacts — the ear just rises.
-    private func noteBaronFacts() {
-        guard store.hasSnapshot else { return }
-        let requests = Set(store.snap.requests.map(\.id))
-        let results = Set(store.doneFamilies.map(\.id))
-        defer {
-            seenRequests = requests
-            seenResults = results
-        }
-        guard !store.awaitingBaseline, let seenRequests, let seenResults else { return }
-        let allowed = !away && store.conn.isLive && store.quietUntil == nil && !store.snap.ears.quiet
+    var motionAllowed: Bool {
+        !away && store.conn.isLive && !store.awaitingBaseline && store.quietUntil == nil && !store.ears.quiet
             && !store.presenting && !reduceMotion && !accessibility.reduceMotion && !accessibility.lowPower
-        guard allowed, !mode.isOpened else { return }
-        if let newRequest = store.requests.first(where: { !seenRequests.contains($0.id) }) {
-            baronReaction.request &+= 1
-            baronReaction.last = .request
-            baronReaction.requestFamilyId = newRequest.familyId
-        } else if !results.isSubset(of: seenResults), requests.isEmpty {
-            baronReaction.result &+= 1
-            baronReaction.last = .result
-            baronReaction.requestFamilyId = nil
+    }
+
+    private func shouldJump(_ event: Attention) -> Bool {
+        // A newly visible result can predate our connection when another family leaves the ranked window.
+        switch event {
+        case .failed(let id, _) where previousSignal?.strip(id)?.status == .working:
+            // All children just failed under an idle root. Its since may be the root’s old statusChangedAt.
+            break
+        case .failed(_, let since), .done(_, let since):
+            guard let date = since.date, date >= (baselineDate ?? .distantPast) else { return false }
+        case .request: break
         }
+        switch store.settings.signals {
+        case .all: return true
+        case .off: return false
+        case .questions:
+            guard case .request(let id) = event, let request = store.request(id) else { return false }
+            return request.kind == .question || request.kind == .plan
+        }
+    }
+
+    /// One jump per burst, including failures and results hidden behind a pending question. Muted events are
+    /// consumed too. Keep recently removed identities so a resync or a rank-window change cannot replay them.
+    private func noteAttention() {
+        guard store.hasSnapshot else { return }
+        let previousEvents = previousSignal?.events
+        if previousEvents == nil || store.awaitingBaseline { baselineDate = store.snap.now.date }
+        let signal = store.knownSignal
+        defer { previousSignal = signal }
+        let events = signal.events
+        if !motionAllowed || mode.isOpened { endJump() }
+        guard events != previousEvents else { return }
+        guard let previousEvents else { return }
+        recentEvents.append(contentsOf: previousEvents.subtracting(events))
+        if recentEvents.count > 1024 { recentEvents.removeFirst(recentEvents.count - 1024) }
+        guard motionAllowed, !mode.isOpened else { return }
+        let arrivals = events.subtracting(previousEvents).subtracting(recentEvents)
+        guard arrivals.contains(where: shouldJump) else { return }
+        let now = clock.now
+        if let jumpStart, now.timeIntervalSince(jumpStart) < Tokens.Pixel.jumpDuration { return }
+        jumpTimer?.cancel()
+        jumpStart = now
+        // SwiftUI may skip the last TimelineView tick. Always restore the standing sprite on the shell clock.
+        jumpTimer = clock.schedule(after: Tokens.Pixel.jumpDuration) { [weak self] in self?.endJump() }
+    }
+
+    private func endJump() {
+        guard jumpStart != nil else { return }
+        jumpTimer?.cancel()
+        jumpTimer = nil
+        jumpStart = nil
     }
 
     // MARK: Keys (KeyRouter → here)

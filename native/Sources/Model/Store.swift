@@ -120,7 +120,7 @@ final class Store {
 
     /// A full snapshot (hello, resync, GET /v1/snapshot).
     func replace(_ s: Snapshot) {
-        publish(s)
+        publish(s, at: s.now.date ?? now())
         hasSnapshot = true
         awaitingSnapshot = false
         resyncAskedAt = nil
@@ -168,17 +168,16 @@ final class Store {
             case .unknown: continue
             }
         }
-        publish(next)
+        publish(next, at: now())
         dataAt = now()
         onFactsChanged?()
         return true
     }
 
     /// Sets `snap` and each slice that changed (unchanged slices are not touched, so their observers stay quiet).
-    private func publish(_ next: Snapshot) {
+    private func publish(_ next: Snapshot, at date: Date) {
         snap = next
-        let signal = WorkSignal.derive(ears: next.ears, counts: next.counts, requests: next.requests,
-                                       families: next.families, stale: false)
+        let signal = WorkSignal.derive(next, at: date, previous: knownSignal)
         if knownSignal != signal { knownSignal = signal }
         if ears != next.ears { ears = next.ears }
         if requests != next.requests { requests = next.requests }

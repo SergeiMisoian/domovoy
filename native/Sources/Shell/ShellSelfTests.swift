@@ -14,7 +14,7 @@ import SwiftUI
 enum ShellFixtures {
     static let suites: [ClientSuite.Type] = [ShellGeometrySuite.self, ShellShapeSuite.self, ShellLayoutSuite.self,
                                              ShellPresenterSuite.self, ShellMouseSuite.self, ShellRenderSuite.self,
-                                             BaronSuite.self]
+                                             PixelSuite.self]
 
     static func runAndExit(_ directory: String?) -> Never {
         NSApplication.shared.setActivationPolicy(.prohibited)
@@ -206,8 +206,8 @@ final class ShellLayoutSuite: ClientSuite {
         let empty = Store(snapshot: .empty)
         let emptyPresenter = Presenter(store: empty, clock: ManualClock())
         emptyPresenter.capsuleMode = true
-        t.check(StageLayout.spec(for: .capsule, geometry: ext, ear: 28, content: 0, store: empty, presenter: emptyPresenter).isEmpty,
-                "capsule without a fact draws nothing")
+        t.equal(StageLayout.spec(for: .capsule, geometry: ext, ear: 28, content: 0, store: empty, presenter: emptyPresenter).bodyW, Tokens.Pixel.capsuleWidth,
+                "idle capsule retains the hero target")
         presenter.capsuleMode = false
 
         // Reported heights win over the fallbacks, per presentation.
@@ -219,9 +219,9 @@ final class ShellLayoutSuite: ClientSuite {
         t.equal(presenter.contentHeight(for: .peek), 0, "heights are kept per presentation")
         presenter.showNodFrame(NodState(dip: 3, glint: 0.2, tint: .amber, serial: 1))
         t.equal(StageLayout.spec(for: .nod, geometry: g, ear: 28, content: 0, store: store, presenter: presenter).height,
-                g.notch.height + 3 + StageLayout.leashBand(store: store),
-                "the nod spec follows the presenter's dip (over the leash band while work is in flight)")
-        t.equal(StageLayout.leashBand(store: store), Tokens.Leash.band, "the busy fixture has work in flight: the band shows")
+                g.notch.height + 3 + StageLayout.stripBand(store: store),
+                "the nod spec follows the presenter's dip (over the strip band while work is in flight)")
+        t.equal(StageLayout.stripBand(store: store), Tokens.Pixel.band, "the busy fixture has work in flight: the band shows")
         if let plan = busy.requests.first(where: { $0.kind == .plan }) {
             t.equal(StageLayout.spec(for: .card(.request(plan.id)), geometry: g, ear: 28, content: 300, store: store,
                                      presenter: presenter).bodyW, 640, "plan card 640 wide")
@@ -240,8 +240,8 @@ final class ShellLayoutSuite: ClientSuite {
         t.equal(StageLayout.rim(for: .panel(lane: .all, selection: nil), store: store, increaseContrast: true),
                 Tokens.Rim.highContrast, "Increase Contrast: white 30 %")
         t.equal(StageLayout.rim(for: .ears, store: store, increaseContrast: false).a, 0, "ears: no rim")
-        t.equal(StageLayout.hotZoneEar(for: .dormant, store: store), 0, "dormant hot zone has no ears")
-        t.check(StageLayout.estimatedCapsuleWidth(for: store) >= 44 && StageLayout.estimatedCapsuleWidth(for: store) <= 240,
+        t.equal(StageLayout.hotZoneEar(for: .dormant), 0, "dormant hot zone has no ears")
+        t.check(Tokens.Pixel.capsuleWidth >= 44 && Tokens.Pixel.capsuleWidth <= 240,
                 "capsule width estimate within 44…240")
     }
 }
@@ -262,7 +262,7 @@ final class ShellPresenterSuite: ClientSuite {
             return
         }
         let alertIds = ["req_q_judge", "req_send_slack"]
-        // Empty facts; `.empty` carries the default showWork .always (idle Baron), `hoverOnly` the bare-notch D0.
+        // Empty facts; `.empty` carries the default showWork .always (idle Hero), `hoverOnly` the bare-notch D0.
         let idle = Snapshot.empty
         var hoverOnly = Snapshot.empty
         hoverOnly.state.settings.showWork = .hover
@@ -421,64 +421,63 @@ final class ShellPresenterSuite: ClientSuite {
             q.clickEars()
             t.equal(q.mode, .panel(lane: .all, selection: nil), "click on the bare notch → Панель («Всё спокойно»)")
         }
-        // Idle Baron (WP-3 live fix): connected notch, showWork .always, empty ears → stay in .ears, hover peeks.
+        // Idle Hero (WP-3 live fix): connected notch, showWork .always, empty ears → stay in .ears, hover peeks.
         do {
-            var working = idle
-            working.ears = Ears(left: .none, right: .work(count: 1, progress: nil), fuel: nil, quiet: false)
+            let working = Renderer.pixelScene(busy, [.working])
             let (p, clock, store) = make(working)
             t.equal(p.mode, .ears, "1 working → Ушки")
             store.replace(idle)
             p.factsChanged()
-            t.check(p.showsIdleBaron, "work ended, live, .always → idle Baron")
-            t.equal(p.mode, .ears, "work ended → stays in Ушки with Baron (not Покой)")
+            t.check(p.showsIdleHero, "work ended, live, .always → idle Hero")
+            t.equal(p.mode, .ears, "work ended → stays in Ушки with Hero (not Покой)")
             p.hoverDwell()
-            t.equal(p.mode, .peek, "idle Baron: hover dwell → Взгляд without rows")
+            t.equal(p.mode, .peek, "idle Hero: hover dwell → Взгляд without rows")
             p.factsChanged()
             t.equal(p.mode, .peek, "idle peek survives factsChanged")
             p.hoverLeft()
             t.equal(p.mode, .ears, "leaving → back to Ушки")
             p.noteAction()
             p.hoverDwell()
-            t.equal(p.mode, .ears, "idle Baron keeps the 1.5 s cooldown")
+            t.equal(p.mode, .ears, "idle Hero keeps the 1.5 s cooldown")
             clock.advance(1.5)
             p.hoverDwell()
             t.equal(p.mode, .peek, "peek after the cooldown")
             p.outsideClick()
             t.equal(p.mode, .ears, "outside click → Ушки")
             p.setAway(true)
-            t.check(!p.showsIdleBaron && p.mode == .dormant, "away → Покой")
+            t.check(!p.showsIdleHero && p.mode == .dormant, "away → Покой")
             p.setAway(false)
             p.factsChanged()
-            t.equal(p.mode, .ears, "back from away → Baron again")
+            t.equal(p.mode, .ears, "back from away → Hero again")
         }
-        // Idle Baron exclusions: true Покой stays.
+        // Idle Hero exclusions: true Покой stays.
         do {
             let unapplied = Presenter(store: Store(), clock: ManualClock())
             unapplied.capsuleMode = false
             unapplied.factsChanged()
-            t.check(!unapplied.showsIdleBaron && unapplied.mode == .dormant, "startup without a snapshot → Покой")
+            t.check(!unapplied.showsIdleHero && unapplied.mode == .dormant, "startup without a snapshot → Покой")
             let unmounted = Presenter(store: Store(snapshot: idle), clock: ManualClock())
             unmounted.factsChanged()
-            t.check(!unmounted.showsIdleBaron && !unmounted.capsuleMode && unmounted.mode == .dormant,
-                    "no geometry assigned → Покой, not Baron")
+            t.check(!unmounted.showsIdleHero && !unmounted.capsuleMode && unmounted.mode == .dormant,
+                    "no geometry assigned → Покой, not Hero")
             unmounted.capsuleMode = false
             unmounted.factsChanged()
-            t.check(unmounted.showsIdleBaron && unmounted.mode == .ears, "notch attached → idle Baron")
+            t.check(unmounted.showsIdleHero && unmounted.mode == .ears, "notch attached → idle Hero")
             let (h, _, _) = make(hoverOnly)
-            t.check(!h.showsIdleBaron && h.mode == .dormant, "showWork .hover → Покой")
+            t.check(!h.showsIdleHero && h.mode == .dormant, "showWork .hover → Покой")
             var presenting = idle
             presenting.state.presenting = true
             let (s, _, _) = make(presenting)
             s.hoverDwell()
-            t.check(!s.showsIdleBaron && s.mode == .dormant, "presenting → Покой, no peek")
+            t.check(!s.showsIdleHero && s.mode == .dormant, "presenting → Покой, no peek")
             let (c, _, _) = make(idle)
             c.capsuleMode = true
             c.factsChanged()
-            t.check(!c.showsIdleBaron && c.mode == .capsule && !c.capsuleVisible, "capsule mode: no idle Baron")
+            t.check(c.showsIdleHero && c.mode == .capsule && c.capsuleVisible, "capsule mode: idle hero")
             let (x, _, xs) = make(idle)
             xs.conn = .stale(since: Date())
             x.factsChanged()
-            t.check(!x.showsIdleBaron && x.mode == .ears, "stale keeps its own Ушки, not Baron")
+            t.check(!x.showsIdleHero && x.mode == .ears, "stale keeps its own Ушки, not Hero")
         }
         // ⌃⌥K and clicks (§5.1).
         do {
@@ -649,7 +648,7 @@ final class ShellPresenterSuite: ClientSuite {
             let (q, _, _) = make(.empty)
             q.capsuleMode = true
             q.factsChanged()
-            t.check(q.mode == .capsule && !q.capsuleVisible, "nothing to say → no capsule (never a fake notch)")
+            t.check(q.mode == .capsule && q.capsuleVisible, "idle capsule keeps the hero available")
         }
     }
 }
@@ -754,7 +753,7 @@ final class ShellRenderSuite: ClientSuite {
                          "presenting", "offline"] {
             t.check(has(notchSlugs, required) > 0, "render covers \(required)")
         }
-        t.check(has(notchSlugs, "ears") >= 14, "every ears row (L1 × 4 kinds, L2, L3, L4, R1–R3, quiet, fuel, E 28/36/44)")
+        t.check(has(notchSlugs, "pixel") >= 14, "pixel states, edges, accessibility and jump frames")
         t.check(has(notchSlugs, "nod") >= 6, "nod frames")
         t.check(has(notchSlugs, "alert") >= busy.requests.count + 2, "an alert per request + the pager")
         t.check(has(notchSlugs, "card") >= busy.requests.count + 2, "a card per request + result + failure")
@@ -773,7 +772,7 @@ final class ShellRenderSuite: ClientSuite {
         // P0-02 / P0-03 on the PNG: ears are N.w + 2E; unsolicited surfaces stay within the ears in the band.
         for g in [StageGeometry.thisMac, .mbp14, .mbp16] {
             let variants = Renderer.variants(snapshot: busy, transients: transients, geometry: g)
-            for (slug, E) in [("ears-L1-question-R1", CGFloat(28)), ("ears-E44-99plus", CGFloat(44))] {
+            for (slug, E) in [("pixel-two", CGFloat(28)), ("pixel-many", CGFloat(28))] {
                 guard let v = variants.first(where: { $0.slug == slug }),
                       let image = Renderer.render(snapshot: busy, geometry: g, variant: v, caption: "x"),
                       let width = Renderer.blackExtent(image, geometry: g, y: g.notch.height / 2) else {
@@ -794,7 +793,7 @@ final class ShellRenderSuite: ClientSuite {
                     widest = max(widest, Renderer.blackExtent(image, geometry: g, y: y) ?? 0)
                     y += 1
                 }
-                let ears = g.notch.width + 2 * StageLayout.earWidth(for: busy.ears)
+                let ears = g.notch.width + 2 * Tokens.Pixel.ear
                 t.check(widest <= ears + 1, "\(g.screen.name) \(v.slug): ≤ ears width in the menu-bar band (P0-03)",
                         "\(widest) vs \(ears)")
             }

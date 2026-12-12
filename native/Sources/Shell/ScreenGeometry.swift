@@ -167,6 +167,13 @@ struct StageGeometry: Equatable, Sendable {
         return globalRect(CGRect(x: stageCx - spec.bodyW / 2, y: spec.top, width: spec.bodyW, height: spec.height + lip))
     }
 
+    /// Only MouseRouter sees this wider hover area. The bridge to the detached peek owns no button or clicks.
+    func hoverArea(_ zone: CGRect?, mode: Presentation) -> CGRect? {
+        guard !hasNotch, mode == .peek, let zone else { return zone }
+        let bottom = screen.frame.maxY - ShapeSpec.detachedTop(self)
+        return CGRect(x: zone.minX, y: bottom, width: zone.width, height: zone.maxY - bottom)
+    }
+
     /// For the client hello / status (contract `Geometry`).
     func report(ear: CGFloat) -> Geometry {
         Geometry(mode: hasNotch ? .notch : .capsule,

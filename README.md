@@ -3,9 +3,8 @@
 A native macOS notch companion for bb. The plugin server (TypeScript, this package) keeps a live model of your bb
 threads — families, requests, ears — and serves it on contract `domovoy.v1` to a native helper app (Swift,
 `native/`) that draws the notch. Design: `docs/SPEC.md` (authoritative) and `docs/final-mockup.html`; decisions of
-the base: `docs/DECISIONS.md`. The compact view — Барон in the left ear, one sign and its number in the right, the
-leash under the notch — is `docs/BARON.md`; it is derived in the helper from the regular snapshot
-(`native/Sources/Model/WorkSignal.swift`) and changes nothing on the server side.
+the base: `docs/DECISIONS.md`. This local variant uses [Искра](docs/PIXEL.md) and a single equal-width thread strip row.
+The helper derives both from the ordinary snapshot. The previous compact design is archived in [BARON.md](docs/BARON.md).
 
 ```
 bb server
@@ -77,7 +76,7 @@ native/Sources/
               KeyRouter, HotKey, Activation, StageWindow                                         WP-3
   Design/     Tokens (SPEC §7), Mark                                                             WP-0
   Model/      Contract (WP-0) · Store, BridgeClient, IntentBus, ViewportReporter                 WP-4
-              WorkSignal (the sign, its number, the leash, click zones — docs/BARON.md)
+              WorkSignal (thread slots, attention identities and click zones — docs/PIXEL.md)
   Audio/ Strings/ Voice/                                                                         WP-4
   Views/Compact/ (StageRoot …)                                                                   WP-5
   Views/Deck/ Views/Cards/                                                                       WP-6
@@ -95,8 +94,9 @@ bb plugin build             # dist/ only; installs nothing
 native/build.sh             # .build/Domovoy.app (prints the warning count; --werror fails on warnings)
 .build/Domovoy.app/Contents/MacOS/Domovoy --selftest
 .build/Domovoy.app/Contents/MacOS/Domovoy --render src/contract/fixtures/snapshot-busy.json /tmp/domovoy-render --geometry all
-.build/Domovoy.app/Contents/MacOS/Domovoy --selftest --only baron      # «Барон на поводке» alone (docs/BARON.md)
-.build/Domovoy.app/Contents/MacOS/Domovoy --render src/contract/fixtures/snapshot-busy.json /tmp/domovoy-baron --geometry thisMac --modes baron
+.build/Domovoy.app/Contents/MacOS/Domovoy --selftest --only pixel
+.build/Domovoy.app/Contents/MacOS/Domovoy --render src/contract/fixtures/snapshot-busy.json /tmp/domovoy-pixel --geometry all --modes pixel
+scripts/pixel-preview.sh    # standalone .build/PixelPreview.app, synthetic data and DryRunTransport
 ```
 
 Offscreen modes never show a window and never need bb. Do not run the helper without arguments by hand: the plugin's

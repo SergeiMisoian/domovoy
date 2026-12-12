@@ -301,20 +301,20 @@ enum Format {
         return ([lead] + parts.dropFirst()).joined(separator: "; ")
     }
 
-    /// The compact signal for VoiceOver, every counter that is not zero, in the sign's priority order:
-    /// «Домовой: 1 запрос ждёт ответа; Готово, не прочитано: 1; в работе 2 треда; на поводке закреплено в bb: 1».
-    static func signalAccessibility(_ signal: WorkSignal, quietUntil: Date?, fuelProvider: String?, lang: Lang) -> String {
+    /// VoiceOver retains all categories, including requests outside the ranked window.
+    static func signalAccessibility(_ signal: WorkSignal, counts: Counts, quiet: Bool, quietUntil: Date?,
+                                    fuelProvider: String?, lang: Lang) -> String {
         var parts: [String] = []
-        if signal.requests > 0 { parts.append(Strings.text("a11y.ears.needs", ["n": signal.requests], lang: lang)) }
-        if signal.failed > 0 { parts.append(Strings.text("a11y.ears.failed", ["n": signal.failed], lang: lang)) }
-        if signal.results > 0 { parts.append(Strings.text("a11y.ears.done", ["n": signal.results], lang: lang)) }
-        if signal.working > 0 {
-            parts.append(Strings.text("a11y.ears.work", ["n": signal.working], lang: lang))
-            if signal.sign == .stalled { parts.append(Strings.text("a11y.ears.stalled", lang: lang)) }
+        let results = signal.strips.filter { $0.status == .done }.count
+        if counts.requests > 0 { parts.append(Strings.text("a11y.ears.needs", ["n": counts.requests], lang: lang)) }
+        if counts.failed > 0 { parts.append(Strings.text("a11y.ears.failed", ["n": counts.failed], lang: lang)) }
+        if results > 0 { parts.append(Strings.text("a11y.ears.done", ["n": results], lang: lang)) }
+        if counts.working > 0 {
+            parts.append(Strings.text("a11y.ears.work", ["n": counts.working], lang: lang))
+            if counts.stalled == counts.working { parts.append(Strings.text("a11y.ears.stalled", lang: lang)) }
         }
-        let pinned = signal.leash.pinnedCount
-        if pinned > 0 { parts.append(Strings.text("a11y.leash.pinned", ["n": pinned], lang: lang)) }
-        if signal.quiet {
+        if signal.pinnedCount > 0 { parts.append(Strings.text("a11y.strip.pinned", ["n": signal.pinnedCount], lang: lang)) }
+        if quiet {
             parts.append(Strings.text("a11y.ears.quiet", ["time": quietUntil.map { clock($0) } ?? ""], lang: lang)
                 .trimmingCharacters(in: .whitespaces))
         }

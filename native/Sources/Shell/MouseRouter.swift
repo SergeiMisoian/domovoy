@@ -23,7 +23,7 @@ final class MouseRouter {
 
     var onInside: (Bool) -> Void = { _ in }
     /// Every sample while the pointer is inside (global AppKit coordinates), then `nil` once when it leaves.
-    /// Барон's pupils and the leash highlight follow it; no monitor or timer is added for this.
+    /// The highlighted thread follows these samples without a second monitor.
     var onPoint: (CGPoint?) -> Void = { _ in }
     var onDwell: () -> Void = {}
     var onLeft: () -> Void = {}

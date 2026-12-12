@@ -90,12 +90,12 @@ extension ShapeSpec {
                    height: g.notch.height, unsolicited: false)
     }
 
-    /// D1 Ушки (and D2 Кивок with `dip` = 6): N.w + 2E wide, N.h high; `leash` more while the line under the notch
+    /// D1 Ушки (and D2 Кивок with `dip` = 6): N.w + 2E wide, N.h high; `band` more while the line under the notch
     /// shows (the band its strokes are drawn on).
-    static func ears(_ g: StageGeometry, ear E: CGFloat, dip: CGFloat = 0, leash: CGFloat = 0) -> ShapeSpec {
+    static func ears(_ g: StageGeometry, ear E: CGFloat, dip: CGFloat = 0, band: CGFloat = 0) -> ShapeSpec {
         let w = g.notch.width + 2 * E
         return silhouette(Tokens.Geometry.ears, neckW: w, bodyW: w, neckBottom: g.notch.height,
-                          height: g.notch.height + dip + leash, unsolicited: false)
+                          height: g.notch.height + dip + band, unsolicited: false)
     }
 
     /// D3 / D4 / D5 / D8 and the voice HUD: neck as wide as the ears in the band, a 420 pt body below it.

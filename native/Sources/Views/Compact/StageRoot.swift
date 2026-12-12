@@ -11,9 +11,7 @@ import SwiftUI
 // hit-testing); panel and card heights are the shell's (WP-6 reports them).
 //
 // Motion (§4.16): the presenter changes `mode` inside `withAnimation` with the §4.16 curve, so the silhouette morphs
-// and the content here only declares its insertion (text rises 6 pt and fades in after 90 ms). The nod is
-// `Presenter.nod`; a toast folds its ✓ into the sign's ear (the right one) by matchedGeometry; Reduce Motion →
-// crossfades.
+// Content crossfades with Reduce Motion. The compact hero keeps the same target throughout.
 // Capsule mode (no notch): the capsule plus detached cards under it (§4.10).
 
 struct StageRoot: View {
@@ -22,17 +20,9 @@ struct StageRoot: View {
     @Environment(\.stageGeometry) private var geometry
     @Environment(\.stageAccessibility) private var a11y
 
-    @Namespace private var namespace
-    /// The presentation before the current one (for the toast fold's first frame).
-    @State private var previous: Presentation = .dormant
-    /// The toast's ✓ is landing in the right ear (where the sign is).
-    @State private var folding = false
-    /// The stage outlives the ears, leash and capsule. Deliver the trigger after a new surface has mounted.
-    @State private var playback = BaronReaction()
-
     var body: some View {
         let mode = presenter.mode
-        let ear = StageLayout.earWidth(for: store)
+        let ear = Tokens.Pixel.ear
         Group {
             if geometry.hasNotch {
                 notchStage(mode, ear: ear)
@@ -43,34 +33,9 @@ struct StageRoot: View {
         .frame(width: Tokens.Geometry.stageWidth, alignment: .top)
         .environment(\.earWidth, ear)
         .environment(\.colorScheme, .dark)
-        .onAppear { previous = mode }
-        .onChange(of: presenter.baronReaction) { _, event in
-            // No onAppear replay when a panel closes. Newly inserted animators see a change from their initial value.
-            playback = event
-        }
-        .onChange(of: presenter.mode) { old, new in modeChanged(from: old, to: new) }
     }
 
     private var reduceMotion: Bool { CompactEnv.reduceMotion(a11y, presenter) }
-
-    /// The ✓ ghost shows from the very frame the toast leaves (so matchedGeometry pairs it with the toast's ✓) until
-    /// it has landed.
-    private var foldGhost: Bool {
-        guard !reduceMotion else { return false }
-        if folding { return true }
-        if case .toast = previous, presenter.mode.isCompact { return true }
-        return false
-    }
-
-    private func modeChanged(from old: Presentation, to new: Presentation) {
-        previous = new
-        guard case .toast = old, new.isCompact, !reduceMotion, !CompactEnv.isOffscreen else { return }
-        folding = true
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(Int(Tokens.Motion.toastFold.response * 1000)))
-            withAnimation(.easeOut(duration: Tokens.Motion.glyphCrossfade)) { folding = false }
-        }
-    }
 
     // MARK: - Notch screens
 
@@ -83,8 +48,7 @@ struct StageRoot: View {
         }
         .overlay(alignment: .top) {
             if showsEars(mode) {
-                EarsView(signal: mode.signal(in: store), foldGhost: foldGhost,
-                         namespace: namespace, reaction: playback)
+                EarsView()
                     .transition(.asymmetric(
                         insertion: .opacity.animation(reduceMotion ? .easeOut(duration: Tokens.Motion.reducedCrossfade)
                             : .easeOut(duration: Tokens.Motion.earsContentFade).delay(Tokens.Motion.earsContentDelay)),
@@ -97,7 +61,7 @@ struct StageRoot: View {
     private func silhouetteSpec(_ mode: Presentation, ear: CGFloat) -> ShapeSpec {
         if mode == .nod {
             return .ears(geometry, ear: ear, dip: reduceMotion ? 0 : presenter.nod.dip,
-                         leash: StageLayout.leashBand(store: store, mode: mode))
+                         band: StageLayout.stripBand(store: store))
         }
         return StageLayout.spec(for: mode, geometry: geometry, ear: ear, content: 0, store: store, presenter: presenter)
     }
@@ -123,9 +87,7 @@ struct StageRoot: View {
 
     private func showsEars(_ mode: Presentation) -> Bool {
         switch mode {
-        // Up while the signal says anything (a sign, the leash, Тишина, no connection); idle with
-        // `showWork = always` they stay up too, so Барон dozes in the left one (WP-3 `showsIdleBaron`).
-        case .ears: return !store.restingSignal.isEmpty || presenter.showsIdleBaron
+        case .ears: return true
         case .nod, .alert, .failure, .toast, .digest, .peek: return true
         default: return false
         }
@@ -204,7 +166,7 @@ struct StageRoot: View {
         switch mode {
         case .alert(let ids, let index): AlertView(ids: ids, index: index)
         case .failure(let id): FailureAlertView(transientId: id)
-        case .toast(let id): ToastView(transientId: id, namespace: namespace)
+        case .toast(let id): ToastView(transientId: id)
         case .digest(let id): DigestView(transientId: id)
         case .peek: PeekView()
         default: EmptyView()
@@ -231,10 +193,7 @@ struct StageRoot: View {
     private func capsuleStage(_ mode: Presentation) -> some View {
         VStack(spacing: Tokens.Geometry.detachedGap) {
             if presenter.capsuleVisible {
-                CapsuleView(mode: mode, reaction: playback)
-                    .background(GeometryReader { proxy in
-                        Color.clear.preference(key: StageCapsuleWidthKey.self, value: proxy.size.width)
-                    })
+                CapsuleView()
                     .transition(.opacity.animation(.easeOut(duration: Tokens.Motion.earsContentFade)))
             }
             detachedBody(mode)
