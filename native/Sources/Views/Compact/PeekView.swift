@@ -4,7 +4,8 @@ import SwiftUI
 // D5 Взгляд (§4.6). Up to three rows, ordered by store.peekRows().
 // The title shares its baseline with the age; the second line is reserved for the status.
 // Footer while the fuel line is lit: «Лимит Codex: неделя 91 % · сброс 17 дек.» (plus «Тишина до 09:00» in quiet).
-// Offline: the banner «Нет связи с bb — данные от 17:40». Nothing to show: Барон and «Всё спокойно».
+// Offline: the banner «Нет связи с bb — данные от 17:40». Nothing to show: Барон and «Всё спокойно»
+// (idle, `showsIdleBaron`: only the text — Барон stays in the left ear).
 // The peek never opens bb, never marks read, never takes focus; clicks: a request / failure / done row → its card,
 // a running row or the background → the panel with that row selected; ⌘-click → open in bb. The shell reports the
 // peek's viewport (StageCoordinator).
@@ -100,10 +101,15 @@ struct PeekView: View {
 
     private func calm(_ ink: CompactInk) -> some View {
         HStack(spacing: 0) {
-            PeekBaron(dozing: store.snap.ears.quiet,
-                      reacts: !CompactEnv.isStale(store) && !store.snap.state.presenting,
-                      flaps: !CompactEnv.reduceMotion(a11y, presenter) && !a11y.lowPower)
-                .frame(width: CompactMetric.gutter)
+            // Idle: Барон already sits (petted) in the left ear, so the gutter stays empty and the text keeps its column.
+            if presenter.showsIdleBaron {
+                Color.clear.frame(width: CompactMetric.gutter)
+            } else {
+                PeekBaron(dozing: store.snap.ears.quiet,
+                          reacts: !CompactEnv.isStale(store) && !store.snap.state.presenting,
+                          flaps: !CompactEnv.reduceMotion(a11y, presenter) && !a11y.lowPower)
+                    .frame(width: CompactMetric.gutter)
+            }
             Text(strings.t("band.calm"))
                 .compactStyle(Tokens.Typography.memberTitle)
                 .foregroundStyle(ink.tertiary)

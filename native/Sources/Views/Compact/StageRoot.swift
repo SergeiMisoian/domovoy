@@ -115,7 +115,8 @@ struct StageRoot: View {
 
     private func showsEars(_ mode: Presentation) -> Bool {
         switch mode {
-        case .ears: return !store.snap.ears.isEmpty || CompactEnv.isStale(store)
+        // Idle with `showWork = always`: the ears stay up so Барон dozes in the left one (WP-3 `showsIdleBaron`).
+        case .ears: return !store.snap.ears.isEmpty || CompactEnv.isStale(store) || presenter.showsIdleBaron
         case .nod, .alert, .failure, .toast, .digest, .peek: return true
         default: return false
         }
