@@ -109,13 +109,14 @@ enum CompactZone: Hashable, Sendable {
     /// Stage coordinates below the actual lip (e.g. on the way to a detached row) carry no new selection.
     static func hover(at point: CGPoint, geometry g: StageGeometry, signal: WorkSignal) -> CompactZone? {
         let zone = g.hotZone(ear: Tokens.Pixel.ear, capsuleWidth: Tokens.Pixel.capsuleWidth)
-        if g.hasNotch && point.y >= g.compactBottom { return nil }
-        guard zone?.contains(g.globalPoint(point)) == true else { return nil }
+        guard zone?.containsScreenPoint(g.globalPoint(point)) == true else { return nil }
         return at(point, geometry: g, signal: signal)
     }
 
     static func at(_ point: CGPoint, geometry g: StageGeometry, signal: WorkSignal) -> CompactZone {
         let frame = g.stripFrame
+        if !g.hasNotch, abs(point.x - g.stageCx) < Tokens.Pixel.heroWidth / 2,
+           point.y < g.compactBottom - Tokens.Pixel.capsuleBand { return .hero }
         let hitBottom = g.compactBottom + (g.hasNotch ? 0 : Tokens.Geometry.capsuleLip)
         let line = StripLayout(width: frame.width, count: signal.strips.count, scale: g.screen.backingScale)
         // Enlarge the line upwards only on a notched screen. Both side pads belong to the hero.

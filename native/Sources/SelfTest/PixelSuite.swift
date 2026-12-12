@@ -24,12 +24,20 @@ final class PixelSuite: ClientSuite {
         }
         let label = store.earsAccessibilityLabel
         t.check(label.contains("9 запросов") && label.contains("Готово") && label.contains("в работе"), "VoiceOver", label)
+        var limited = Renderer.pixelScene(busy, Array(repeating: .done, count: 61))
+        limited.families.removeLast()
+        store.replace(limited)
+        t.equal(store.signal.strips.count, 60, "no invented slots for roots outside the ranked window")
+        t.check(store.earsAccessibilityLabel.contains("Готово, не прочитано: 61"),
+                "VoiceOver retains the unread total beyond the visible roots", store.earsAccessibilityLabel)
         var s = Renderer.pixelScene(busy, [.done, .failed, .working])
         let first = s.families[0].id
         let now = busy.now.date!
         s.families[0].since = InstantFormat.string(now.addingTimeInterval(-3600))
         store.replace(s)
         t.check(store.signal.strip(first) == nil, "old unread history does not enter")
+        t.check(store.earsAccessibilityLabel.contains("Готово, не прочитано: 1"),
+                "a result can remain unread after the admission window", store.earsAccessibilityLabel)
         s.families[0].since = busy.now
         store.replace(s)
         s.now = InstantFormat.string(now.addingTimeInterval(7200))
@@ -231,6 +239,9 @@ final class PixelSuite: ClientSuite {
     private static func navigation(_ t: SelfTest.Run, _ busy: Snapshot) {
         t.begin("PX-01/05 hover")
         for g in [StageGeometry.thisMac, .external] {
+            for count in [0, 1, 2, 3, 4, 60] {
+                testStripSelection(t, busy, geometry: g, count: count)
+            }
             let store = Store(snapshot: busy)
             let p = Presenter(store: store, clock: ManualClock())
             p.capsuleMode = !g.hasNotch
@@ -244,8 +255,13 @@ final class PixelSuite: ClientSuite {
             let bottom = g.hasNotch ? g.notch.height : top + Tokens.Geometry.capsuleHeight
             let hitBottom = g.hasNotch ? 30 : bottom + 4
             for y in [hitBottom - 11, hitBottom - 0.5] {
-                let zone = CompactZone.at(CGPoint(x: g.stageCx - 1, y: y), geometry: g, signal: store.signal)
+                let zone = CompactZone.at(CGPoint(x: g.stageCx - 20, y: y), geometry: g, signal: store.signal)
                 if case .strip = zone { t.check(true, "11 pt target") } else { t.check(false, "11 pt target") }
+            }
+            if !g.hasNotch {
+                let boot = CGPoint(x: g.stageCx + 3, y: 52)
+                t.equal(CompactZone.hover(at: boot, geometry: g, signal: store.signal), .hero,
+                        "the capsule hero keeps its feet when strips appear")
             }
             if g.hasNotch {
                 t.equal(g.hotZone(ear: 28), CGRect(x: 565, y: 848, width: 222, height: 30), "approved click area")
@@ -295,6 +311,41 @@ final class PixelSuite: ClientSuite {
             store.conn = .stale(since: Date())
             p.clickCompact(.hero, command: true)
             t.check(opened.count == 1 && store.flash?.key == "err.offline", "offline shortcut cannot activate bb")
+        }
+    }
+
+    private static func testStripSelection(_ t: SelfTest.Run, _ busy: Snapshot, geometry g: StageGeometry, count: Int) {
+        let store = Store(snapshot: Renderer.pixelScene(busy, Array(repeating: .working, count: count)))
+        let p = Presenter(store: store, clock: ManualClock())
+        p.capsuleMode = !g.hasNotch
+        p.factsChanged()
+        let line = g.stripFrame
+        if count == 0 {
+            let point = CGPoint(x: line.midX, y: line.midY)
+            t.equal(CompactZone.hover(at: point, geometry: g, signal: store.signal), g.hasNotch ? .notch : .hero,
+                    "empty line cannot select a thread")
+            p.clickCompact(.hero)
+            t.equal(p.mode, .panel(lane: .all, selection: nil), "hero opens panel even with zero strips")
+            return
+        }
+        let layout = StripLayout(width: line.width, count: count, scale: g.screen.backingScale)
+        for (index, strip) in store.signal.strips.enumerated() {
+            let span = layout.range(index)
+            let point = CGPoint(x: line.minX + (span.lowerBound + span.upperBound) / 2, y: line.midY)
+            guard let zone = CompactZone.hover(at: point, geometry: g, signal: store.signal) else {
+                t.check(false, "missing target for \(index) of \(count)")
+                continue
+            }
+            p.pointer(inside: true)
+            p.pointerMoved(zone: zone)
+            p.hoverDwell()
+            t.equal(p.mode, .peek, "dwell opens peek for \(index) of \(count)")
+            t.equal(p.pointedID, strip.id, "hover matches visible strip \(index) of \(count)")
+            p.pointerMoved(zone: nil)
+            t.equal(p.pointedID, strip.id, "selection survives crossing into peek")
+            p.clickCompact(zone)
+            t.equal(p.mode, .panel(lane: .all, selection: strip.id), "click selects \(index) of \(count)")
+            p.forceCollapse()
         }
     }
 

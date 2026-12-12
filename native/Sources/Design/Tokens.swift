@@ -381,6 +381,7 @@ enum Tokens {
 
     enum Pixel {
         static let ear: CGFloat = 28
+        static let heroWidth: CGFloat = 24
         static let capsuleWidth: CGFloat = 150
         static let capsuleBand: CGFloat = 4
         static let capsuleThickness: CGFloat = 3

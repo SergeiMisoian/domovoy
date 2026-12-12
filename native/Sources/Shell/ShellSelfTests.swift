@@ -742,6 +742,16 @@ final class ShellMouseSuite: ClientSuite {
         t.check(!m.monitorsInstalled, "no monitors unless D3–D9 asked for them")
         m.reset()
         t.check(!m.inside && !m.insideShape && m.isIdle, "reset (lock) forgets the pointer")
+        let g = StageGeometry.thisMac
+        m.hotZone = g.hotZone(ear: Tokens.Pixel.ear)
+        m.shapeContains = { _ in false }
+        for y in [CGFloat(0), 29.5, 30] {
+            events.removeAll()
+            m.pointer(at: g.globalPoint(CGPoint(x: g.stageCx, y: y)))
+            clock.advance(0.2)
+            t.equal(events, y < 30 ? ["in", "dwell"] : [], "menu owns the top edge, workspace owns y=30 (y=\(y))")
+            m.reset()
+        }
     }
 }
 

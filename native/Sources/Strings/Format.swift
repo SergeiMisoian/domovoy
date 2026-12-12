@@ -305,10 +305,9 @@ enum Format {
     static func signalAccessibility(_ signal: WorkSignal, counts: Counts, quiet: Bool, quietUntil: Date?,
                                     fuelProvider: String?, lang: Lang) -> String {
         var parts: [String] = []
-        let results = signal.strips.filter { $0.status == .done }.count
         if counts.requests > 0 { parts.append(Strings.text("a11y.ears.needs", ["n": counts.requests], lang: lang)) }
         if counts.failed > 0 { parts.append(Strings.text("a11y.ears.failed", ["n": counts.failed], lang: lang)) }
-        if results > 0 { parts.append(Strings.text("a11y.ears.done", ["n": results], lang: lang)) }
+        if counts.done > 0 { parts.append(Strings.text("a11y.ears.done", ["n": counts.done], lang: lang)) }
         if counts.working > 0 {
             parts.append(Strings.text("a11y.ears.work", ["n": counts.working], lang: lang))
             if counts.stalled == counts.working { parts.append(Strings.text("a11y.ears.stalled", lang: lang)) }

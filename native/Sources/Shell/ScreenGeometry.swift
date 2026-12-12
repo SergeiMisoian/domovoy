@@ -1,6 +1,13 @@
 import AppKit
 import CoreGraphics
 
+extension CGRect {
+    /// Global AppKit coordinates grow upwards. Keep the top and left edges, exclude bottom and right.
+    func containsScreenPoint(_ point: CGPoint) -> Bool {
+        NSMouseInRect(point, self, false)
+    }
+}
+
 // Screen geometry (SPEC §3.1): runtime inputs, never constants. Owned by WP-3 (native-window-shell).
 // WP-0 adapted the foundation's ScreenInfo and froze `StageGeometry` + the four reference geometries as the seam that
 // the shape, the presenter, the views, `--render` and `--selftest` share.

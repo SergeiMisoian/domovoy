@@ -86,7 +86,7 @@ struct PixelHero: View {
                 }
             }
         }
-        .frame(width: 24, height: availableHeight)
+        .frame(width: Tokens.Pixel.heroWidth, height: availableHeight)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

@@ -106,5 +106,6 @@ helper service launches it.
 
 ## Install
 
-The user installs it as a path plugin (`bb plugin install /Users/work/.agents/plugins/bb-plugin-domovoy`). Nothing in
-this repository installs, enables or reloads plugins or changes bb settings.
+The local Setup → Домовой project uses the path plugin at `/Users/work/.bb/folder-hubs/Setup/Domovoy`.
+Check the source via `bb plugin list --json` and the connection via `bb domovoy status --json`.
+Building and testing the project do not switch the active plugin.

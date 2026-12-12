@@ -87,9 +87,11 @@ final class StageCoordinator {
         hotZone.view.onPointer = { [weak self] point in MainActor.assumeIsolated { self?.mouse.pointer(at: point) } }
         hotZone.view.onClick = { [weak self] event in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, let window = event.window else { return }
+                let point = window.convertPoint(toScreen: event.locationInWindow)
+                guard self.hotZone.frame?.containsScreenPoint(point) == true else { return }
                 let command = event.modifierFlags.contains(.command)
-                presenter.clickCompact(self.zone(at: NSEvent.mouseLocation) ?? .notch, command: command)
+                presenter.clickCompact(self.zone(at: point) ?? .notch, command: command)
             }
         }
         hotZone.view.onRightClick = { [weak self] event in

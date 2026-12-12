@@ -63,7 +63,8 @@ final class PixelDemo {
         mouse.onLeft = { [weak self] in self?.presenter.hoverLeft() }
         mouse.onPoint = { [weak self] point in
             guard let self else { return }
-            let zone = point.flatMap { CompactZone.hover(at: $0, geometry: self.geometry, signal: self.store.signal) }
+            let g = self.geometry
+            let zone = point.flatMap { CompactZone.hover(at: g.stagePoint($0), geometry: g, signal: self.store.signal) }
             self.presenter.pointerMoved(zone: zone)
         }
         change(0)
@@ -92,14 +93,13 @@ final class PixelDemo {
         let g = geometry
         let button = g.hotZone(ear: Tokens.Pixel.ear, capsuleWidth: Tokens.Pixel.capsuleWidth)
         guard let hot = g.hoverArea(button, mode: presenter.mode) else { return }
-        let origin = g.stagePoint(CGPoint(x: hot.minX, y: hot.maxY))
-        mouse.hotZone = CGRect(origin: origin, size: hot.size)
+        mouse.hotZone = hot
         mouse.shapeContains = { [weak self] pt in
             guard let self, self.presenter.mode == .peek else { return false }
             let spec = StageLayout.currentSpec(store: self.store, presenter: self.presenter, geometry: g)
-            return spec.contains(pt, cx: g.stageCx)
+            return spec.contains(g.stagePoint(pt), cx: g.stageCx)
         }
-        mouse.pointer(at: point ?? CGPoint(x: -1, y: -1))
+        mouse.pointer(at: g.globalPoint(point ?? CGPoint(x: -1, y: -1)))
     }
 
     func switchDisplay() {

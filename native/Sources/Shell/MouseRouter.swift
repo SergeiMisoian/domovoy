@@ -71,7 +71,7 @@ final class MouseRouter {
             insideShape = inShape
             onShapeInside(inShape)
         }
-        let isInside = inShape || (hotZone?.contains(point) ?? false)
+        let isInside = inShape || (hotZone?.containsScreenPoint(point) ?? false)
         if isInside != inside {
             inside = isInside
             if isInside {
