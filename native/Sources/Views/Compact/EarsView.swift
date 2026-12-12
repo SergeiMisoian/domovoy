@@ -16,10 +16,10 @@ struct EarsView: View {
         let radius = notch ? Tokens.Geometry.ears.r : Tokens.Geometry.capsuleRadius
         let band = notch ? StageLayout.stripBand(store: store) : 0
         let top = notch ? 0 : geometry.menuBar + Tokens.Geometry.capsuleGap
-        let animate = presenter.motionAllowed && !presenter.mode.isOpened
+        let animate = presenter.motionAllowed
         let stale = store.conn.isStale
         ZStack(alignment: .bottom) {
-            PixelHero(start: animate ? presenter.jumpStart : nil,
+            PixelHero(jump: CompactEnv.isOffscreen ? .rest : presenter.heroJump,
                       previewElapsed: animate ? presenter.previewElapsed : nil,
                       availableHeight: height - (notch ? 1 : Tokens.Pixel.band))
                 .opacity(stale ? 0.4 : 1)

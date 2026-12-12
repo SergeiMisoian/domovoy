@@ -104,52 +104,72 @@ final class PixelSuite: ClientSuite {
         p.capsuleMode = false
         store.onFactsChanged = { [weak p] in p?.factsChanged() }
         store.replace(busy)
-        t.check(p.jumpStart == nil, "initial snapshot is silent")
+        t.equal(p.heroJump, .repeating(clock.now), "pending alerts on first snapshot start immediately")
+        store.replace(base)
+        t.equal(p.heroJump, .rest, "work alone is still")
         var full = Renderer.pixelScene(busy, Array(repeating: .working, count: 60))
-        store.replace(full)
-        var hidden = Renderer.pixelScene(busy, [.failed, .done]).families
-        for index in hidden.indices {
-            hidden[index].id = "previous_\(index)"
-            hidden[index].since = InstantFormat.string(clock.now.addingTimeInterval(-240))
+        var previous = Renderer.pixelScene(busy, [.failed, .done]).families
+        for index in previous.indices {
+            previous[index].id = "previous_\(index)"
+            previous[index].since = InstantFormat.string(clock.now.addingTimeInterval(-240))
         }
-        full.families.replaceSubrange(58..<60, with: hidden)
+        full.families[59] = previous[1]
         store.replace(full)
-        t.check(p.jumpStart == nil, "old failure and result entering the ranked window are not new events")
+        t.equal(p.heroJump, .rest, "old result entering the ranked window stays silent")
+        full.families[58] = previous[0]
+        store.replace(full)
+        t.equal(p.heroJump, .repeating(clock.now), "an unresolved failure still needs attention regardless of age")
         store.replace(base)
         var childrenFailed = Renderer.pixelScene(busy, [.failed, .working])
-        childrenFailed.families[0].since = hidden[0].since
+        childrenFailed.families[0].since = previous[0].since
         childrenFailed.families[0].unread = false
         store.replace(childrenFailed)
-        t.equal(p.jumpStart, clock.now, "visible work just failed even when the idle root's timestamp predates baseline")
-        clock.advance(1)
+        t.equal(p.heroJump, .repeating(clock.now), "visible work just failed even when the idle root is older")
         store.replace(base)
+        let question = Renderer.pixelScene(busy, [.working, .request])
         let mixed = Renderer.pixelScene(busy, [.failed, .request])
-        let patch = Patch(rev: base.rev + 1, ops: mixed.families.map(PatchOp.family) + [.requests(mixed.requests)])
-        t.check(store.apply(patch) && p.jumpStart == clock.now, "failure + question → one jump")
-        let first = p.jumpStart
-        clock.advance(0.25)
+        let patch = Patch(rev: base.rev + 1, ops: question.families.map(PatchOp.family) + [.requests(question.requests)])
+        let start = clock.now
+        t.check(store.apply(patch) && p.heroJump == .repeating(start), "question starts on patch")
+        for cycle in [0, 1, 4, 120] {
+            clock.advance(by: start.addingTimeInterval(Double(cycle) * Tokens.Pixel.jumpPeriod + 0.22).timeIntervalSince(clock.now))
+            t.equal(PixelHero.Pose.sample(p.heroJump.elapsed(at: clock.now), headroom: 7).lift, 7,
+                    "same apex on cycle \(cycle) without incoming events")
+            t.check(store.apply(patch) && p.heroJump == .repeating(start), "duplicate patch never restarts jump")
+        }
+        store.replace(mixed)
+        t.equal(p.heroJump, .repeating(start), "additional failure joins active loop")
+        clock.advance(2)
         var ready = Renderer.pixelScene(busy, [.failed, .done])
         store.replace(ready)
-        t.equal(p.jumpStart, first, "adjacent patch coalesced")
-        clock.advance(0.22)
-        t.equal(p.jumpStart, first, "landing is still visible before the deadline")
-        clock.advance(0.02)
-        t.check(p.jumpStart == nil && clock.pending == 0, "standing pose restored even if the last frame is skipped")
-        clock.advance(1)
+        t.equal(p.heroJump, .repeating(start), "answer leaves the failure bouncing")
+        ready.families[0].lane = .idle
+        ready.families[0].state = .idle
         store.replace(ready)
+        t.check(p.heroJump == .rest && clock.pending == 0, "last alert cleared, no deferred success")
         store.replace(base)
-        store.replace(mixed)
-        t.check(p.jumpStart == nil && clock.pending == 0, "repeated event after removal stays consumed")
+        store.replace(ready)
+        t.equal(p.heroJump, .rest, "previously consumed result stays silent")
         ready.families[1].since = InstantFormat.string(clock.now)
         store.replace(ready)
-        t.equal(p.jumpStart, clock.now, "new result even on same root")
-        clock.advance(1)
-        ready.families[0].since = InstantFormat.string(clock.now)
+        let one = p.heroJump
+        t.equal(one, .once(clock.now), "new success still jumps exactly once")
+        clock.advance(0.47)
         store.replace(ready)
-        t.equal(p.jumpStart, clock.now, "new failure on same root")
+        t.equal(p.heroJump, one, "duplicate result cannot disturb landing")
+        clock.advance(0.02)
+        t.check(p.heroJump == .rest && clock.pending == 0, "one-shot restores standing after a missed frame")
+        store.replace(question)
+        t.equal(p.heroJump, .repeating(clock.now), "an active question always resumes after removal")
         store.serverHello(rev: busy.rev)
-        store.replace(Renderer.pixelScene(busy, [.request], round: 7))
-        t.check(p.jumpStart == nil, "reconnect baseline")
+        t.equal(p.heroJump, .rest, "reconnect suspends old state")
+        store.replace(question)
+        t.equal(p.heroJump, .repeating(clock.now), "live baseline resumes outstanding question")
+        store.replace(base)
+        store.serverHello(rev: busy.rev)
+        ready.families[1].since = InstantFormat.string(clock.now.addingTimeInterval(1))
+        store.replace(ready)
+        t.equal(p.heroJump, .rest, "reconnect never replays green")
         for i in 0..<8 {
             var s = Renderer.pixelScene(busy, [.request], round: i + 10)
             switch i {
@@ -164,7 +184,7 @@ final class PixelSuite: ClientSuite {
             }
             clock.advance(1)
             store.replace(s)
-            t.check(p.jumpStart == nil, "quiet guard \(i)")
+            t.equal(p.heroJump, .rest, "guard \(i) suspends animation")
             p.accessibility = StageAccessibility()
             p.setAway(false)
             p.forceCollapse()
@@ -173,19 +193,36 @@ final class PixelSuite: ClientSuite {
             s.state.presenting = false
             s.state.quietUntil = nil
             store.replace(s)
-            t.check(p.jumpStart == nil, "no replay after guard \(i)")
+            t.equal(p.heroJump, .repeating(clock.now), "still active after guard \(i)")
+            store.replace(base)
+            t.equal(p.heroJump, .rest, "stop as soon as the question is resolved")
         }
-        var silent = Renderer.pixelScene(busy, [.request], round: 98)
+        var silent = mixed
         silent.state.settings.signals = .off
         store.replace(silent)
-        t.check(p.jumpStart == nil, "signals off")
-        var questionsOnly = Renderer.pixelScene(busy, [.done])
-        questionsOnly.families[0].since = InstantFormat.string(clock.now)
+        t.equal(p.heroJump, .rest, "signals off")
+        var questionsOnly = Renderer.pixelScene(busy, [.failed, .done])
         questionsOnly.state.settings.signals = .questions
         store.replace(questionsOnly)
-        t.check(p.jumpStart == nil, "questions only suppresses success jump")
-        store.replace(Renderer.pixelScene(busy, [.request], round: 99))
-        t.equal(p.jumpStart, clock.now, "brand-new question")
+        t.equal(p.heroJump, .rest, "questions only suppresses failure and success")
+        questionsOnly.requests = question.requests
+        store.replace(questionsOnly)
+        t.equal(p.heroJump, .repeating(clock.now), "questions only includes pending questions")
+        store.replace(base)
+        var hoisted = base
+        if let child = busy.requests.first(where: { $0.isHoisted }) {
+            hoisted.requests = [child, child]
+            store.replace(hoisted)
+            t.equal(p.heroJump, .repeating(clock.now), "hoisted request outside the window")
+            p.pointer(inside: true)
+            p.hoverDwell()
+            clock.advance(2)
+            t.check(p.mode == .peek && p.heroJump != .rest && clock.pending == 0, "hover preserves a single loop")
+            p.clickCompact(.hero)
+            t.equal(p.heroJump, .rest, "opening panel suspends loop")
+            p.handle(.escape)
+            t.check(p.heroJump != .rest && p.mode.isCompact, "closing panel resumes unresolved request")
+        } else { t.check(false, "hoisted request fixture") }
         t.check(PixelHero.Pose.sample(0.22, headroom: 7).lift == 7 &&
                 PixelHero.Pose.sample(0.4, headroom: 7).squash == 3 &&
                 PixelHero.Pose.sample(0.5, headroom: 7) == PixelHero.Pose(), "apex, landing and rest")
@@ -258,11 +295,29 @@ final class PixelSuite: ClientSuite {
                 if let image = Renderer.render(snapshot: mixed, geometry: g, variant: .init(slug: "pixel", mode: mode),
                                                caption: "", scale: scale) {
                     let rep = NSBitmapImageRep(cgImage: image)
+                    let center = CGFloat(image.width) / 2 - (g.hasNotch ? (g.notch.width + Tokens.Pixel.ear) * scale / 2 : 0)
+                    let top = g.hasNotch ? 0 : g.menuBar + Tokens.Geometry.capsuleGap
+                    let bottom = g.hasNotch ? g.notch.height : top + Tokens.Geometry.capsuleHeight - Tokens.Pixel.band
+                    func capRow(_ frame: NSBitmapImageRep) -> Int? {
+                        (Int(top * scale)..<Int(bottom * scale)).first { y in
+                            (Int(center - 11 * scale)..<Int(center + 11 * scale)).contains { x in
+                                guard let c = frame.colorAt(x: x, y: y) else { return false }
+                                return c.redComponent > 0.8 && c.blueComponent < 0.4 && c.greenComponent < 0.35
+                            }
+                        }
+                    }
+                    let apex = Renderer.Variant(slug: "pixel-air", mode: mode, elapsed: 0.22)
+                    if let air = Renderer.render(snapshot: mixed, geometry: g, variant: apex, caption: "", scale: scale),
+                       let groundY = capRow(rep), let airY = capRow(NSBitmapImageRep(cgImage: air)) {
+                        t.check(airY < groundY && airY > Int(top * scale), "red cap lifts within the stage at \(scale)×")
+                    } else { t.check(false, "red cap in both poses") }
                     if !g.hasNotch {
                         let sole = Int((ShapeSpec.detachedTop(g) - Tokens.Geometry.detachedGap - Tokens.Pixel.band) * scale) - 1
-                        let boot = rep.colorAt(x: image.width / 2 - Int(4 * scale), y: sole)
-                        t.check((boot?.redComponent ?? 0) > 0.8 && (boot?.greenComponent ?? 0) > 0.6,
-                                "both boots fit above capsule strips at \(scale)×", "\(String(describing: boot))")
+                        for dx in [-4, 3] {
+                            let boot = rep.colorAt(x: image.width / 2 + dx * Int(scale), y: sole)
+                            t.check(abs((boot?.redComponent ?? 0) - 0.53) < 0.04 && abs((boot?.greenComponent ?? 0) - 0.26) < 0.04,
+                                    "brown sole above capsule strips at \(scale)×", "\(String(describing: boot))")
+                        }
                     }
                     let palette: [Tokens.RGBA] = [.white(1), Tokens.Pixel.question, Tokens.Pixel.failed, Tokens.Pixel.done]
                     for (i, expected) in palette.enumerated() {

@@ -61,7 +61,7 @@ final class Store {
     /// Compact facts only. A title, timestamp or member change need not redraw the ears.
     private(set) var knownSignal = WorkSignal.none
     /// A hello starts a new baseline, including reconnects shorter than the stale threshold.
-    @ObservationIgnored private(set) var awaitingBaseline = false
+    private(set) var awaitingBaseline = false
     private(set) var requests: [Request] = []
     private(set) var families: [Family] = []
     private(set) var counts: Counts = .zero

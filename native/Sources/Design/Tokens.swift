@@ -386,6 +386,7 @@ enum Tokens {
         static let thickness: CGFloat = 3
         static let reach: CGFloat = 7
         static let jumpDuration: TimeInterval = 0.48
+        static let jumpPeriod: TimeInterval = 0.56
         static let question = RGBA(hex: 0xFFDA55)
         static let failed = RGBA(hex: 0xFF565C)
         static let done = RGBA(hex: 0x53E790)

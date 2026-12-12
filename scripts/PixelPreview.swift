@@ -18,11 +18,11 @@ final class PixelDemo {
 
     static let scenes = [
         Scene(name: "Работа", caption: "Слева идёт сборка, справа проверяют макет.", states: [.working, .working]),
-        Scene(name: "Вопрос", caption: "Для проверки макета нужен ответ.", states: [.working, .request]),
-        Scene(name: "Сбой", caption: "Сборка остановилась. Вопрос о макете ещё открыт.", states: [.failed, .request]),
-        Scene(name: "Готово", caption: "Проверка завершена. Зелёная полоса останется до чтения.", states: [.failed, .done]),
-        Scene(name: "Прочитано", caption: "Результат прочитан. Остался только сбой сборки.", states: [.failed]),
-        Scene(name: "Три", caption: "Сборка возобновлена. У каждого треда своя треть.", states: [.working, .working, .working]),
+        Scene(name: "Вопрос", caption: "Герой прыгает, пока проверяющий ждёт ответа.", states: [.working, .request]),
+        Scene(name: "Сбой", caption: "Сборка остановилась. Вопрос ещё открыт. Ритм прыжков тот же.", states: [.failed, .request]),
+        Scene(name: "Ответили", caption: "Макет готов. Прыжки продолжаются из-за ошибки сборки.", states: [.failed, .done]),
+        Scene(name: "Исправили", caption: "Сборка снова идёт. Герой остановился. Макет готов к просмотру.", states: [.working, .done]),
+        Scene(name: "Три", caption: "Результат прочитан. Три треда снова в работе.", states: [.working, .working, .working]),
         Scene(name: "Четыре", caption: "Наведите на любую четверть, чтобы увидеть её тред.", states: [.working, .request, .failed, .done]),
         Scene(name: "60", caption: "Все 60 тредов на одной линии.", states: Array(repeating: .working, count: 60)),
         Scene(name: "Покой", caption: "Дел нет. Искра остаётся на месте.", states: []),

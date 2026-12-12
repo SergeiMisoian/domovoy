@@ -163,6 +163,22 @@ enum GlintTint: String, Hashable, Sendable {
     }
 }
 
+/// One clock origin for the entire uninterrupted interval of questions and failures.
+enum HeroJump: Equatable {
+    case rest
+    case once(Date)
+    case repeating(Date)
+
+    func elapsed(at date: Date) -> TimeInterval {
+        switch self {
+        case .rest: return -1
+        case .once(let start): return date.timeIntervalSince(start)
+        case .repeating(let start):
+            return max(0, date.timeIntervalSince(start)).truncatingRemainder(dividingBy: Tokens.Pixel.jumpPeriod)
+        }
+    }
+}
+
 /// The nod (D2) as animatable values: views draw the ears with `dip` (StageLayout already folds it into the
 /// ShapeSpec) and the rim glint at `glint` opacity in `tint`. `serial` changes once per nod.
 struct NodState: Hashable, Sendable {
@@ -304,7 +320,14 @@ final class Presenter {
     private(set) var hovering = false
     /// Keep the pointed thread in the peek while crossing into the row, including the detached capsule gap.
     private(set) var pointedID: String?
-    private(set) var jumpStart: Date?
+    private var alertStart: Date?
+    private var resultStart: Date?
+    var heroJump: HeroJump {
+        guard motionAllowed else { return .rest }
+        if let alertStart { return .repeating(alertStart) }
+        if let resultStart { return .once(resultStart) }
+        return .rest
+    }
     /// Deterministic offscreen sampling of the same sprite as the live view.
     var previewElapsed: TimeInterval?
     /// Locked or asleep: nothing is drawn (§4.13).
@@ -335,7 +358,7 @@ final class Presenter {
     @ObservationIgnored var onFocusLoss: (() -> Void)?
 
     @ObservationIgnored private var itemTimer: ShellTimer?
-    @ObservationIgnored private var jumpTimer: ShellTimer?
+    @ObservationIgnored private var resultTimer: ShellTimer?
     @ObservationIgnored private var nodTimers: [ShellTimer] = []
     @ObservationIgnored private var glintTimer: ShellTimer?
     @ObservationIgnored private var highlightTimers: [String: ShellTimer] = [:]
@@ -348,8 +371,8 @@ final class Presenter {
     @ObservationIgnored private var responders: [(id: String, handler: @MainActor (KeyCommand) -> Bool)] = []
     @ObservationIgnored private var foldSerial = 0
     @ObservationIgnored private var baselineDate: Date?
-    @ObservationIgnored private var previousSignal: WorkSignal?
-    @ObservationIgnored private var recentEvents: [Attention] = []
+    @ObservationIgnored private var previousResults: Set<WorkSignal.ResultID>?
+    @ObservationIgnored private var recentResults: [WorkSignal.ResultID] = []
     @ObservationIgnored private var glintSerial = 0
 
     init(store: Store, clock: ShellClock? = nil) {
@@ -408,7 +431,7 @@ final class Presenter {
     private func go(_ next: Presentation, animation explicit: Animation? = nil) {
         let from = mode
         guard from != next else { return }
-        if next.isOpened { endJump() }
+        if next.isOpened { endResultJump() }
         if from == .peek { pointedID = nil }
         let a = explicit ?? Self.animation(from: from, to: next, reduceMotion: reduceMotion)
         animation = a
@@ -942,7 +965,7 @@ final class Presenter {
         clearStage()
         hovering = false
         pointedID = nil
-        endJump()
+        endResultJump()
         armed = false
         keyHints = false
         cardFromPanel = false
@@ -1001,59 +1024,49 @@ final class Presenter {
     }
 
     var motionAllowed: Bool {
-        !away && store.conn.isLive && !store.awaitingBaseline && store.quietUntil == nil && !store.ears.quiet
+        !mode.isOpened && !away && store.conn.isLive && !store.awaitingBaseline && store.quietUntil == nil && !store.ears.quiet
             && !store.presenting && !reduceMotion && !accessibility.reduceMotion && !accessibility.lowPower
     }
 
-    private func shouldJump(_ event: Attention) -> Bool {
-        // A newly visible result can predate our connection when another family leaves the ranked window.
-        switch event {
-        case .failed(let id, _) where previousSignal?.strip(id)?.status == .working:
-            // All children just failed under an idle root. Its since may be the root’s old statusChangedAt.
-            break
-        case .failed(_, let since), .done(_, let since):
-            guard let date = since.date, date >= (baselineDate ?? .distantPast) else { return false }
-        case .request: break
-        }
+    private var hasActiveAlert: Bool {
         switch store.settings.signals {
-        case .all: return true
         case .off: return false
-        case .questions:
-            guard case .request(let id) = event, let request = store.request(id) else { return false }
-            return request.kind == .question || request.kind == .plan
+        case .questions: return store.requests.contains { $0.kind == .question || $0.kind == .plan }
+        case .all: return store.knownSignal.strips.contains { $0.status == .request || $0.status == .failed }
         }
     }
 
-    /// One jump per burst, including failures and results hidden behind a pending question. Muted events are
-    /// consumed too. Keep recently removed identities so a resync or a rank-window change cannot replay them.
     private func noteAttention() {
         guard store.hasSnapshot else { return }
-        let previousEvents = previousSignal?.events
-        if previousEvents == nil || store.awaitingBaseline { baselineDate = store.snap.now.date }
-        let signal = store.knownSignal
-        defer { previousSignal = signal }
-        let events = signal.events
-        if !motionAllowed || mode.isOpened { endJump() }
-        guard events != previousEvents else { return }
-        guard let previousEvents else { return }
-        recentEvents.append(contentsOf: previousEvents.subtracting(events))
-        if recentEvents.count > 1024 { recentEvents.removeFirst(recentEvents.count - 1024) }
-        guard motionAllowed, !mode.isOpened else { return }
-        let arrivals = events.subtracting(previousEvents).subtracting(recentEvents)
-        guard arrivals.contains(where: shouldJump) else { return }
-        let now = clock.now
-        if let jumpStart, now.timeIntervalSince(jumpStart) < Tokens.Pixel.jumpDuration { return }
-        jumpTimer?.cancel()
-        jumpStart = now
-        // SwiftUI may skip the last TimelineView tick. Always restore the standing sprite on the shell clock.
-        jumpTimer = clock.schedule(after: Tokens.Pixel.jumpDuration) { [weak self] in self?.endJump() }
+        // Keep the same rhythm across repeated patches, extra alerts and the handoff from yellow to red.
+        // On mute or when the panel covers the hero the view drops its timeline. No loop timer is retained.
+        if hasActiveAlert {
+            if alertStart == nil { alertStart = clock.now }
+        } else if alertStart != nil {
+            alertStart = nil
+        }
+
+        // Consume results even during an alert or in quiet mode. Removing the last alert must not replay them.
+        let canCelebrate = alertStart == nil && motionAllowed && store.settings.signals == .all
+        if !canCelebrate { endResultJump() }
+        let results = store.knownSignal.results
+        if previousResults == nil || store.awaitingBaseline { baselineDate = store.snap.now.date }
+        defer { previousResults = results }
+        guard let previousResults, results != previousResults else { return }
+        recentResults.append(contentsOf: previousResults.subtracting(results))
+        if recentResults.count > 1024 { recentResults.removeFirst(recentResults.count - 1024) }
+        guard canCelebrate, resultStart == nil else { return }
+        let arrivals = results.subtracting(previousResults).subtracting(recentResults)
+        guard arrivals.contains(where: { ($0.since.date ?? .distantPast) >= (baselineDate ?? .distantPast) }) else { return }
+        resultStart = clock.now
+        resultTimer = clock.schedule(after: Tokens.Pixel.jumpDuration) { [weak self] in self?.endResultJump() }
     }
 
-    private func endJump() {
-        guard jumpStart != nil else { return }
-        jumpTimer?.cancel()
-        jumpTimer = nil
-        jumpStart = nil
+    private func endResultJump() {
+        guard resultStart != nil else { return }
+        resultTimer?.cancel()
+        resultTimer = nil
+        resultStart = nil
     }
 
     // MARK: Keys (KeyRouter → here)

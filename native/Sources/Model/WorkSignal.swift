@@ -11,17 +11,15 @@ struct ThreadStrip: Hashable, Sendable, Identifiable {
     var rowID: String { requestID ?? id }
 }
 
-/// Stable across rank changes, edits, progress, duplicate patches and reconnects. A new turn in the same root
-/// has its own settle time. Requests have unique IDs even when two of them belong to the same child.
-enum Attention: Hashable, Sendable {
-    case request(String)
-    case failed(String, Instant)
-    case done(String, Instant)
-}
-
 struct WorkSignal: Hashable, Sendable {
+    /// Only completions are one-shot events. A later turn on the same thread has its own settle time.
+    struct ResultID: Hashable, Sendable {
+        let root: String
+        let since: Instant
+    }
+
     var strips: [ThreadStrip] = []
-    var events: Set<Attention> = []
+    var results: Set<ResultID> = []
     var pinnedCount = 0
 
     static let none = WorkSignal()
@@ -41,12 +39,11 @@ struct WorkSignal: Hashable, Sendable {
             case (.needs, .failed):
                 // Family.state is read-gated by the server, unlike the historical member errors in a rollup.
                 status = .failed
-                next.events.insert(.failed(id, family.since))
             case (.done, .done) where family.unread:
-                let event = Attention.done(id, family.since)
-                guard previous.events.contains(event) || isFresh(family.since, now: now) else { continue }
+                let result = ResultID(root: id, since: family.since)
+                guard previous.results.contains(result) || isFresh(family.since, now: now) else { continue }
                 status = .done
-                next.events.insert(event)
+                next.results.insert(result)
             case (.working, _):
                 status = .working
             case (.needs, .needs) where !family.requestIds.isEmpty:
@@ -58,8 +55,9 @@ struct WorkSignal: Hashable, Sendable {
         }
         // v1 sends ALL pending requests oldest first, including roots outside the ranked family window.
         // Match the server's priority: a pending question/permission supersedes failure, result and work.
+        var seenRequests = Set<String>()
         for request in snapshot.requests {
-            guard next.events.insert(.request(request.id)).inserted else { continue }
+            guard seenRequests.insert(request.id).inserted else { continue }
             let id = request.familyId
             if slots[id]?.requestID == nil {
                 slots[id] = ThreadStrip(id: id, status: .request, requestID: request.id)

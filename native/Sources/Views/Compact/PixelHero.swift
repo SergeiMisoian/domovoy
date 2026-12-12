@@ -1,43 +1,56 @@
 import SwiftUI
 
-/// Искра. Original 20 × 19 sprite. The pointed hood, lantern eyes and long scarf read at one point per cell.
-/// On takeoff he lifts his hands and tucks one boot. Two compressed poses keep his soles on the ground.
+/// Two pixel poses drawn from the supplied reference. Both share a fixed origin and the same ground line.
 struct PixelHero: View {
-    private static let hood = [
-        ".............hh.....",
-        "...........hhmt.....",
-        ".........hhmmt......",
-        ".......hhmmmtt......",
-        "......hmmmmmmmt.....",
-        ".....hmmtttttmmt....",
-        "....hmmttddddttmt...",
-        "....hmtdnnnnnndtt...",
-        "....mtndnwwnnwwnd...",
-        "....mtndnwwnnwwnd...",
-        "....ttndnyynnyynd...",
-        ".....tdnnnnnnnnd....",
-    ]
     private static let standing = [
-        ".....oyyyyyyyyo.....",
-        "..ooyyyooooooot.....",
-        ".yyootmmmmmtthmt....",
-        ".oo..twdmmyttdwo....",
-        "......dtttttd.......",
-        "......otd..dto......",
-        ".....yyod..doyy.....",
+        "........hhrrrdd........",
+        ".......hrwwwwwrd.......",
+        "......hrwrwwwrwrd......",
+        ".....hrrwrrwrrwrrd.....",
+        ".....rrrwrwrwrwrrd.....",
+        ".....drrwwwwwwwrrd.....",
+        "......dbkkpppkkbd......",
+        ".....spbwipppiwbps.....",
+        ".....spbwiplliwbps.....",
+        "......pkkplllpkkp......",
+        "......skkkpppkkks......",
+        ".......pkkkkkkkp.......",
+        ".......rBpppppBr.......",
+        "......rrBrrrrrBrr......",
+        ".....rrByBBBBByBrr.....",
+        "....cwwBBBBBBBBBwwc....",
+        "....cwc.aBBBBBa.cwc....",
+        "........BBa.aBB........",
+        "......tttta.atttt......",
+        "......ggggg.ggggg......",
     ]
     private static let flying = [
-        ".w..oyyyyyyyyyo...w.",
-        ".oyyyoyoooooooto..o.",
-        ".....tmmmmmtthtttt..",
-        "......dtmmyttd......",
-        ".....odtttttddoo....",
-        "....yyo....ttooyy...",
-        "...........dd.......",
+        "..................wwwc.",
+        ".....hrrrrrd.....wwwwc.",
+        "....hrrrwwwwd....cwwcc.",
+        "...hrrrwrrwrrd...dccd..",
+        "...rrrrwrwrwrd...rrrd..",
+        "..drrrrrrrrrrrr.rrrd...",
+        "...bbbbbpskkppksrrd....",
+        "..spbbpppwippwisrd.....",
+        "..spbpppkwiplllp.......",
+        "...bpppkkkppppps.......",
+        "....bpppkkkkkkkp.......",
+        ".....rrppkkppp...tttg..",
+        "...rrrBrrrrBr..BBtttg..",
+        ".cwwrrByBBByBBBBBtttg..",
+        "wwwwd.aBBBBBBBBa..ggg..",
+        "cwc....aBBBBBa.........",
+        ".......aaBBBa..........",
+        "....ttgBBBa............",
+        "....ttgaa..............",
+        ".....ggg...............",
     ]
     private static let ink: [Character: Color] = [
-        "h": 0xADFFF0, "m": 0x34E5CB, "t": 0x12A7A7, "d": 0x146175,
-        "n": 0x0C2036, "w": 0xFFFADE, "y": 0xFFCF50, "o": 0xEF782E,
+        "h": 0xFF7662, "r": 0xFA212E, "d": 0xB40F24, // cap and shirt
+        "p": 0xFFB77D, "s": 0xE7804B, "l": 0xFFDC9D, "i": 0x124898,
+        "b": 0x76361E, "k": 0x291822, "w": 0xFFFFFF, "c": 0xBDCDE3,
+        "B": 0x2876FF, "a": 0x1944BC, "y": 0xFFDF34, "t": 0xC56C38, "g": 0x874325,
     ].mapValues { Tokens.RGBA(hex: $0).color }
 
     struct Pose: Equatable {
@@ -57,7 +70,7 @@ struct PixelHero: View {
         }
     }
 
-    var start: Date?
+    var jump: HeroJump
     var previewElapsed: TimeInterval?
     var availableHeight: CGFloat
 
@@ -65,36 +78,38 @@ struct PixelHero: View {
         Group {
             if let previewElapsed {
                 sprite(elapsed: previewElapsed)
-            } else if let start {
-                // Finite schedule. No repeating timer after touchdown, no replay when the view remounts.
-                let frames = (0...15).map { start.addingTimeInterval(Double($0) / 30) }
-                TimelineView(.explicit(frames)) { context in
-                    sprite(elapsed: max(context.date, Date()).timeIntervalSince(start))
-                }
-            } else {
+            } else if jump == .rest {
                 sprite(elapsed: -1)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { tick in
+                    sprite(elapsed: jump.elapsed(at: tick.date))
+                }
             }
         }
-        .frame(width: 20, height: availableHeight)
+        .frame(width: 24, height: availableHeight)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
     private func sprite(elapsed: TimeInterval) -> some View {
         Canvas { context, size in
-            let height = min(19, Int(size.height))
+            // Leave room for lift even in the 22 pt capsule and on shallow notches.
+            let height = min(Self.standing.count, Int(size.height) - 3)
             let baseline = min(Int(size.height), height + (Int(size.height) - height + 5) / 2)
-            let pose = Pose.sample(elapsed, headroom: max(0, baseline - height))
-            let rows = Self.hood + (pose.lift > 0 ? Self.flying : Self.standing)
+            let pose = Pose.sample(elapsed, headroom: max(0, baseline - height - 1))
+            let rows = pose.lift > 0 ? Self.flying : Self.standing
             let drawn = height - pose.squash
-            for y in 0..<drawn {
-                let row = rows[Int((Double(y) * Double(rows.count - 1) / Double(drawn - 1)).rounded())]
-                let top = baseline - drawn - pose.lift + y
+            guard drawn > 1 else { return }
+            // Fold the knees and torso first. Uniform scaling loses the eyes, cap badge and buttons.
+            let folds = [17, 12, 16, 0, 8, 11, 6, 3, 10].prefix(rows.count - drawn)
+            var top = baseline - drawn - pose.lift
+            for (index, row) in rows.enumerated() where !folds.contains(index) {
                 for (x, pixel) in row.enumerated() {
                     guard let color = Self.ink[pixel] else { continue }
                     context.fill(Path(CGRect(x: x, y: top, width: 1, height: 1)), with: .color(color),
                                  style: FillStyle(antialiased: false))
                 }
+                top += 1
             }
         }
     }
