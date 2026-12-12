@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // The panel's list as data (WP-6): sections, rows and their fixed heights (§4.7, §6.3). Heights are fixed per row
@@ -49,7 +50,7 @@ enum DeckRow: Identifiable {
     var height: CGFloat {
         switch self {
         case .header(_, _, let first): return DeckMetrics.sectionHeader + (first ? 0 : DeckMetrics.sectionLead)
-        case .request(_, let chips): return chips ? Tokens.Size.rowHeightWithChips : Tokens.Size.rowHeight
+        case .request(_, let chips): return DeckMetrics.requestHeight(chips: chips)
         case .failed, .family, .idle, .empty, .calm: return Tokens.Size.rowHeight
         case .member: return Tokens.Size.memberRowHeight
         case .more: return DeckMetrics.moreLine
@@ -272,14 +273,16 @@ struct PanelList {
               let question = questions.first, !question.multiSelect,
               (1...Tokens.Size.chipMaxOptions).contains(question.options.count),
               question.options.allSatisfy({ $0.label.count <= Tokens.Size.chipMaxCharacters }) else { return false }
-        let available = width - 2 * DeckMetrics.rowInner - DeckMetrics.glyphColumn - DeckMetrics.glyphGap - 72
+        let available = width - 2 * DeckMetrics.rowInner - DeckMetrics.glyphColumn - DeckMetrics.glyphGap
         let chips = question.options.reduce(CGFloat(0)) { $0 + chipWidth($1.label) }
-        return chips + CGFloat(question.options.count - 1) * 6 <= available
+        return chips + CGFloat(question.options.count - 1) * DeckMetrics.chipGap <= available
     }
 
-    /// Estimated chip width: keycap 16 + paddings 4 / 9 + gap 6 + the label (11.5 pt medium, Cyrillic-wide).
+    /// Measure the label itself: equal-length Cyrillic or Latin strings need different widths.
     static func chipWidth(_ label: String) -> CGFloat {
-        35 + CGFloat(label.count) * 6.4
+        let font = NSFont.systemFont(ofSize: Tokens.Typography.lanePill.size, weight: .medium)
+        let width = (label as NSString).size(withAttributes: [.font: font]).width
+        return 2 * DeckMetrics.chipPadding + DeckMetrics.chipDigit + DeckMetrics.chipGap + ceil(width) + 1
     }
 
     // MARK: Search (§6.11 P0: local, by title, tag, project and «Сейчас»)

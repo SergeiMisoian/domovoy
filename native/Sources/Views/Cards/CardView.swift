@@ -2,8 +2,8 @@ import SwiftUI
 
 // D7 Карточка (SPEC §4.8, §6.7) — owned by WP-6 (native-views-deck+cards). Entry point used by StageRoot:
 // `CardView(target:)`: a layer inside the panel silhouette for one request (question, approval, plan, form), a failed
-// family or a result. Header: back «‹ Все» (when opened from the panel), the kind glyph and word, the breadcrumb, the
-// pager «1 из 3 ‹ ›», open-in-bb; the second line «Codex · gpt-5.5 high · ждёт 3 мин». Actions leave only through the
+// family or a result. Header: back «‹ Все» (when opened from the panel), the kind glyph, kind and title, the
+// pager «1 из 3 ‹ ›», open-in-bb; the path and «Codex · gpt-5.5 high · ждёт 3 мин». Actions leave only through the
 // IntentBus; ↩ never approves; dangerous approvals need the 600 ms hold. Width 600 (plan 640); the height follows
 // the content (reported through `StageContentHeightKey`, band excluded), capped like the panel; long bodies scroll.
 
@@ -112,8 +112,8 @@ struct CardFrame: View {
                    value: draft.confirmed)
     }
 
-    /// Room left for a card's scrolling body (header 52, actions and field ≈ 110, insets).
-    private var bodyMax: CGFloat { max(80, maxHeight - 52 - 26 - 110) }
+    /// Allow for the header with a two-line title, the insets, actions and reply field.
+    private var bodyMax: CGFloat { max(80, maxHeight - 68 - 26 - 110) }
 
     @ViewBuilder private func content(draft: CardDraft) -> some View {
         switch target {
@@ -171,52 +171,75 @@ struct CardHeader: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 7) {
+        let project = request?.project ?? family?.project
+        let title = request.map { text.title($0.title, project: $0.project) }
+            ?? family.map { text.title($0.title, project: $0.project) } ?? ""
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
                 if model.presenter.cardFromPanel {
                     Button { model.leaveCard() } label: {
                         HStack(spacing: 4) {
                             Image(systemName: Tokens.Symbol.back).font(.system(size: 10.5, weight: .semibold))
-                            Text(verbatim: text.t("card.back")).font(.system(size: 12))
+                            Text(verbatim: text.t("card.back")).font(Tokens.Typography.lanePill.font)
                         }
-                        .foregroundStyle(text.ink.tertiary)
+                        .foregroundStyle(text.ink.secondary)
+                        .frame(height: 22)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .padding(.trailing, 6)
+                    .fixedSize()
                 }
                 Image(systemName: style.symbol ?? "circle")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(style.color.color)
                     .contentTransition(.symbolEffect(.replace))
+                    .accessibilityHidden(true)
                 Text(verbatim: text.t(kindKey))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(Tokens.Typography.bandLabel.font)
                     .foregroundStyle(style.color.color)
                     .fixedSize()
-                breadcrumb
-                Spacer(minLength: 8)
+                Text(verbatim: title)
+                    .font(Tokens.Typography.rowTitle.font)
+                    .foregroundStyle(DeckColor.primary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 pager
                 if let thread = threadId {
                     Button { model.openInBb(thread) } label: {
                         Image(systemName: Tokens.Symbol.openInBb)
                             .font(.system(size: 12.5))
                             .foregroundStyle(text.ink.secondary)
+                            .frame(width: 22, height: 22)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(verbatim: text.t("btn.open")))
                 }
             }
-            .frame(height: 20)
-            Text(verbatim: modelLine)
-                .font(.system(size: 11))
-                .foregroundStyle(text.ink.tertiary)
-                .lineLimit(1)
-                .padding(.leading, model.presenter.cardFromPanel ? backWidth : 0)
+            HStack(spacing: 6) {
+                if let project, !text.presenting { ProjectMark(mark: project.mark, size: 7) }
+                Text(verbatim: path(project))
+                    .foregroundStyle(text.ink.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: modelLine)
+                    .foregroundStyle(text.ink.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
+            }
+            .font(Tokens.Typography.meta.font)
         }
     }
 
-    private var backWidth: CGFloat { 50 }
+    /// The full path gets its own line so parent names never push the thread title offscreen.
+    private func path(_ project: ProjectRef?) -> String {
+        if text.presenting { return text.t("row.hidden") }
+        let crumbs = (request?.breadcrumb ?? []).map { text.crumb($0.title) }
+        return ([project?.name].compactMap { $0 } + crumbs).joined(separator: " › ")
+    }
 
     private var kindKey: String {
         if confirmed { return "kind.done" }
@@ -230,32 +253,11 @@ struct CardHeader: View {
         }
     }
 
-    private var breadcrumb: some View {
-        let project = request?.project ?? family?.project
-        let crumbs = text.presenting ? [text.t("row.hidden")] : (request?.breadcrumb ?? []).map { text.crumb($0.title) }
-        let title = request.map { text.title($0.title, project: $0.project) }
-            ?? family.map { text.title($0.title, project: $0.project) } ?? ""
-        var line = AttributedString()
-        for part in [project?.name].compactMap({ $0 }) + crumbs {
-            line += styled(part, text.ink.secondary)
-            line += styled(" › ", text.ink.tertiary)
-        }
-        line += styled(title, DeckColor.primary)
-        return HStack(spacing: 5) {
-            if let project { ProjectMark(mark: project.mark, size: 7) }
-            Text(line)
-                .font(.system(size: 12))
-                .lineLimit(1)
-                .truncationMode(.head)
-        }
-        .layoutPriority(-1)
-    }
-
     @ViewBuilder private var pager: some View {
         if case .request(let id) = target {
             let list = model.pendingRequests
             if list.count > 1, let index = list.firstIndex(where: { $0.id == id }) {
-                HStack(spacing: 2) {
+                HStack(spacing: 0) {
                     Text(verbatim: text.t("pager", ["i": index + 1, "n": list.count]))
                         .font(Tokens.Typography.age.font)
                         .foregroundStyle(text.ink.tertiary)
@@ -273,7 +275,7 @@ struct CardHeader: View {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(text.ink.tertiary)
-                .frame(width: 14, height: 16)
+                .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -343,13 +345,19 @@ struct CardLink: View {
     var keyFirst = false
     let action: () -> Void
 
+    @Environment(\.stageAccessibility) private var a11y
+    @Environment(\.deckKeyHints) private var hints
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if keyFirst { Keycap(label: key) }
-                Text(verbatim: title).font(.system(size: 11.5)).foregroundStyle(DeckColor.secondary)
-                if !keyFirst { Keycap(label: key) }
+                if hints && keyFirst { Keycap(label: key) }
+                Text(verbatim: title)
+                    .font(Tokens.Typography.lanePill.font)
+                    .foregroundStyle(CompactInk(increaseContrast: a11y.increaseContrast).secondary)
+                if hints && !keyFirst { Keycap(label: key) }
             }
+            .frame(height: DeckMetrics.buttonSmall)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

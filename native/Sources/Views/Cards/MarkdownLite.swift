@@ -156,7 +156,10 @@ enum MarkdownLite {
 struct MarkdownView: View {
     let markdown: String
 
-    private static let bodyFont = Font.system(size: 12.5)
+    @Environment(\.stageAccessibility) private var a11y
+    private var ink: CompactInk { CompactInk(increaseContrast: a11y.increaseContrast) }
+
+    private static let bodyFont = Tokens.Typography.resultLine.font
     private static let monoFont = Font.system(size: 11.5, weight: .medium, design: .monospaced)
 
     var body: some View {
@@ -171,7 +174,8 @@ struct MarkdownView: View {
     @ViewBuilder private func view(_ block: MarkdownLite.Block) -> some View {
         switch block {
         case .heading(let level, let text):
-            Text(MarkdownLite.inline(text, base: .system(size: level == 1 ? 14 : 13, weight: .semibold), mono: Self.monoFont,
+            Text(MarkdownLite.inline(text, base: level == 1 ? Tokens.Typography.cardPrompt.font : Tokens.Typography.rowTitle.font,
+                                     mono: Self.monoFont,
                                      color: DeckColor.primary))
                 .padding(.top, level == 1 ? 0 : 4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -179,16 +183,16 @@ struct MarkdownView: View {
             line(text)
         case .bullet(let text, let depth):
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(verbatim: depth == 0 ? "•" : "◦").font(Self.bodyFont).foregroundStyle(DeckColor.tertiary)
+                Text(verbatim: depth == 0 ? "•" : "◦").font(Self.bodyFont).foregroundStyle(ink.tertiary)
                 line(text)
             }
             .padding(.leading, CGFloat(depth) * 16)
         case .ordered(let number, let text, let depth):
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Text(verbatim: "\(number).")
-                    .font(Tokens.Typography.mono.font)
-                    .foregroundStyle(DeckColor.tertiary)
-                    .frame(minWidth: 18, alignment: .trailing)
+                    .font(Tokens.Typography.age.font)
+                    .foregroundStyle(ink.secondary)
+                    .frame(minWidth: 16, alignment: .leading)
                 line(text)
             }
             .padding(.leading, CGFloat(depth) * 16)

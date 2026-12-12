@@ -4,7 +4,19 @@ import SwiftUI
 
 // MARK: - Row chrome
 
-/// Height, insets, the selection fill (white 7 %, radius 12), the new-row highlight, click / double-click.
+/// The same hover region controls both the row highlight and its inline actions.
+private struct RowHoverKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var deckRowHovered: Bool {
+        get { self[RowHoverKey.self] }
+        set { self[RowHoverKey.self] = newValue }
+    }
+}
+
+/// Height, insets, hover and selection fills, the new-row highlight, click / double-click.
 struct RowChrome: ViewModifier {
     let height: CGFloat
     var selected = false
@@ -12,14 +24,25 @@ struct RowChrome: ViewModifier {
     var onTap: (() -> Void)?
     var onDoubleTap: (() -> Void)?
 
+    @Environment(\.stageAccessibility) private var a11y
+    @State private var hovered = false
+
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Tokens.Radius.row, style: .continuous)
         content
+            .environment(\.deckRowHovered, hovered)
             .padding(.horizontal, DeckMetrics.rowInner)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
-            .background(shape.fill(selected ? Tokens.Palette.fillRow.color
-                : (fresh ? Tokens.Palette.highlightRow.color : Color.clear)))
+            .background(shape.fill(selected ? Tokens.Palette.fillControl.color
+                : fresh ? Tokens.Palette.highlightRow.color : hovered ? Tokens.Palette.fillOption.color : Color.clear))
+            .overlay {
+                if selected && a11y.increaseContrast {
+                    shape.strokeBorder(Tokens.Rim.highContrast.color, lineWidth: 1).allowsHitTesting(false)
+                }
+            }
             .contentShape(shape)
+            .onHover { hovered = $0 }
+            .accessibilityAddTraits(selected ? .isSelected : [])
             .highPriorityGesture(TapGesture().modifiers(.command).onEnded { onDoubleTap?() })
             .gesture(
                 TapGesture(count: 2).onEnded { onDoubleTap?() }
@@ -100,8 +123,9 @@ struct SectionHeader: View {
         HStack(alignment: .lastTextBaseline, spacing: 6) {
             Text(verbatim: text.t("section.\(section.rawValue)"))
                 .font(Tokens.Typography.sectionHeader.font)
+                .foregroundStyle(text.ink.secondary)
             Text(verbatim: String(count))
-                .font(.system(size: 11, weight: .medium))
+                .font(Tokens.Typography.age.font)
             Spacer(minLength: 8)
             if section == .done {
                 Button {

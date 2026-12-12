@@ -1,7 +1,7 @@
 import SwiftUI
 
 // A family row (§6.3; WP-6): one row for a root and all its children — state glyph (the family ring while it runs),
-// tag, title, provider badge, badges; project square, «Сейчас» / status, the ladder and the roll-up; age and context.
+// title, tag, provider badge, badges; project square, «Сейчас» / status, the ladder and the roll-up; age and context.
 
 struct FamilyRow: View {
     let family: Family
@@ -19,7 +19,7 @@ struct FamilyRow: View {
     }
 
     var body: some View {
-        HStack(spacing: DeckMetrics.glyphGap) {
+        HStack(alignment: .top, spacing: DeckMetrics.glyphGap) {
             StateGlyph(subject: .family(family.state == .needs ? .running : family.state, progress: progress))
                 .frame(width: DeckMetrics.glyphColumn)
             VStack(alignment: .leading, spacing: 3) {
@@ -27,15 +27,6 @@ struct FamilyRow: View {
                 statusLine
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
-            VStack(alignment: .trailing, spacing: 4) {
-                AgeLabel(kind: ageKind, since: family.since, text: text)
-                if let context = family.context, context >= Tokens.Context.showPercent {
-                    ContextGauge(percent: context, text: "\(Int(context.rounded()))\(Tokens.Typo.nbsp)%")
-                } else if selected && hints {
-                    Keycap(label: "↩")
-                }
-            }
         }
         .rowChrome(height: Tokens.Size.rowHeight, selected: selected, fresh: fresh,
                    onTap: { selected ? model.activate(family) : model.select(family.id) },
@@ -55,14 +46,8 @@ struct FamilyRow: View {
 
     private var titleLine: some View {
         HStack(spacing: 6) {
-            if let tag = text.tag(family.title) {
-                Text(verbatim: tag).font(Tokens.Typography.tag.font).tracking(Tokens.Typography.tag.tracking)
-                    .foregroundStyle(text.ink.tertiary).fixedSize()
-            }
-            Text(verbatim: text.title(family.title, project: family.project))
-                .font(Tokens.Typography.rowTitle.font)
+            RowTitle(title: family.title, project: family.project, provider: family.provider, text: text)
                 .foregroundStyle(family.state == .idle ? text.ink.secondary : DeckColor.primary)
-                .lineLimit(1)
             if !family.members.isEmpty || (family.more?.n ?? 0) > 0 {
                 Button {
                     model.toggleExpanded(family.id)
@@ -75,34 +60,44 @@ struct FamilyRow: View {
                 }
                 .buttonStyle(.plain)
             }
-            if let provider = family.provider { ProviderBadge(name: provider) }
             if family.queued > 0 { DeckBadge(text: text.t("row.queued", ["n": family.queued])) }
             if let background = family.background { DeckBadge(text: text.t("row.bg", ["what": text.secret(background)])) }
             if family.pinned {
                 Image(systemName: Tokens.Symbol.pin).font(.system(size: 9.5)).foregroundStyle(text.ink.tertiary)
             }
+            Spacer(minLength: 4)
+            AgeLabel(kind: ageKind, since: family.since, text: text)
         }
     }
 
     private var statusLine: some View {
         HStack(spacing: 5) {
             ProjectMark(mark: family.project.mark)
-            Text(verbatim: family.project.name).foregroundStyle(text.ink.secondary).lineLimit(1).fixedSize()
+            Text(verbatim: family.project.name)
+                .foregroundStyle(text.ink.tertiary)
+                .lineLimit(1)
+                .truncationMode(.middle)
             if !status.characters.isEmpty {
                 Text(verbatim: "·").foregroundStyle(text.ink.tertiary)
                 Text(status)
                     .foregroundStyle(family.state == .done ? DeckColor.emphasis : text.ink.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .layoutPriority(-1)
             }
             if family.now?.isOutbound == true && !text.presenting { OutboundMark() }
             if let rollup = family.rollup, let ladder = family.ladder, !ladder.isEmpty || rollup.total > 0 {
+                Spacer(minLength: 3)
                 LadderView(ladder: ladder, rollup: rollup)
-                    .padding(.leading, 3)
                 Text(rollupText(rollup))
                     .lineLimit(1)
                     .fixedSize()
+            }
+            if let context = family.context, context >= Tokens.Context.showPercent {
+                Spacer(minLength: 0)
+                ContextGauge(percent: context, text: "\(Int(context.rounded()))\(Tokens.Typo.nbsp)%")
+            } else if selected && hints {
+                Spacer(minLength: 0)
+                ShortcutHint(label: "↩")
             }
         }
         .font(Tokens.Typography.meta.font)

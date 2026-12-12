@@ -88,15 +88,7 @@ struct ApprovalCard: View {
             switch approval.subject {
             case .command:
                 if let command = approval.command {
-                    CommandBox(command: text.secret(command.text))
-                    let meta = commandMeta(command)
-                    if !meta.isEmpty {
-                        Text(verbatim: meta)
-                            .font(Tokens.Typography.mono.font)
-                            .foregroundStyle(text.ink.tertiary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
+                    CommandBox(command: text.secret(command.text), detail: commandMeta(command))
                 }
             case .fileChange:
                 VStack(alignment: .leading, spacing: 4) {
@@ -191,33 +183,42 @@ struct ApprovalCard: View {
     }
 }
 
-/// SF Mono 12 on white 6 %, radius 8; wraps up to 6 lines, then scrolls (clipped offscreen).
+/// Keep the directory visible while a long command scrolls.
 struct CommandBox: View {
     let command: String
+    let detail: String
+
+    @Environment(\.stageAccessibility) private var a11y
 
     var body: some View {
-        let lines = command.split(separator: "\n", omittingEmptySubsequences: false).count
-        let maxHeight = CGFloat(Tokens.Size.commandMaxLinesCard) * 17 + 12
-        Group {
-            if lines > Tokens.Size.commandMaxLinesCard || command.count > 6 * 70 {
-                FitOrScroll(maxHeight: maxHeight) { code }
-            } else {
-                code
+        let shape = RoundedRectangle(cornerRadius: Tokens.Radius.codeBox, style: .continuous)
+        let ink = CompactInk(increaseContrast: a11y.increaseContrast)
+        VStack(alignment: .leading, spacing: 6) {
+            FitOrScroll(maxHeight: CGFloat(Tokens.Size.commandMaxLinesCard) * 17) {
+                Text(verbatim: command)
+                    .font(Tokens.Typography.monoCommand.font)
+                    .lineSpacing(3)
+                    .foregroundStyle(ink.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            if !detail.isEmpty {
+                Text(verbatim: detail)
+                    .font(Tokens.Typography.mono.font)
+                    .foregroundStyle(ink.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
         }
-        .background(RoundedRectangle(cornerRadius: Tokens.Radius.codeBox, style: .continuous).fill(Tokens.RGBA.white(0.06).color))
-    }
-
-    private var code: some View {
-        Text(verbatim: command)
-            .font(Tokens.Typography.monoCommand.font)
-            .lineSpacing(3)
-            .foregroundStyle(DeckColor.primary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .textSelection(.enabled)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(shape.fill(Tokens.Palette.fillOption.color))
+        .overlay {
+            if a11y.increaseContrast {
+                shape.strokeBorder(Tokens.Rim.highContrast.color, lineWidth: 1)
+            }
+        }
     }
 }
 

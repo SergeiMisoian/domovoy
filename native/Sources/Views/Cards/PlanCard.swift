@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Plan card (§6.7; WP-6; 640 wide): a «7 шагов» chip and the plan file path, the Markdown subset in a scroll area of up
+// Plan card (§6.7; WP-6; 640 wide): a «7 шагов» count and the plan file path, the Markdown subset in a scroll area of up
 // to 380 pt, buttons «Утвердить план» y · «Доработать…» ⇧N (field) · «Продолжить планирование» n. Under the field:
 // «План будет отклонён, а комментарий придёт агенту следующим сообщением.» Revision always resolves the plan
 // (deny + send); an empty field with ↩ is «Продолжить планирование» (deny only).
@@ -19,11 +19,9 @@ struct PlanCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Text(verbatim: text.t("card.planSteps", ["n": plan?.steps ?? 0]))
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(DeckColor.primary)
-                    .padding(.horizontal, 8)
-                    .frame(height: DeckMetrics.chipHeight)
-                    .background(RoundedRectangle(cornerRadius: Tokens.Radius.chip, style: .continuous).fill(Tokens.Palette.fillControl.color))
+                    .font(Tokens.Typography.bandLabel.font)
+                    .foregroundStyle(text.ink.secondary)
+                    .fixedSize()
                 if let path = plan?.path, !text.presenting {
                     Text(verbatim: path)
                         .font(Tokens.Typography.mono.font)

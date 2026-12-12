@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 
 // Shared atoms of the panel (D6) and the cards (D7) — owned by WP-6 (native-views-deck+cards).
-// Every value comes from Tokens (§7); nothing here hard-codes a colour or a size the tokens already name. The few
-// metrics below that the tokens do not carry are measured from docs/final-mockup.html and named in `DeckMetrics`.
+// Colours and text styles come from Tokens. Local layout metrics are shared by views and PanelList.
 
 // MARK: - Environment
 
@@ -47,7 +46,7 @@ extension EnvironmentValues {
     }
 }
 
-// MARK: - Metrics not carried by the tokens (measured from the mockup)
+// MARK: - Deck layout
 
 enum DeckMetrics {
     /// Rows sit 8 pt inside the panel edge and pad 10 inside: 18 = Tokens.Space.panelInset.
@@ -80,9 +79,16 @@ enum DeckMetrics {
     /// Buttons: small 24 (rows), large 30 (cards).
     static let buttonSmall: CGFloat = 24
     static let buttonLarge: CGFloat = 30
-    /// Chips in a needs row: 22 tall, 16 pt keycap.
-    static let chipHeight: CGFloat = 22
-    static let chipKeycap: CGFloat = 16
+    /// Centre inline actions against the title and detail, keeping the state glyph aligned with the title.
+    static let labelBlockHeight: CGFloat = 34
+    /// One extra line of options, including the space above and below the chips.
+    static let chipGap: CGFloat = 6
+    static let chipPadding: CGFloat = 10
+    static let chipDigit: CGFloat = 8
+    static let chipHeight: CGFloat = Tokens.Space.alertActionRowHeight
+    static func requestHeight(chips: Bool) -> CGFloat {
+        Tokens.Size.rowHeight + (chips ? chipHeight + chipGap + 2 : 0)
+    }
     /// Tree guide of member rows: an L from the parent's glyph down to the child's glyph.
     static let treeGuideWidth: CGFloat = 12
     static let treeGuideRadius: CGFloat = 7
@@ -90,10 +96,8 @@ enum DeckMetrics {
     static let inlineReply: CGFloat = 58
     /// Stale-connection banner.
     static let banner: CGFloat = 26
-    /// Card header: 8 pt below the band, 20 pt first line, 16 pt model line, 10 pt to the body.
+    /// Space below the band before the card header.
     static let cardHeaderLead: CGFloat = 8
-    /// Gap between card options (46 pt rows, 6 pt apart).
-    static let optionGap: CGFloat = 6
 }
 
 // MARK: - Colour shorthands
@@ -125,24 +129,33 @@ func styled(_ text: String, _ color: Color, _ font: Font? = nil) -> AttributedSt
 
 // MARK: - Keycap
 
-/// 18 pt keycap, radius 5, white 10 % (§7.4). `onLight` is the variant inside a primary (light) button.
-struct Keycap: View {
+/// A shortcut is plain inside a control. Standalone keys in the footer and cheat sheet get a keycap.
+struct ShortcutHint: View {
     let label: String
-    var size: CGFloat = Tokens.Size.keycapHeight
     var onLight = false
-    var strong = false
+
+    @Environment(\.stageAccessibility) private var a11y
 
     var body: some View {
         Text(verbatim: label)
             .font(Tokens.Typography.keycap.font)
-            .foregroundStyle(onLight ? Color.black.opacity(0.6) : (strong ? DeckColor.primary : DeckColor.secondary))
-            .padding(.horizontal, 4)
-            .frame(minWidth: size, minHeight: size, maxHeight: size)
-            .background(
-                RoundedRectangle(cornerRadius: Tokens.Radius.keycap, style: .continuous)
-                    .fill(onLight ? Color.black.opacity(0.10) : (strong ? Tokens.RGBA.white(0.12).color : Tokens.Palette.keycap.color))
-            )
+            .foregroundStyle(onLight ? Color.black.opacity(a11y.increaseContrast ? 0.8 : 0.65)
+                             : CompactInk(increaseContrast: a11y.increaseContrast).secondary)
+            .lineLimit(1)
+            .fixedSize()
             .accessibilityHidden(true)
+    }
+}
+
+struct Keycap: View {
+    let label: String
+
+    var body: some View {
+        ShortcutHint(label: label)
+            .padding(.horizontal, 4)
+            .frame(minWidth: Tokens.Size.keycapHeight, minHeight: Tokens.Size.keycapHeight)
+            .background(RoundedRectangle(cornerRadius: Tokens.Radius.keycap, style: .continuous)
+                .fill(Tokens.Palette.keycap.color))
     }
 }
 
@@ -178,7 +191,7 @@ struct DeckButton: View {
                 }
                 Text(verbatim: title).lineLimit(1)
                 if hints, let key {
-                    Keycap(label: key, onLight: kind == .primary)
+                    ShortcutHint(label: key, onLight: kind == .primary)
                 }
             }
             .font(Tokens.Typography.button.font)
@@ -214,7 +227,7 @@ struct DeckButton: View {
     }
 }
 
-/// An option chip `1 Поднять до 120 с` (needs rows): 22 pt, keycap 16, 11.5 medium.
+/// Inline answer. PanelList checks the width of the full row before enabling these buttons.
 struct DeckChip: View {
     let index: Int
     let label: String
@@ -222,24 +235,27 @@ struct DeckChip: View {
 
     @Environment(\.deckOffline) private var offline
 
+    @State private var hovered = false
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Keycap(label: "\(index)", size: DeckMetrics.chipKeycap, strong: true)
+            HStack(spacing: DeckMetrics.chipGap) {
+                ShortcutHint(label: "\(index)").frame(width: DeckMetrics.chipDigit)
                 Text(verbatim: label)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(Tokens.Typography.lanePill.font)
                     .foregroundStyle(DeckColor.primary)
                     .lineLimit(1)
             }
-            .padding(.leading, 4)
-            .padding(.trailing, 9)
+            .padding(.horizontal, DeckMetrics.chipPadding)
             .frame(height: DeckMetrics.chipHeight)
-            .background(RoundedRectangle(cornerRadius: Tokens.Radius.chip, style: .continuous).fill(Tokens.Palette.fillControl.color))
+            .background(RoundedRectangle(cornerRadius: Tokens.Radius.chip, style: .continuous)
+                .fill(hovered ? Tokens.RGBA.white(0.18).color : Tokens.Palette.fillControl.color))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovered = $0 }
         .opacity(offline ? 0.4 : 1)
-        .fixedSize()
+        .accessibilityLabel(Text(verbatim: "\(index). \(label)"))
     }
 }
 
@@ -258,19 +274,45 @@ struct ProjectMark: View {
     }
 }
 
+/// Keep thread names aligned even when some titles have a tag or provider.
+struct RowTitle: View {
+    let title: Title
+    let project: ProjectRef
+    let provider: String?
+    let text: DeckText
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: text.title(title, project: project))
+                .font(Tokens.Typography.rowTitle.font)
+                .lineLimit(1)
+            if let tag = text.tag(title) {
+                Text(verbatim: tag)
+                    .font(Tokens.Typography.tag.font)
+                    .tracking(Tokens.Typography.tag.tracking)
+                    .foregroundStyle(text.ink.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            if let provider { ProviderBadge(name: provider) }
+        }
+    }
+}
+
 /// Provider exception badge: 15 pt outline chip, 10.5 pt («Claude», «Pi», «OpenCode»).
 struct ProviderBadge: View {
     let name: String
 
+    @Environment(\.stageAccessibility) private var a11y
+
     var body: some View {
         Text(verbatim: name)
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(DeckColor.secondary)
+            .font(Tokens.Typography.providerBadge.font)
+            .foregroundStyle(CompactInk(increaseContrast: a11y.increaseContrast).secondary)
             .lineLimit(1)
             .padding(.horizontal, 5)
             .frame(height: Tokens.Size.providerBadgeHeight)
             .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Tokens.RGBA.white(0.18).color, lineWidth: 1))
-            .fixedSize()
     }
 }
 
@@ -283,10 +325,11 @@ struct DeckBadge: View {
             .font(.system(size: 10.5, weight: .medium))
             .foregroundStyle(DeckColor.tertiary)
             .lineLimit(1)
+            .truncationMode(.tail)
             .padding(.horizontal, 5)
             .frame(height: Tokens.Size.providerBadgeHeight)
             .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Tokens.Palette.fillRow.color))
-            .fixedSize()
+            .layoutPriority(-1)
     }
 }
 

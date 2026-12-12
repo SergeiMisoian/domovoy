@@ -41,14 +41,33 @@ extension DeckText {
             .replacingOccurrences(of: "  ", with: " ")
     }
 
-    /// «из research: Judge eval harness ›» for a hoisted request (the root of its family).
+    /// Show the root of a hoisted request beside its title.
     func from(_ request: Request) -> String? {
         guard let root = request.breadcrumb.first else { return nil }
-        return t("row.from", ["root": crumb(root.title)]) + " ›"
+        return t("row.from", ["root": crumb(root.title)])
     }
 }
 
-/// A request row: 46 pt, or 72 pt with a chip line.
+/// Only the active row needs its actions. VoiceOver can reach them without a
+/// pointer, and a hovered row never advertises another row's keyboard bindings.
+private struct InlineActions<Actions: View>: View {
+    let selected: Bool
+    @ViewBuilder var actions: Actions
+
+    @Environment(\.deckRowHovered) private var hovered
+    @Environment(\.deckKeyHints) private var hints
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    var body: some View {
+        if selected || hovered || voiceOver {
+            HStack(spacing: 6) { actions }
+                .fixedSize()
+                .frame(height: DeckMetrics.labelBlockHeight)
+                .environment(\.deckKeyHints, hints && selected)
+        }
+    }
+}
+
 struct RequestRow: View {
     let request: Request
     let chips: Bool
@@ -60,33 +79,36 @@ struct RequestRow: View {
     @Environment(\.deckKeyHints) private var hints
 
     private var mono: Bool { request.kind == .approval && request.approval?.subject == .command && !text.presenting }
-    private var hasButtons: Bool { !text.presenting && !chips && request.kind != .question }
+    private var hasButtons: Bool { !text.presenting && request.kind != .question }
 
     var body: some View {
-        HStack(alignment: chips ? .top : .center, spacing: DeckMetrics.glyphGap) {
+        HStack(alignment: .top, spacing: DeckMetrics.glyphGap) {
             StateGlyph(subject: .request(request.kind))
                 .frame(width: DeckMetrics.glyphColumn)
-                .padding(.top, chips ? 9 : 0)
             VStack(alignment: .leading, spacing: 3) {
-                titleLine
-                detailLine
-                if chips { chipLine.padding(.top, 4) }
-            }
-            .padding(.top, chips ? 9 : 0)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
-            if hasButtons {
-                actions
-            } else {
-                VStack(alignment: .trailing, spacing: 4) {
+                HStack(spacing: 8) {
+                    RowTitle(title: request.title, project: request.project, provider: request.provider, text: text)
+                        .foregroundStyle(DeckColor.primary)
+                    if !text.presenting, let from = text.from(request) {
+                        Text(verbatim: from)
+                            .font(Tokens.Typography.meta.font)
+                            .foregroundStyle(text.ink.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 0)
                     AgeLabel(kind: .waiting, since: request.createdAt, text: text)
-                    if selected && hints { Keycap(label: "↩") }
+                    if selected && hints && !hasButtons { Keycap(label: "↩") }
                 }
-                .padding(.top, chips ? 9 : 0)
+                detailLine
+                if chips { chipLine.padding(.top, DeckMetrics.chipGap - 3) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if hasButtons {
+                InlineActions(selected: selected) { actions }
             }
         }
-        .frame(maxHeight: .infinity, alignment: chips ? .top : .center)
-        .rowChrome(height: chips ? Tokens.Size.rowHeightWithChips : Tokens.Size.rowHeight, selected: selected, fresh: fresh,
+        .rowChrome(height: DeckMetrics.requestHeight(chips: chips), selected: selected, fresh: fresh,
                    onTap: { selected ? model.openCard(.request(request.id)) : model.select(request.id) },
                    onDoubleTap: { model.openInBb(request.threadId) })
         .accessibilityElement(children: .contain)
@@ -95,41 +117,19 @@ struct RequestRow: View {
         .accessibilityLabel(Text(verbatim: "\(text.t(Tokens.State.request(request.kind).key)), \(text.title(request.title, project: request.project)), \(request.project.name)"))
     }
 
-    private var titleLine: some View {
-        HStack(spacing: 6) {
-            if let tag = text.tag(request.title) {
-                Text(verbatim: tag).font(Tokens.Typography.tag.font).tracking(Tokens.Typography.tag.tracking)
-                    .foregroundStyle(text.ink.tertiary).fixedSize()
-            }
-            Text(verbatim: text.title(request.title, project: request.project))
-                .font(Tokens.Typography.rowTitle.font)
-                .foregroundStyle(DeckColor.primary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if let provider = request.provider { ProviderBadge(name: provider) }
-        }
-    }
-
     private var detailLine: some View {
         HStack(spacing: 5) {
-            if request.approval?.danger == .send { OutboundMark() }
-            if let from = text.from(request), !text.presenting {
-                Text(verbatim: from).foregroundStyle(text.ink.tertiary).lineLimit(1).fixedSize()
-            }
+            if request.approval?.danger == .send && !text.presenting { OutboundMark() }
             Text(verbatim: text.requestDetail(request))
-                .font(mono ? Tokens.Typography.mono.font : Tokens.Typography.meta.font)
+                .font(mono ? Tokens.Typography.mono.font : Tokens.Typography.lanePill.font)
                 .foregroundStyle(request.kind == .question ? DeckColor.emphasis : text.ink.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            if hasButtons {
-                AgeLabel(kind: .waiting, since: request.createdAt, text: text)
-            }
         }
-        .font(Tokens.Typography.meta.font)
     }
 
     private var chipLine: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DeckMetrics.chipGap) {
             if let question = request.question?.questions.first {
                 ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
                     DeckChip(index: index + 1, label: text.secret(option.label)) {
@@ -141,29 +141,26 @@ struct RequestRow: View {
     }
 
     @ViewBuilder private var actions: some View {
-        HStack(spacing: 6) {
-            switch request.kind {
-            case .approval:
-                let approval = request.approval
-                if approval?.offered.contains(.deny) == true {
-                    DeckButton(title: text.t("btn.deny"), key: "n") { model.decide(request, .deny, fromCard: false) }
-                }
-                if approval?.isDangerous == true {
-                    // No inline Allow for dangerous commands or external sends: the card holds it (§6.7).
-                    DeckButton(title: text.t("toast.open"), key: "↩") { model.openCard(.request(request.id)) }
-                } else if approval?.offered.contains(.allowOnce) == true {
-                    DeckButton(title: text.t("btn.allow"), key: "y") { model.decide(request, .allowOnce, fromCard: false) }
-                } else {
-                    DeckButton(title: text.t("toast.open"), key: "↩") { model.openCard(.request(request.id)) }
-                }
-            case .plan:
-                DeckButton(title: text.t("btn.approvePlan"), key: "y") { model.decide(request, .allowOnce, fromCard: false) }
-                DeckButton(title: text.t("toast.open"), key: "↩") { model.openCard(.request(request.id)) }
-            default:
-                DeckButton(title: text.t("btn.open"), key: "o") { model.openInBb(request.threadId) }
+        switch request.kind {
+        case .approval:
+            let approval = request.approval
+            if approval?.offered.contains(.deny) == true {
+                DeckButton(title: text.t("btn.deny"), key: "n") { model.decide(request, .deny, fromCard: false) }
             }
+            if approval?.isDangerous == true {
+                // No inline Allow for dangerous commands or external sends: the card holds it (§6.7).
+                DeckButton(title: text.t("toast.open"), key: "↩") { model.openCard(.request(request.id)) }
+            } else if approval?.offered.contains(.allowOnce) == true {
+                DeckButton(title: text.t("btn.allow"), key: "y") { model.decide(request, .allowOnce, fromCard: false) }
+            } else {
+                DeckButton(title: text.t("toast.open"), key: "↩") { model.openCard(.request(request.id)) }
+            }
+        case .plan:
+            DeckButton(title: text.t("btn.approvePlan"), key: "y") { model.decide(request, .allowOnce, fromCard: false) }
+            DeckButton(title: text.t("toast.open"), key: "↩") { model.openCard(.request(request.id)) }
+        default:
+            DeckButton(title: text.t("btn.open"), key: "o") { model.openInBb(request.threadId) }
         }
-        .fixedSize()
     }
 }
 
@@ -177,33 +174,29 @@ struct FailedRow: View {
 
     var body: some View {
         let limited = family.error?.rateLimit?.resetsAt != nil
-        HStack(spacing: DeckMetrics.glyphGap) {
+        HStack(alignment: .top, spacing: DeckMetrics.glyphGap) {
             StateGlyph(subject: .family(.failed, progress: nil))
                 .frame(width: DeckMetrics.glyphColumn)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    if let tag = text.tag(family.title) {
-                        Text(verbatim: tag).font(Tokens.Typography.tag.font).tracking(Tokens.Typography.tag.tracking)
-                            .foregroundStyle(text.ink.tertiary).fixedSize()
-                    }
-                    Text(verbatim: text.title(family.title, project: family.project))
-                        .font(Tokens.Typography.rowTitle.font)
+                HStack(spacing: 8) {
+                    RowTitle(title: family.title, project: family.project, provider: family.provider, text: text)
                         .foregroundStyle(DeckColor.primary)
-                        .lineLimit(1)
-                    if let provider = family.provider { ProviderBadge(name: provider) }
+                    Spacer(minLength: 0)
+                    AgeLabel(kind: .ago, since: family.since, text: text)
                 }
                 HStack(spacing: 5) {
                     ProjectMark(mark: family.project.mark)
-                    Text(verbatim: family.project.name).foregroundStyle(text.ink.secondary).lineLimit(1).fixedSize()
+                    Text(verbatim: family.project.name)
+                        .foregroundStyle(text.ink.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     Text(verbatim: "·").foregroundStyle(text.ink.tertiary)
                     Text(verbatim: text.status(family)).foregroundStyle(text.ink.secondary).lineLimit(1)
-                    AgeLabel(kind: .ago, since: family.since, text: text)
                 }
                 .font(Tokens.Typography.meta.font)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
-            HStack(spacing: 6) {
+            InlineActions(selected: selected) {
                 if !text.presenting {
                     DeckButton(title: text.t(limited ? "btn.retryAfter" : "btn.retry"), key: "y") {
                         model.retry(family, afterReset: limited)
@@ -211,7 +204,6 @@ struct FailedRow: View {
                 }
                 DeckButton(title: text.t("toast.open"), key: "o") { model.openInBb(family.id) }
             }
-            .fixedSize()
         }
         .rowChrome(height: Tokens.Size.rowHeight, selected: selected, fresh: fresh,
                    onTap: { selected ? model.openCard(.failure(family.id)) : model.select(family.id) },

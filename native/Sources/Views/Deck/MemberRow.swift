@@ -53,13 +53,13 @@ struct MemberRow: View {
                             .font(Tokens.Typography.meta.font)
                             .foregroundStyle(text.ink.secondary)
                             .lineLimit(1)
-                            .fixedSize()
+                            .truncationMode(.middle)
+                            .layoutPriority(-1)
                     }
                 }
                 detail
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
             AgeLabel(kind: member.state.isLive ? .clock : .minutes, since: member.since, text: text)
         }
         .rowChrome(height: Tokens.Size.memberRowHeight, selected: selected,

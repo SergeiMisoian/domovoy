@@ -79,14 +79,15 @@ struct MeterView: View {
             Text(verbatim: pieces.percent + unit.replacingOccurrences(of: " ", with: Tokens.Typo.nbsp))
                 .font(Tokens.Typography.meterDigits.font)
                 .foregroundStyle(text.ink.secondary)
+                .fixedSize()
             if !rest.isEmpty {
                 Text(verbatim: rest.trimmingCharacters(in: .whitespaces))
                     .font(Tokens.Typography.meter.font)
                     .foregroundStyle(text.ink.tertiary)
                     .lineLimit(1)
+                    .layoutPriority(-1)
             }
         }
-        .fixedSize()
         .accessibilityElement(children: .combine)
     }
 

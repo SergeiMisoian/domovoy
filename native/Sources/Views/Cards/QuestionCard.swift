@@ -1,9 +1,7 @@
 import SwiftUI
 
-// Question card (§6.7; WP-6): prompt 15 pt semibold / 21 (≤ 4 lines, then it scrolls); options as 46 pt rows with a
-// 20 pt keycap, a 13 pt label and an 11 pt description (focused: white 10 % + 1 pt rim at 16 %; multi-select picks:
-// a check and amber 14 %); «✎ Свой ответ…» `r` when free text is allowed; multi-question steps «Вопрос 2 из 3» with
-// ↩ «Далее» and «Ответить на всё»; `required` blocks with «Нужен ответ»; footer «n Позже» · «Открыть в bb o».
+// Question card (§6.7). Options share a surface, with one column for shortcuts.
+// Rows expand to fit translations and descriptions inside the scrolling body.
 // One single-choice question submits on the first digit / click, held 1.5 s («Отправляется… ⌘Z»).
 
 struct QuestionCard: View {
@@ -13,6 +11,8 @@ struct QuestionCard: View {
     let text: DeckText
     let bodyMax: CGFloat
 
+    @Environment(\.deckKeyHints) private var hints
+
     private var questions: [Question] { request.question?.questions ?? [] }
     private var step: Int { min(draft.question, max(0, questions.count - 1)) }
     private var key: String { DeckModel.key(.request(request.id)) }
@@ -21,25 +21,40 @@ struct QuestionCard: View {
         if let question = questions.indices.contains(step) ? questions[step] : nil {
             VStack(alignment: .leading, spacing: 0) {
                 if questions.count > 1 { stepper }
-                FitOrScroll(maxHeight: bodyMax) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(verbatim: text.secret(question.prompt))
-                            .font(Tokens.Typography.cardPrompt.font)
-                            .lineSpacing(Tokens.Typography.cardPrompt.lineSpacing)
-                            .foregroundStyle(DeckColor.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        VStack(spacing: DeckMetrics.optionGap) {
-                            ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
-                                OptionRow(index: index, option: option, text: text,
-                                          focused: draft.focus == index,
-                                          picked: question.multiSelect && picked(question).contains(option.value)) {
-                                    model.chooseOption(request, index: index)
+                ScrollViewReader { scroll in
+                    FitOrScroll(maxHeight: bodyMax) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(verbatim: text.secret(question.prompt))
+                                .font(Tokens.Typography.cardPrompt.font)
+                                .lineSpacing(Tokens.Typography.cardPrompt.lineSpacing)
+                                .foregroundStyle(DeckColor.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !question.options.isEmpty {
+                                VStack(spacing: 0) {
+                                    ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
+                                        if index > 0 {
+                                            DeckSeparator().padding(.leading, OptionRow.textInset)
+                                        }
+                                        OptionRow(index: index, option: option, text: text,
+                                                  focused: draft.focus == index,
+                                                  multiSelect: question.multiSelect,
+                                                  picked: question.multiSelect && picked(question).contains(option.value)) {
+                                            model.chooseOption(request, index: index)
+                                        }
+                                        .id(index)
+                                    }
                                 }
+                                .background(Tokens.Palette.fillOption.color)
+                                .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.row, style: .continuous))
+                                .padding(.top, 14)
                             }
                         }
-                        .padding(.top, 12)
+                    }
+                    .onChange(of: draft.focus, initial: true) { _, focus in
+                        if let focus { scroll.scrollTo(focus) }
                     }
                 }
+                .id(question.id)
                 if question.allowFreeText { ownAnswer(question).padding(.top, 8) }
                 if draft.required {
                     Text(verbatim: text.t("card.required"))
@@ -107,7 +122,7 @@ struct QuestionCard: View {
                         .foregroundStyle(typed.isEmpty ? text.ink.tertiary : DeckColor.primary)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Keycap(label: "r")
+                    if hints { ShortcutHint(label: "r") }
                 }
                 .padding(.horizontal, 10)
                 .frame(height: Tokens.Size.fieldHeight)
@@ -128,51 +143,64 @@ struct OptionRow: View {
     let option: QuestionOption
     let text: DeckText
     let focused: Bool
+    let multiSelect: Bool
     let picked: Bool
     let action: () -> Void
 
     @Environment(\.deckOffline) private var offline
 
+    @State private var hovered = false
+
+    private static let inset: CGFloat = 12
+    private static let gap: CGFloat = 10
+    static let textInset = inset + Tokens.Size.optionKeycap + gap
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Tokens.Radius.row, style: .continuous)
         Button(action: action) {
-            HStack(spacing: 11) {
-                Keycap(label: "\(index + 1)", size: Tokens.Size.optionKeycap, strong: true)
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: Self.gap) {
+                Text(verbatim: "\(index + 1)")
+                    .font(Tokens.Typography.bandLabel.font.monospacedDigit())
+                    .foregroundStyle(DeckColor.amber)
+                    .frame(width: Tokens.Size.optionKeycap)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: text.secret(option.label))
                         .font(Tokens.Typography.optionLabel.font)
                         .foregroundStyle(DeckColor.primary)
-                        .lineLimit(1)
                     if let description = option.description, !description.isEmpty {
                         Text(verbatim: text.secret(description))
                             .font(Tokens.Typography.optionDescription.font)
                             .foregroundStyle(text.ink.secondary)
-                            .lineLimit(1)
                     }
                 }
-                Spacer(minLength: 8)
-                if picked {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(DeckColor.amber)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if multiSelect {
+                    Image(systemName: picked ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(picked ? DeckColor.amber : text.ink.tertiary)
+                        .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: Tokens.Size.optionHeight, maxHeight: Tokens.Size.optionHeight)
-            .background(shape.fill(fill))
+            .padding(.horizontal, Self.inset)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: Tokens.Size.optionHeight)
+            .background(fill)
             .overlay(shape.strokeBorder(focused ? Tokens.Palette.rimOptionFocused.color : Color.clear, lineWidth: 1))
-            .contentShape(shape)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovered = $0 }
         .opacity(offline ? 0.4 : 1)
-        .accessibilityLabel(Text(verbatim: "\(index + 1). \(option.label)"))
+        .accessibilityLabel(Text(verbatim: "\(index + 1). \(text.secret(option.label))"))
+        .accessibilityHint(Text(verbatim: option.description.map(text.secret) ?? ""))
         .accessibilityAddTraits(picked ? .isSelected : [])
     }
 
     private var fill: Color {
         if picked { return Tokens.Palette.fillOptionSelected.color }
-        if focused { return Tokens.Palette.fillOptionFocused.color }
-        return Tokens.Palette.fillOption.color
+        if focused || hovered { return Tokens.Palette.fillOptionFocused.color }
+        return .clear
     }
 }
 

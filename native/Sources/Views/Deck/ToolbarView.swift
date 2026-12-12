@@ -1,19 +1,27 @@
 import SwiftUI
 
 // The 40 pt toolbar (§4.7.2; WP-6): lanes «Все · Ждут 2 · В работе 6 · Готово 3» (counts tertiary, empty lanes
-// hidden, Tab cycles) and the search field «Поиск по тредам» with its `/` keycap (P0: local filter, §6.11).
+// hidden, Tab cycles) and the search field «Поиск по тредам» with its `/` shortcut (P0: local filter, §6.11).
 
 struct ToolbarView: View {
     let model: DeckModel
     let text: DeckText
     let lane: Lane
 
+    @State private var hovered: Lane?
+
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(Self.visibleLanes(model.store), id: \.self) { item in
-                pill(item)
+        HStack(spacing: 12) {
+            HStack(spacing: 1) {
+                ForEach(Self.visibleLanes(model.store), id: \.self) { item in
+                    pill(item)
+                }
             }
-            Spacer(minLength: 8)
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: DeckMetrics.pillRadius + 2, style: .continuous)
+                .fill(Tokens.Palette.fillOption.color))
+            .layoutPriority(1)
+            Spacer(minLength: 0)
             SearchField(model: model, text: text)
         }
         .padding(.horizontal, Tokens.Space.panelInset)
@@ -52,17 +60,22 @@ struct ToolbarView: View {
                 Text(verbatim: text.t(item.key))
                     .foregroundStyle(selected ? DeckColor.primary : text.ink.secondary)
                 Text(verbatim: String(Self.count(item, model.store)))
-                    .foregroundStyle(text.ink.tertiary)
+                    .font(Tokens.Typography.age.font)
+                    .foregroundStyle(selected ? text.ink.secondary : text.ink.tertiary)
                     .contentTransition(.numericText())
             }
             .font(Tokens.Typography.lanePill.font)
-            .padding(.horizontal, 10)
+            .lineLimit(1)
+            .padding(.horizontal, 9)
             .frame(height: DeckMetrics.pillHeight)
             .background(RoundedRectangle(cornerRadius: DeckMetrics.pillRadius, style: .continuous)
-                .fill(selected ? Tokens.RGBA.white(0.11).color : Color.clear))
+                .fill(selected ? Tokens.RGBA.white(0.13).color : (hovered == item ? Tokens.Palette.fillRow.color : Color.clear)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { inside in
+            if inside { hovered = item } else if hovered == item { hovered = nil }
+        }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -97,15 +110,15 @@ struct SearchField: View {
             }
             .frame(height: 16)
             Spacer(minLength: 0)
-            Keycap(label: "/")
+            if !model.searchActive { ShortcutHint(label: "/") }
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 4)
-        .frame(width: DeckMetrics.searchWidth, height: DeckMetrics.pillHeight)
+        .padding(.horizontal, 10)
+        .frame(minWidth: 88, maxWidth: DeckMetrics.searchWidth)
+        .frame(height: DeckMetrics.pillHeight + 4)
         .background(RoundedRectangle(cornerRadius: DeckMetrics.pillRadius, style: .continuous)
-            .fill(Tokens.Palette.fillRow.color)
+            .fill(Tokens.Palette.fillOption.color)
             .overlay(RoundedRectangle(cornerRadius: DeckMetrics.pillRadius, style: .continuous)
-                .strokeBorder(Tokens.RGBA.white(model.searchActive ? 0.16 : 0).color, lineWidth: 1)))
+                .strokeBorder(Tokens.RGBA.white(model.searchActive ? 0.32 : 0.08).color, lineWidth: 1)))
         .contentShape(Rectangle())
         .onTapGesture { if !text.presenting { model.searchActive = true } }
     }

@@ -29,7 +29,7 @@ struct HoldButton: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(DeckColor.coral)
             Text(verbatim: title).lineLimit(1)
-            if hints { Keycap(label: key, onLight: primary) }
+            if hints { ShortcutHint(label: key, onLight: primary) }
         }
         .font(Tokens.Typography.button.font)
         .foregroundStyle(primary ? Tokens.Palette.buttonPrimaryText.color : DeckColor.primary)
