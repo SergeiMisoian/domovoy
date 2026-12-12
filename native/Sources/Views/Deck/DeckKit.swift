@@ -377,6 +377,7 @@ struct StateGlyph: View {
         Image(systemName: style.symbol ?? Tokens.State.workingFallbackSymbol)
             .font(.system(size: size * 0.94, weight: .semibold))
             .foregroundStyle(style.color.color)
+            .modifier(PixelBadge(style: style))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }

@@ -266,6 +266,7 @@ private struct PeekRowView: View {
         case .request(let r):
             let style = Tokens.State.request(r.kind)
             CompactGlyph(symbol: style.symbol ?? "", color: style.color.color)
+                .modifier(PixelBadge(style: style))
         case .family(let f):
             switch f.state {
             case .running, .needs:
@@ -273,6 +274,7 @@ private struct PeekRowView: View {
             case .failed, .done, .stalled, .queued, .idle, .unknown:
                 let style = Tokens.State.family(f.state)
                 CompactGlyph(symbol: style.symbol ?? Tokens.State.workingFallbackSymbol, color: style.color.color)
+                    .modifier(PixelBadge(style: style))
             }
         }
     }

@@ -9,6 +9,7 @@ struct ToolbarView: View {
     let lane: Lane
 
     @State private var hovered: Lane?
+    @Environment(\.stageAccessibility) private var accessibility
 
     var body: some View {
         HStack(spacing: 12) {
@@ -22,6 +23,14 @@ struct ToolbarView: View {
                 .fill(Tokens.Palette.fillOption.color))
             .layoutPriority(1)
             Spacer(minLength: 0)
+                .overlay {
+                    // Yield the entire gap to longer labels or search on a narrow panel.
+                    ViewThatFits(in: .horizontal) {
+                        PixelPipe()
+                        Color.clear
+                    }
+                    .allowsHitTesting(false)
+                }
             SearchField(model: model, text: text)
         }
         .padding(.horizontal, Tokens.Space.panelInset)
@@ -61,15 +70,21 @@ struct ToolbarView: View {
                     .foregroundStyle(selected ? DeckColor.primary : text.ink.secondary)
                 Text(verbatim: String(Self.count(item, model.store)))
                     .font(Tokens.Typography.age.font)
-                    .foregroundStyle(selected ? text.ink.secondary : text.ink.tertiary)
+                    .foregroundStyle(selected ? Tokens.Palette.textSecondaryHC.color : text.ink.tertiary)
                     .contentTransition(.numericText())
             }
             .font(Tokens.Typography.lanePill.font)
             .lineLimit(1)
             .padding(.horizontal, 9)
             .frame(height: DeckMetrics.pillHeight)
-            .background(RoundedRectangle(cornerRadius: DeckMetrics.pillRadius, style: .continuous)
-                .fill(selected ? Tokens.RGBA.white(0.13).color : (hovered == item ? Tokens.Palette.fillRow.color : Color.clear)))
+            .background {
+                if selected && !accessibility.increaseContrast {
+                    PixelTab()
+                } else {
+                    RoundedRectangle(cornerRadius: DeckMetrics.pillRadius, style: .continuous)
+                        .fill(selected ? Tokens.RGBA.white(0.13).color : (hovered == item ? Tokens.Palette.fillRow.color : Color.clear))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -77,6 +92,29 @@ struct ToolbarView: View {
             if inside { hovered = item } else if hovered == item { hovered = nil }
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// A small, stepped key with a dark lower edge. The button keeps its original hit area.
+private struct PixelTab: View {
+    var body: some View {
+        Canvas { context, size in
+            let top = Tokens.RGBA(hex: 0x5080D4).color
+            let face = Tokens.RGBA(hex: 0x244D94).color
+            let lip = Tokens.RGBA(hex: 0x162E61).color
+            func band(_ inset: CGFloat, _ y: CGFloat, _ height: CGFloat, _ color: Color) {
+                let rect = CGRect(x: inset, y: y, width: size.width - 2 * inset, height: height)
+                context.fill(Path(rect), with: .color(color))
+            }
+            band(4, 0, 1, top)
+            band(4, 1, 1, face)
+            band(2, 2, 2, face)
+            band(0, 4, size.height - 8, face)
+            band(2, size.height - 4, 2, face)
+            band(4, size.height - 2, 2, lip)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

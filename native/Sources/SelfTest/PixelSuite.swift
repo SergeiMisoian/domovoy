@@ -13,6 +13,7 @@ final class PixelSuite: ClientSuite {
         reactions(t, busy)
         navigation(t, busy)
         pixels(t, busy)
+        openSurfaces(t, busy)
     }
 
     private static func projection(_ t: SelfTest.Run, _ busy: Snapshot) {
@@ -346,6 +347,45 @@ final class PixelSuite: ClientSuite {
             p.clickCompact(zone)
             t.equal(p.mode, .panel(lane: .all, selection: strip.id), "click selects \(index) of \(count)")
             p.forceCollapse()
+        }
+    }
+
+    /// Sample only the right pad and the toolbar. Neither contains a status strip or a row.
+    private static func openSurfaces(_ t: SelfTest.Run, _ busy: Snapshot) {
+        t.begin("Open pixel accents")
+        let snapshot = Renderer.pixelScene(busy, [.working, .request, .failed, .done])
+        for g in [StageGeometry.thisMac, .external] {
+            let top = g.hasNotch ? 0 : g.menuBar + Tokens.Geometry.capsuleGap
+            let right = (g.hasNotch ? g.notch.width / 2 + Tokens.Pixel.ear : Tokens.Pixel.capsuleWidth / 2)
+            let pad = CGRect(x: right - 28, y: top, width: 28, height: 22)
+            for scale: CGFloat in [1, 2] {
+                func hasPipe(_ mode: Presentation, in rect: CGRect, contrast: Bool = false) -> Bool? {
+                    let v = Renderer.Variant(slug: "open", mode: mode,
+                                             accessibility: StageAccessibility(increaseContrast: contrast))
+                    guard let image = Renderer.render(snapshot: snapshot, geometry: g, variant: v,
+                                                      caption: "", scale: scale) else { return nil }
+                    let area = CGRect(x: CGFloat(image.width) / 2 + rect.minX * scale, y: rect.minY * scale,
+                                      width: rect.width * scale, height: rect.height * scale)
+                    guard let crop = image.cropping(to: area) else { return nil }
+                    let pixels = NSBitmapImageRep(cgImage: crop)
+                    var green = 0, gold = 0
+                    for y in 0..<crop.height {
+                        for x in 0..<crop.width {
+                            guard let c = pixels.colorAt(x: x, y: y) else { continue }
+                            if c.greenComponent > 0.6 && c.redComponent < 0.45 && c.blueComponent < 0.5 { green += 1 }
+                            if c.redComponent > 0.9 && c.greenComponent > 0.6 && c.blueComponent < 0.4 { gold += 1 }
+                        }
+                    }
+                    return green >= 12 && gold >= 6
+                }
+                let label = "\(g.screen.name) \(scale)×"
+                t.equal(hasPipe(g.hasNotch ? .ears : .capsule, in: pad), false, "compact stays clear \(label)")
+                t.equal(hasPipe(.peek, in: pad), true, "peek has a coin above the pipe \(label)")
+                t.equal(hasPipe(.peek, in: pad, contrast: true), false, "plain high contrast peek \(label)")
+                let toolbarTop = g.hasNotch ? g.bandHeight : ShapeSpec.detachedTop(g) + DeckMetrics.buttonLarge
+                let toolbar = CGRect(x: -100, y: toolbarTop, width: 200, height: Tokens.Geometry.toolbarHeight)
+                t.equal(hasPipe(.panel(lane: .all, selection: nil), in: toolbar), true, "panel toolbar \(label)")
+            }
         }
     }
 
