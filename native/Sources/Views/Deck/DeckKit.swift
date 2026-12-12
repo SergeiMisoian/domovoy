@@ -358,6 +358,10 @@ struct StateGlyph: View {
     var size: CGFloat = Tokens.Size.rowGlyph
 
     var body: some View {
+        glyph.frame(width: size, height: size).accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var glyph: some View {
         switch subject {
         case .request(let kind):
             symbol(Tokens.State.request(kind))
@@ -366,7 +370,8 @@ struct StateGlyph: View {
             case .running:
                 FamilyRing(progress: progress, size: size, stroke: size >= 16 ? 2 : 1.6)
             case .needs:
-                symbol(Tokens.State.question)
+                // A missing request has no known kind. Keep the generic system indicator.
+                systemSymbol(Tokens.State.question)
             default:
                 symbol(Tokens.State.family(state))
             }
@@ -374,12 +379,13 @@ struct StateGlyph: View {
     }
 
     private func symbol(_ style: Tokens.StateStyle) -> some View {
+        systemSymbol(style).modifier(PixelBadge(style: style))
+    }
+
+    private func systemSymbol(_ style: Tokens.StateStyle) -> some View {
         Image(systemName: style.symbol ?? Tokens.State.workingFallbackSymbol)
             .font(.system(size: size * 0.94, weight: .semibold))
             .foregroundStyle(style.color.color)
-            .modifier(PixelBadge(style: style))
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
     }
 }
 

@@ -22,6 +22,14 @@ final class DeckSuite: SelfTestSuite {
         let presenter = Presenter(store: store)
         let model = DeckModel.attach(presenter: presenter, store: store, bus: bus, strings: Strings(lang: .ru))
         checkRowLayout(t, request: question, model: model)
+        if let approval = busy.request("req_cmd_tests"), let root = store.family(approval.familyId),
+           let member = root.members.first(where: { $0.id == approval.threadId }) {
+            let row = MemberRow(member: member, family: root, selected: false, model: model,
+                                text: DeckText(strings: model.strings, store: store))
+            t.equal(row.glyphSubject, .request(.approval), "a child permission keeps the hand glyph")
+        } else {
+            t.check(false, "hoisted permission fixture")
+        }
         func key(_ command: KeyCommand) { _ = model.handle(command) }
         presenter.open(.panel(lane: .all, selection: family.id), source: .hotkey)
         key(.open)

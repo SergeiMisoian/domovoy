@@ -37,9 +37,14 @@ struct MemberRow: View {
 
     private var request: Request? { model.store.requests.first { $0.threadId == member.id } }
 
+    var glyphSubject: StateGlyph.Subject {
+        if member.state == .needs, let request { return .request(request.kind) }
+        return .family(member.state, progress: nil)
+    }
+
     var body: some View {
         HStack(spacing: DeckMetrics.glyphGap) {
-            StateGlyph(subject: .family(member.state, progress: nil), size: DeckMetrics.memberGlyph)
+            StateGlyph(subject: glyphSubject, size: DeckMetrics.memberGlyph)
                 .frame(width: DeckMetrics.glyphColumn)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
