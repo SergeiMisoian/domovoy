@@ -506,7 +506,6 @@ struct FailureAlertView: View {
 /// then the result flash («Ответ отправлен», «Не получилось: …»). The row keeps its height either way.
 struct AlertActionRow<Actions: View>: View {
     let acted: Bool
-    var height: CGFloat = Tokens.Space.alertActionRowHeight
     @ViewBuilder var actions: Actions
 
     @Environment(Store.self) private var store
@@ -515,12 +514,12 @@ struct AlertActionRow<Actions: View>: View {
     var body: some View {
         Group {
             if (acted && (bus.held != nil || store.flash != nil)) || store.flash?.key == "err.offline" {
-                AlertFlashRow(fallbackKey: nil, height: height)
+                AlertFlashRow(fallbackKey: nil)
             } else {
                 actions
             }
         }
-        .frame(height: height)
+        .frame(height: Tokens.Space.alertActionRowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

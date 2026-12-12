@@ -300,10 +300,9 @@ struct CompactProjectMark: View {
     }
 }
 
-/// Bottom-left context of a neck surface: the dusty project square and the project — or a hoisted child's
-/// breadcrumb — in text.tertiary. It takes whatever the actions leave and gives way first.
+/// Project or parent thread. Long labels yield space to the adjacent actions.
 struct CompactContext: View {
-    var mark: Int?
+    let mark: Int
     let text: String
     var truncation: Text.TruncationMode = .tail
 
@@ -311,7 +310,7 @@ struct CompactContext: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if let mark { CompactProjectMark(mark: mark) }
+            CompactProjectMark(mark: mark)
             Text(text)
                 .compactStyle(Tokens.Typography.meta)
                 .foregroundStyle(CompactInk(increaseContrast: a11y.increaseContrast).tertiary)
@@ -333,7 +332,7 @@ struct CompactProviderBadge: View {
             .compactStyle(Tokens.Typography.providerBadge)
             .foregroundStyle(CompactInk(increaseContrast: a11y.increaseContrast).secondary)
             .lineLimit(1)
-            .fixedSize()
+            .truncationMode(.tail)
             .padding(.horizontal, 5)
             .frame(height: Tokens.Size.providerBadgeHeight)
             .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -351,13 +350,12 @@ struct CompactTag: View {
             .compactStyle(Tokens.Typography.tag)
             .foregroundStyle(ink)
             .lineLimit(1)
-            .fixedSize()
+            .truncationMode(.tail)
     }
 }
 
-/// Line 1 of every neck surface — the eyebrow: the state glyph in the gutter · the state word, the one
-/// light · tag · the thread title in text.secondary (it gives way first) · provider badge … trailing accessories
-/// (presenting mark, pager, chord) on the inset.
+/// Keep the state and navigation visible. The title, category and provider
+/// share the remaining width and can each truncate independently.
 struct NeckHeader<Trailing: View>: View {
     let symbol: String
     let color: Tokens.RGBA
