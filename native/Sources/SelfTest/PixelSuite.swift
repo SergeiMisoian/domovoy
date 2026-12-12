@@ -359,7 +359,7 @@ final class PixelSuite: ClientSuite {
             let right = (g.hasNotch ? g.notch.width / 2 + Tokens.Pixel.ear : Tokens.Pixel.capsuleWidth / 2)
             let pad = CGRect(x: right - 28, y: top, width: 28, height: 22)
             for scale: CGFloat in [1, 2] {
-                func hasDecoration(_ mode: Presentation, in rect: CGRect, contrast: Bool = false) -> Bool? {
+                func containsGreenOrGoldPixel(_ mode: Presentation, in rect: CGRect, contrast: Bool = false) -> Bool? {
                     let v = Renderer.Variant(slug: "open", mode: mode,
                                              accessibility: StageAccessibility(increaseContrast: contrast))
                     guard let image = Renderer.render(snapshot: snapshot, geometry: g, variant: v,
@@ -378,12 +378,12 @@ final class PixelSuite: ClientSuite {
                     return false
                 }
                 let label = "\(g.screen.name) \(scale)×"
-                t.equal(hasDecoration(g.hasNotch ? .ears : .capsule, in: pad), false, "compact stays clear \(label)")
-                t.equal(hasDecoration(.peek, in: pad), false, "peek keeps the right pad clear \(label)")
-                t.equal(hasDecoration(.peek, in: pad, contrast: true), false, "plain high contrast peek \(label)")
+                t.equal(containsGreenOrGoldPixel(g.hasNotch ? .ears : .capsule, in: pad), false, "compact stays clear \(label)")
+                t.equal(containsGreenOrGoldPixel(.peek, in: pad), false, "peek keeps the right pad clear \(label)")
+                t.equal(containsGreenOrGoldPixel(.peek, in: pad, contrast: true), false, "plain high contrast peek \(label)")
                 let toolbarTop = g.hasNotch ? g.bandHeight : ShapeSpec.detachedTop(g) + DeckMetrics.buttonLarge
                 let toolbar = CGRect(x: -100, y: toolbarTop, width: 200, height: Tokens.Geometry.toolbarHeight)
-                t.equal(hasDecoration(.panel(lane: .all, selection: nil), in: toolbar), false, "only controls in the panel toolbar \(label)")
+                t.equal(containsGreenOrGoldPixel(.panel(lane: .all, selection: nil), in: toolbar), false, "only controls in the panel toolbar \(label)")
             }
         }
     }
