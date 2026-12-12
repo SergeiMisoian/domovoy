@@ -315,6 +315,11 @@ below the capsule, no neck.
 | D9 Капсула | the chosen screen has no notch | replaces D1; D3–D8 become detached cards under it |
 
 ### 4.2 Ears: what each side shows
+> **Amended by [BARON.md](BARON.md) («Барон на поводке»).** The helper now seats Барон in the left ear, shows one
+> sign and its number in the right ear (no connection > request > failure > unread result > work) and draws the
+> leash under the notch. The rows below still define `ears` in the contract — what the plugin computes and sends —
+> and the glyph, colour and width rules the sign reuses. Where the two differ on what is drawn, BARON.md wins.
+
 Both ears are one unit (HIG). They use the same width E and change only when a value changes. Updates use
 `.contentTransition(.numericText())` and a glyph crossfade of 180 ms.
 
