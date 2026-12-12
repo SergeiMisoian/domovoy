@@ -1,7 +1,7 @@
 import AppKit
 
 // HotZoneWindow (SPEC §3.4): the input layer while dormant / compact. A small, invisible, always-interactive panel over
-// the dead space — the notch rect plus the visible ears (current E) plus a 4 pt lip below (capsule mode: the capsule).
+// the compact notch and ears, or the floating capsule and its 4 pt lip.
 // It owns an NSTrackingArea (enter / exit / moved, activeAlways) for dwell, velocity and clicks, so NO global monitor
 // is installed while dormant or compact. Resized instantly on every compact-width change. Owned by WP-3.
 

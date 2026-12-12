@@ -16,7 +16,6 @@ struct ThreadLine: View {
                 line(opacity: 1)
             }
         }
-        .frame(height: Tokens.Pixel.thickness)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }

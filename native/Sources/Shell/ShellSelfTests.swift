@@ -64,7 +64,7 @@ final class ShellGeometrySuite: ClientSuite {
             let back = g.stagePoint(g.globalPoint(p))
             t.check(abs(back.x - p.x) < 0.001 && abs(back.y - p.y) < 0.001, "stage ⇄ global round trip: \(g.screen.name)")
         }
-        t.equal(mac.hotZone(ear: 0), CGRect(x: 593, y: 845, width: 166, height: 33), "dormant hot zone = notch + 4 pt lip")
+        t.equal(mac.hotZone(ear: 0), CGRect(x: 593, y: 848, width: 166, height: 30), "dormant hot zone ends at visibleFrame")
         t.equal(mac.hotZone(ear: 28)?.width, 222, "ears hot zone = N.w + 2E")
         t.equal(mac.hotZone(ear: 44)?.width, 254, "E 44 hot zone")
         let ext = StageGeometry.external
@@ -81,6 +81,14 @@ final class ShellGeometrySuite: ClientSuite {
         let hidden = StageGeometry(screen: .synthetic(name: "auto-hide", width: 1352, height: 878,
                                                       notch: CGSize(width: 166, height: 29), menuBar: 0, scale: 2))
         t.equal(hidden.menuBar, 30, "auto-hidden menu bar → N.h + 1")
+        t.equal(hidden.stripFrame.height, 0, "an inferred menu height cannot reserve a row of the workspace")
+        t.equal(hidden.hotZone(ear: 28)?.height, 29, "hidden menu adds no click lip")
+        for (inset, expected) in [(29.0, 0.0), (29.5, 0.5), (30.0, 1.0), (34.0, 1.0)] {
+            let g = StageGeometry(screen: .synthetic(name: "fit", width: 1352, height: 878,
+                                                      notch: CGSize(width: 166, height: 29), menuBar: inset, scale: 2))
+            t.equal(g.stripFrame.height, expected, "only use available space below the camera")
+            t.check((g.hotZone(ear: 28)?.minY ?? 0) >= g.screen.visibleFrame.maxY, "clicks stay above windows")
+        }
         let hiddenExt = StageGeometry(screen: .synthetic(name: "auto-hide ext", width: 1920, height: 1080, notch: nil,
                                                          menuBar: 0, scale: 1))
         t.equal(hiddenExt.menuBar, 24, "auto-hidden, no notch → 24")
@@ -219,9 +227,9 @@ final class ShellLayoutSuite: ClientSuite {
         t.equal(presenter.contentHeight(for: .peek), 0, "heights are kept per presentation")
         presenter.showNodFrame(NodState(dip: 3, glint: 0.2, tint: .amber, serial: 1))
         t.equal(StageLayout.spec(for: .nod, geometry: g, ear: 28, content: 0, store: store, presenter: presenter).height,
-                g.notch.height + 3 + StageLayout.stripBand(store: store),
-                "the nod spec follows the presenter's dip (over the strip band while work is in flight)")
-        t.equal(StageLayout.stripBand(store: store), Tokens.Pixel.band, "the busy fixture has work in flight: the band shows")
+                30, "attention glint stays within the approved compact shell")
+        t.equal(g.stripFrame, CGRect(x: 277, y: 29, width: 166, height: 1), "line spans the camera exactly")
+        t.check(!store.signal.isEmpty, "the busy fixture has work in flight")
         if let plan = busy.requests.first(where: { $0.kind == .plan }) {
             t.equal(StageLayout.spec(for: .card(.request(plan.id)), geometry: g, ear: 28, content: 300, store: store,
                                      presenter: presenter).bodyW, 640, "plan card 640 wide")
@@ -282,7 +290,7 @@ final class ShellPresenterSuite: ClientSuite {
             t.equal(p.mode, .ears, "facts → Ушки")
             p.handle(alert)
             t.equal(p.mode, .nod, "alert with nod → Кивок first")
-            t.equal(p.nod.dip, 6, "the ears dip 6 pt")
+            t.equal(p.nod.dip, 6, "the nod reaches peak intensity")
             t.equal(p.nod.tint, .amber, "amber glint for a request")
             clock.advance(0.12)
             t.equal(p.nod.dip, 0, "springs back after 120 ms")
@@ -663,7 +671,7 @@ final class ShellMouseSuite: ClientSuite {
         let clock = ManualClock()
         let m = MouseRouter(clock: clock)
         var events: [String] = []
-        m.hotZone = CGRect(x: 100, y: 800, width: 222, height: 33)
+        m.hotZone = CGRect(x: 100, y: 800, width: 222, height: 30)
         m.onInside = { events.append($0 ? "in" : "out") }
         m.onDwell = { events.append("dwell") }
         m.onLeft = { events.append("left") }
@@ -772,6 +780,18 @@ final class ShellRenderSuite: ClientSuite {
         // P0-02 / P0-03 on the PNG: ears are N.w + 2E; unsolicited surfaces stay within the ears in the band.
         for g in [StageGeometry.thisMac, .mbp14, .mbp16] {
             let variants = Renderer.variants(snapshot: busy, transients: transients, geometry: g)
+            // Compare the actual first rows of the workspace, including the attention animation.
+            let below = CGRect(x: 0, y: g.menuBar * 2, width: 1920, height: 20)
+            let background = Renderer.renderBackdrop(geometry: g, stageHeight: g.menuBar, caption: "x")?.cropping(to: below)
+            for slug in ["pixel-idle", "pixel-one", "pixel-jump", "pixel-land", "pixel-many", "nod-failure-120ms"] {
+                guard let v = variants.first(where: { $0.slug == slug }), let background,
+                      let image = Renderer.render(snapshot: busy, geometry: g, variant: v, caption: "x"),
+                      let rows = image.cropping(to: below) else {
+                    t.check(false, "\(slug) renders the workspace boundary")
+                    continue
+                }
+                t.check(samePixels(rows, background), "\(g.screen.name) \(slug): nothing below the menu bar")
+            }
             for (slug, E) in [("pixel-two", CGFloat(28)), ("pixel-many", CGFloat(28))] {
                 guard let v = variants.first(where: { $0.slug == slug }),
                       let image = Renderer.render(snapshot: busy, geometry: g, variant: v, caption: "x"),

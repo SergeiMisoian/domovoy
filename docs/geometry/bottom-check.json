@@ -1,0 +1,36 @@
+{
+  "bottom-excess": {
+    "whiteLine_PNG": [
+      72,
+      58,
+      332,
+      2
+    ],
+    "linePt": [
+      593,
+      29,
+      166,
+      1
+    ],
+    "overlayBottomPt": 33.0,
+    "extendsBelowMenuPt": 3.0,
+    "cameraUnchanged": true
+  },
+  "bottom-fit": {
+    "whiteLine_PNG": [
+      72,
+      58,
+      332,
+      2
+    ],
+    "linePt": [
+      593,
+      29,
+      166,
+      1
+    ],
+    "overlayBottomPt": 30.0,
+    "extendsBelowMenuPt": 0.0,
+    "cameraUnchanged": true
+  }
+}

@@ -5,7 +5,7 @@ import SwiftUI
 // The live shell for one screen (SPEC §3.4, §5.1, §5.2): Stage + HotZone windows, MouseRouter, key routing, the ⋯ menu,
 // focus rules and the shell's viewport reports. It reacts to the Presenter (mode, armed) and the Store (ears, conn)
 // and keeps the windows honest:
-//   - D0–D2: the stage ignores the mouse, the hot zone (notch + visible ears + 4 pt lip) takes it, no monitors;
+//   - D0–D2: the stage ignores the mouse, the hot zone (notch + visible ears + fitted line) takes it, no monitors;
 //   - D3–D9: monitors installed, the stage takes the mouse only inside the visible shape, outside clicks collapse;
 //   - opened by click / hotkey: the stage becomes key without activating the app; anything else gives focus back.
 // Owned by WP-3. Never used by --render / --selftest (they draw StageHost directly).

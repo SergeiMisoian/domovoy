@@ -13,22 +13,22 @@ struct EarsView: View {
         let notch = geometry.hasNotch
         let width = notch ? geometry.notch.width + 2 * Tokens.Pixel.ear : Tokens.Pixel.capsuleWidth
         let height = notch ? geometry.notch.height : Tokens.Geometry.capsuleHeight
-        let radius = notch ? Tokens.Geometry.ears.r : Tokens.Geometry.capsuleRadius
-        let band = notch ? StageLayout.stripBand(store: store) : 0
+        let line = geometry.stripFrame
+        let band = notch ? line.height : 0
         let top = notch ? 0 : geometry.menuBar + Tokens.Geometry.capsuleGap
         let animate = presenter.motionAllowed
         let stale = store.conn.isStale
         ZStack(alignment: .bottom) {
             PixelHero(jump: CompactEnv.isOffscreen ? .rest : presenter.heroJump,
                       previewElapsed: animate ? presenter.previewElapsed : nil,
-                      availableHeight: height - (notch ? 1 : Tokens.Pixel.band))
+                      availableHeight: height - (notch ? 1 : Tokens.Pixel.capsuleBand))
                 .opacity(stale ? 0.4 : 1)
                 .offset(x: notch ? -(geometry.notch.width + Tokens.Pixel.ear) / 2 : 0)
-                .padding(.bottom, notch ? band + 1 : Tokens.Pixel.band)
-            if !store.signal.isEmpty {
+                .padding(.bottom, notch ? band + 1 : Tokens.Pixel.capsuleBand)
+            if !store.signal.isEmpty && line.height > 0 {
                 ThreadLine(strips: store.signal.strips, animate: animate && !CompactEnv.isOffscreen)
-                    .frame(width: width - 2 * radius)
-                    .padding(.bottom, 0.5)
+                    .frame(width: line.width, height: line.height)
+                    .padding(.bottom, geometry.compactBottom - line.maxY)
             }
         }
         .frame(width: width, height: height + band, alignment: .bottom)

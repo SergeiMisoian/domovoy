@@ -1,8 +1,10 @@
 # bb-plugin-domovoy — «Домовой» (Domovoy)
 
+Setup → Домовой. [Утверждённые размеры и замеры](docs/GEOMETRY.md) · [Герой, полосы и демо](docs/PIXEL.md) · [Архив отдельного BB Island](docs/ISLAND-ARCHIVE.md).
+
 A native macOS notch companion for bb. The plugin server (TypeScript, this package) keeps a live model of your bb
 threads — families, requests, ears — and serves it on contract `domovoy.v1` to a native helper app (Swift,
-`native/`) that draws the notch. Design: `docs/SPEC.md` (authoritative) and `docs/final-mockup.html`; decisions of
+`native/`) that draws the notch. Base design: `docs/SPEC.md` and `docs/final-mockup.html`; decisions of
 the base: `docs/DECISIONS.md`. This local variant uses [Искра](docs/PIXEL.md) and a single equal-width thread strip row.
 The helper derives both from the ordinary snapshot. The previous compact design is archived in [BARON.md](docs/BARON.md).
 

@@ -1,0 +1,6 @@
+Mac15,6
+      Chipset Model: Apple M3 Pro
+      Bus: Built-In
+          Display Type: Built-in Liquid Retina XDR Display
+          Resolution: 3024 x 1964 Retina
+          Main Display: Yes

@@ -77,7 +77,7 @@ final class PixelSuite: ClientSuite {
             store.replace(s)
             t.equal(store.signal.strips.map(\.id), ids, "pin, priority, order never change slots")
             t.check(store.signal.strips.dropFirst().allSatisfy { $0.status == .working }, "only one changes")
-            for width in [CGFloat(204), 124] {
+            for width in [CGFloat(166), 185, 204, 124] {
                 let layout = StripLayout(width: width, count: n, scale: 1)
                 if n == 0 { t.check(layout.index(at: 0) == nil, "no phantom hit"); continue }
                 t.check(layout.range(0).lowerBound == 0 && abs(layout.range(n-1).upperBound - width) < 0.001, "both edges")
@@ -242,9 +242,24 @@ final class PixelSuite: ClientSuite {
             let hero = CompactZone.at(CGPoint(x: x, y: top + 12), geometry: g, signal: store.signal)
             t.equal(hero, .hero, "stationary hero hit target")
             let bottom = g.hasNotch ? g.notch.height : top + Tokens.Geometry.capsuleHeight
-            for y in [bottom - 7, bottom + 3] {
+            let hitBottom = g.hasNotch ? 30 : bottom + 4
+            for y in [hitBottom - 11, hitBottom - 0.5] {
                 let zone = CompactZone.at(CGPoint(x: g.stageCx - 1, y: y), geometry: g, signal: store.signal)
                 if case .strip = zone { t.check(true, "11 pt target") } else { t.check(false, "11 pt target") }
+            }
+            if g.hasNotch {
+                t.equal(g.hotZone(ear: 28), CGRect(x: 565, y: 848, width: 222, height: 30), "approved click area")
+                let below = CGPoint(x: g.stageCx, y: 30)
+                t.check(CompactZone.hover(at: below, geometry: g, signal: store.signal) == nil,
+                        "the first row of the workspace belongs to the window below")
+                t.equal(CompactZone.at(CGPoint(x: x, y: 25), geometry: g, signal: store.signal), .hero,
+                        "clicking the boots opens the panel")
+                let four = Store(snapshot: Renderer.pixelScene(busy, [.working, .request, .failed, .done]))
+                for (i, offset) in [-82, -40, 2, 44].enumerated() {
+                    let point = CGPoint(x: g.stageCx + CGFloat(offset), y: 29.5)
+                    t.equal(CompactZone.hover(at: point, geometry: g, signal: four.signal), .strip(four.signal.strips[i].id),
+                            "hit regions match 166 pt line, slot \(i)")
+                }
             }
             p.pointer(inside: true)
             p.pointerMoved(zone: hero)
@@ -287,9 +302,9 @@ final class PixelSuite: ClientSuite {
         t.begin("PX-01/02/03 raster")
         for g in [StageGeometry.thisMac, .mbp14, .mbp16, .external] {
             let mode: Presentation = g.hasNotch ? .ears : .capsule
-            let width = g.hasNotch ? g.notch.width + 2 * (Tokens.Pixel.ear - Tokens.Geometry.ears.r)
+            let width = g.hasNotch ? g.notch.width
                 : Tokens.Pixel.capsuleWidth - 2 * Tokens.Geometry.capsuleRadius
-            let y = g.hasNotch ? g.notch.height + 2 : ShapeSpec.detachedTop(g) - Tokens.Geometry.detachedGap - 2
+            let y = g.hasNotch ? g.notch.height + 0.5 : ShapeSpec.detachedTop(g) - Tokens.Geometry.detachedGap - 2
             for scale in [CGFloat(1), 2] {
                 let mixed = Renderer.pixelScene(busy, [.working, .request, .failed, .done])
                 if let image = Renderer.render(snapshot: mixed, geometry: g, variant: .init(slug: "pixel", mode: mode),
@@ -297,7 +312,7 @@ final class PixelSuite: ClientSuite {
                     let rep = NSBitmapImageRep(cgImage: image)
                     let center = CGFloat(image.width) / 2 - (g.hasNotch ? (g.notch.width + Tokens.Pixel.ear) * scale / 2 : 0)
                     let top = g.hasNotch ? 0 : g.menuBar + Tokens.Geometry.capsuleGap
-                    let bottom = g.hasNotch ? g.notch.height : top + Tokens.Geometry.capsuleHeight - Tokens.Pixel.band
+                    let bottom = g.hasNotch ? g.notch.height : top + Tokens.Geometry.capsuleHeight - Tokens.Pixel.capsuleBand
                     func capRow(_ frame: NSBitmapImageRep) -> Int? {
                         (Int(top * scale)..<Int(bottom * scale)).first { y in
                             (Int(center - 11 * scale)..<Int(center + 11 * scale)).contains { x in
@@ -312,7 +327,7 @@ final class PixelSuite: ClientSuite {
                         t.check(airY < groundY && airY > Int(top * scale), "red cap lifts within the stage at \(scale)×")
                     } else { t.check(false, "red cap in both poses") }
                     if !g.hasNotch {
-                        let sole = Int((ShapeSpec.detachedTop(g) - Tokens.Geometry.detachedGap - Tokens.Pixel.band) * scale) - 1
+                        let sole = Int((ShapeSpec.detachedTop(g) - Tokens.Geometry.detachedGap - Tokens.Pixel.capsuleBand) * scale) - 1
                         for dx in [-4, 3] {
                             let boot = rep.colorAt(x: image.width / 2 + dx * Int(scale), y: sole)
                             t.check(abs((boot?.redComponent ?? 0) - 0.53) < 0.04 && abs((boot?.greenComponent ?? 0) - 0.26) < 0.04,

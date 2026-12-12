@@ -398,7 +398,7 @@ enum SelfTest {
         t.begin("shape")
         let g = StageGeometry.mbp14
         let specs: [(String, ShapeSpec)] = [
-            ("dormant", .dormant(g)), ("ears", .ears(g, ear: 36)), ("nod", .ears(g, ear: 36, dip: 6)),
+            ("dormant", .dormant(g)), ("ears", .ears(g, ear: 36)), ("nod", StageLayout.spec(for: .nod, geometry: g, ear: 36, content: 0, store: Store())),
             ("neck", .neck(g, ear: 36, content: 96)), ("panel", .shoulders(g, width: 600, height: 560)),
         ]
         for (name, spec) in specs {

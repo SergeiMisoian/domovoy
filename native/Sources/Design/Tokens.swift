@@ -362,8 +362,8 @@ enum Tokens {
         /// Detached cards under a capsule: radius 18, 6 pt below it.
         static let detachedRadius: CGFloat = 18
         static let detachedGap: CGFloat = 6
-        /// Hot zone lip below the notch / ears.
-        static let hotZoneLip: CGFloat = 4
+        /// Extra click depth on a floating capsule only.
+        static let capsuleLip: CGFloat = 4
         /// Stage window: 720 × min(screen.h, 720), centred on cx, top-aligned (sized once).
         static let stageWidth: CGFloat = 720
         static let stageMaxHeight: CGFloat = 720
@@ -382,9 +382,10 @@ enum Tokens {
     enum Pixel {
         static let ear: CGFloat = 28
         static let capsuleWidth: CGFloat = 150
-        static let band: CGFloat = 4
-        static let thickness: CGFloat = 3
-        static let reach: CGFloat = 7
+        static let capsuleBand: CGFloat = 4
+        static let capsuleThickness: CGFloat = 3
+        static let notchLineHeight: CGFloat = 1
+        static let stripHitHeight: CGFloat = 11
         static let jumpDuration: TimeInterval = 0.48
         static let jumpPeriod: TimeInterval = 0.56
         static let question = RGBA(hex: 0xFFDA55)

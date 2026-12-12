@@ -71,8 +71,6 @@ enum StageLayout {
     /// No count-dependent growth in the menu bar, even when requests arrive in a large batch.
     static func hotZoneEar(for mode: Presentation) -> CGFloat { mode == .dormant ? 0 : Tokens.Pixel.ear }
 
-    static func stripBand(store: Store) -> CGFloat { store.signal.isEmpty ? 0 : Tokens.Pixel.band }
-
     /// Fallback content heights below the flare (§3.3 at N 185 × 32, M 33), until views report.
     static func fallbackContent(_ mode: Presentation, store: Store, presenter: Presenter? = nil) -> CGFloat {
         switch mode {
@@ -112,12 +110,9 @@ enum StageLayout {
             return .dormant(g)
         case .capsule:
             // A notched screen never shows the capsule; treat a stray .capsule as the ears.
-            return store.signal.isEmpty ? .dormant(g) : .ears(g, ear: E, band: stripBand(store: store))
-        case .ears:
-            return .ears(g, ear: E, band: stripBand(store: store))
-        case .nod:
-            return .ears(g, ear: E, dip: presenter?.nod.dip ?? Tokens.Geometry.nodDip,
-                         band: stripBand(store: store))
+            return store.signal.isEmpty ? .dormant(g) : .ears(g, ear: E)
+        case .ears, .nod:
+            return .ears(g, ear: E)
         case .alert, .failure, .toast, .digest, .peek:
             return .neck(g, ear: E, content: height)
         case .panel:

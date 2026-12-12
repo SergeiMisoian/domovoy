@@ -41,7 +41,7 @@ struct StageRoot: View {
 
     @ViewBuilder
     private func notchStage(_ mode: Presentation, ear: CGFloat) -> some View {
-        let spec = silhouetteSpec(mode, ear: ear)
+        let spec = StageLayout.spec(for: mode, geometry: geometry, ear: ear, content: 0, store: store, presenter: presenter)
         StageSilhouetteLayout(contentTop: contentTop(mode, spec: spec), fixedHeight: fixedHeight(mode, spec: spec)) {
             silhouette(mode, spec: spec)
             content(for: mode, spec: spec)
@@ -55,15 +55,6 @@ struct StageRoot: View {
                         removal: .opacity.animation(.easeOut(duration: Tokens.Motion.earsToDormantFadeOut))))
             }
         }
-    }
-
-    /// Use the same nod frame as the shell.
-    private func silhouetteSpec(_ mode: Presentation, ear: CGFloat) -> ShapeSpec {
-        if mode == .nod {
-            return .ears(geometry, ear: ear, dip: reduceMotion ? 0 : presenter.nod.dip,
-                         band: StageLayout.stripBand(store: store))
-        }
-        return StageLayout.spec(for: mode, geometry: geometry, ear: ear, content: 0, store: store, presenter: presenter)
     }
 
     private func contentTop(_ mode: Presentation, spec: ShapeSpec) -> CGFloat {

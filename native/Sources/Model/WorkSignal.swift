@@ -76,8 +76,7 @@ struct WorkSignal: Hashable, Sendable {
     func strip(_ id: String) -> ThreadStrip? { strips.first { $0.id == id } }
 }
 
-/// The flat bottom tangent is the whole usable edge. Screen coordinates never depend on the hero's pose.
-/// The outer hit cells include the corners and each inner cell owns half of either adjacent gap.
+/// Each inner cell owns half of either adjacent gap. The layout is independent of the hero's pose.
 struct StripLayout: Sendable {
     let width: CGFloat
     let count: Int
@@ -110,17 +109,19 @@ enum CompactZone: Hashable, Sendable {
     /// Stage coordinates below the actual lip (e.g. on the way to a detached row) carry no new selection.
     static func hover(at point: CGPoint, geometry g: StageGeometry, signal: WorkSignal) -> CompactZone? {
         let zone = g.hotZone(ear: Tokens.Pixel.ear, capsuleWidth: Tokens.Pixel.capsuleWidth)
+        if g.hasNotch && point.y >= g.compactBottom { return nil }
         guard zone?.contains(g.globalPoint(point)) == true else { return nil }
         return at(point, geometry: g, signal: signal)
     }
 
     static func at(_ point: CGPoint, geometry g: StageGeometry, signal: WorkSignal) -> CompactZone {
-        let bottom = g.hasNotch ? g.notch.height : ShapeSpec.detachedTop(g) - Tokens.Geometry.detachedGap
-        let width = g.hasNotch ? g.notch.width + 2 * Tokens.Pixel.ear : Tokens.Pixel.capsuleWidth
-        let radius = g.hasNotch ? Tokens.Geometry.ears.r : Tokens.Geometry.capsuleRadius
-        let line = StripLayout(width: width - 2 * radius, count: signal.strips.count, scale: g.screen.backingScale)
-        if point.y >= bottom - Tokens.Pixel.reach, point.y <= bottom + Tokens.Geometry.hotZoneLip,
-           let index = line.index(at: point.x - g.stageCx + line.width / 2) {
+        let frame = g.stripFrame
+        let hitBottom = g.compactBottom + (g.hasNotch ? 0 : Tokens.Geometry.capsuleLip)
+        let line = StripLayout(width: frame.width, count: signal.strips.count, scale: g.screen.backingScale)
+        // Enlarge the line upwards only on a notched screen. Both side pads belong to the hero.
+        if frame.height > 0, point.y >= hitBottom - Tokens.Pixel.stripHitHeight, point.y < hitBottom,
+           !g.hasNotch || (point.x >= frame.minX && point.x < frame.maxX),
+           let index = line.index(at: point.x - frame.minX) {
             return .strip(signal.strips[index].id)
         }
         if !g.hasNotch || abs(point.x - g.stageCx) >= g.notch.width / 2 { return .hero }

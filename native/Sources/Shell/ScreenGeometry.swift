@@ -108,7 +108,27 @@ struct StageGeometry: Equatable, Sendable {
     /// `max(M, N.h)`: the band unsolicited surfaces must stay narrow in (the neck rule).
     var bandHeight: CGFloat { max(menuBar, notch.height) }
 
-    /// The hardware notch rect (global AppKit coordinates); zero-width in capsule mode.
+    /// The compact surface ends before normal windows. Never spend the synthetic menu-bar
+    /// fallback as real space when the menu is auto-hidden.
+    var compactBottom: CGFloat {
+        if !hasNotch { return menuBar + Tokens.Geometry.capsuleGap + Tokens.Geometry.capsuleHeight }
+        let workTop = screen.frame.maxY - screen.visibleFrame.maxY
+        return notch.height + min(Tokens.Pixel.notchLineHeight, max(0, workTop - notch.height))
+    }
+
+    /// The same stage-coordinate bounds drive drawing and per-thread hit testing.
+    var stripFrame: CGRect {
+        if hasNotch {
+            return CGRect(x: stageCx - notch.width / 2, y: notch.height,
+                          width: notch.width, height: compactBottom - notch.height)
+        }
+        let width = Tokens.Pixel.capsuleWidth - 2 * Tokens.Geometry.capsuleRadius
+        let thickness = Tokens.Pixel.capsuleThickness
+        return CGRect(x: stageCx - width / 2, y: compactBottom - (Tokens.Pixel.capsuleBand + thickness) / 2,
+                      width: width, height: thickness)
+    }
+
+    /// The camera area reported by AppKit (global coordinates); zero-width in capsule mode.
     var notchRect: CGRect {
         CGRect(x: cx - notch.width / 2, y: screen.frame.maxY - notch.height, width: notch.width, height: notch.height)
     }
@@ -152,16 +172,15 @@ struct StageGeometry: Equatable, Sendable {
                height: stage.height)
     }
 
-    /// HotZoneWindow frame (§3.4): the notch rect plus the visible ears (current E), plus a 4 pt lip below.
+    /// On a notched display the clickable surface ends at the compact edge, including during jumps.
     /// Capsule mode: the capsule itself while it is visible (`capsuleWidth`), else nil (nothing to hover; the hotkey
     /// still works). `ear` = 0 when the ears are not shown (dormant).
     func hotZone(ear: CGFloat, capsuleWidth: CGFloat? = nil) -> CGRect? {
-        let lip = Tokens.Geometry.hotZoneLip
         if hasNotch {
             let w = notch.width + 2 * max(0, ear)
-            let h = notch.height + lip
-            return CGRect(x: cx - w / 2, y: screen.frame.maxY - h, width: w, height: h).integral
+            return CGRect(x: cx - w / 2, y: screen.frame.maxY - compactBottom, width: w, height: compactBottom)
         }
+        let lip = Tokens.Geometry.capsuleLip
         guard let capsuleWidth, capsuleWidth > 0 else { return nil }
         let spec = ShapeSpec.capsule(self, width: capsuleWidth)
         return globalRect(CGRect(x: stageCx - spec.bodyW / 2, y: spec.top, width: spec.bodyW, height: spec.height + lip))
@@ -188,7 +207,7 @@ struct StageGeometry: Equatable, Sendable {
     /// This Mac: 14″ at 1352×878 ("larger text"), N 166×29, M 30, G 55 [M].
     static let thisMac = StageGeometry(
         screen: .synthetic(name: "This Mac 1352×878", width: 1352, height: 878, notch: CGSize(width: 166, height: 29),
-                           menuBar: 30, scale: 2.237),
+                           menuBar: 30, scale: 2),
         gapRight: 55)
     /// 14″ default 1512×982 (the mockup): N ≈ 185×32, M ≈ 33.
     static let mbp14 = StageGeometry(

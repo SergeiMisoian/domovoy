@@ -179,17 +179,14 @@ enum HeroJump: Equatable {
     }
 }
 
-/// The nod (D2) as animatable values: views draw the ears with `dip` (StageLayout already folds it into the
-/// ShapeSpec) and the rim glint at `glint` opacity in `tint`. `serial` changes once per nod.
+/// The attention spring controls the inner rim, leaving the outer silhouette fixed.
 struct NodState: Hashable, Sendable {
-    /// 0 … 6 pt below N.h.
+    /// Spring displacement from 0 to nodDip, including rebound.
     var dip: CGFloat = 0
     /// Rim glint opacity 0 … 0.6.
     var glint: Double = 0
     var tint: GlintTint = .amber
     var serial = 0
-    /// The left-ear glyph swaps in at the bottom of the dip (§4.3).
-    var atBottom: Bool { dip >= Tokens.Geometry.nodDip - 0.01 }
 }
 
 /// A transient that arrived while the panel or card was open: the band glints once (§4.4 «Open panel or card»).
