@@ -1,0 +1,36 @@
+:root{color-scheme:dark;--top:env(safe-area-inset-top,0px);background:#101218;color:#f4f5f8;font:16px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+*{box-sizing:border-box}
+body,h1,h2,p,ul{margin:0;padding:0}
+main{width:min(100%,480px);margin:auto;padding:calc(var(--top) + 18px) 20px max(24px,env(safe-area-inset-bottom))}
+button{display:flex;align-items:center;justify-content:center;cursor:pointer;background:transparent;color:inherit;font:inherit;border:0;padding:0;min-height:44px;touch-action:manipulation}
+button:focus-visible{outline:2px solid #89b6ff;outline-offset:3px}
+.rail{display:flex;gap:3px;border-radius:2px;overflow:hidden}
+.rail i{display:block;flex:1 1 0;background:currentColor}
+.rail.many{gap:1px}
+.rail.dense{gap:0}
+#strips{height:5px;margin:17px 0}
+.rail:empty{background:#393b43}
+#summary{justify-content:space-between;width:100%;text-align:left;min-height:44px}
+#summary:after{content:"⌄";color:#a6adbb}
+#summary[aria-expanded=true]:after{transform:rotate(180deg)}
+header,li{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:30px;letter-spacing:-.9px;font-weight:720}
+p{font-size:14px;line-height:1.55;color:#a6adbb}
+#sync{font-variant-numeric:tabular-nums;margin-top:3px}
+#reload{background:#20232b;border-radius:50%;width:44px}
+#reload svg{width:21px}
+#reload:disabled{opacity:.5}
+section{margin:25px 0 14px;padding:20px 17px 7px;background:#050609;border-radius:24px}
+h2{font-size:18px;letter-spacing:-.3px;font-weight:630;line-height:1.4}
+li{min-height:52px;border-top:1px solid #21232a;padding:9px 0;font-weight:530;font-size:15px}
+li span{color:#d7dae3;font-variant-numeric:tabular-nums}
+li strong{font-weight:550;text-align:right}
+.work{color:#fff}.request{color:#ffda55}.fail{color:#ff565c}.done{color:#53e790}
+#note,#help{padding:0 6px}
+#demo{margin:17px auto 0;color:#a4bcff;font-weight:550;font-size:15px}
+#help{margin-top:32px;font-size:13px}
+[hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){
+  body.motion .work:is(i){animation:shine 4s ease-in-out infinite}
+  @keyframes shine{50%{opacity:.84}}
+}

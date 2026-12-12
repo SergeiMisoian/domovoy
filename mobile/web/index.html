@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101218">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <title>Домовой</title>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>Домовой</h1><p id="sync" role="status">Подключаюсь к Mac…</p></div>
+      <button id="reload" aria-label="Обновить статусы"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-14-4M4 13a8 8 0 0 0 14 4"/></svg></button>
+    </header>
+    <section>
+      <h2><button id="summary" aria-controls="details" aria-expanded="true">Статусы тредов</button></h2>
+      <div id="strips" class="rail" aria-hidden="true"></div>
+      <div id="details"><ul id="rows"></ul></div>
+    </section>
+    <p id="note">Здесь видны только статусы. Названия и сообщения остаются на Mac.</p>
+    <button id="demo" aria-pressed="false">Показать пример</button>
+    <p id="help">Для показа в Dynamic Island нужно приложение Домового для iPhone.</p>
+  </main>
+</body>
+</html>
