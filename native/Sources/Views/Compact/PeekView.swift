@@ -4,7 +4,7 @@ import SwiftUI
 // D5 Взгляд (§4.6). Up to three rows, ordered by store.peekRows().
 // The title shares its baseline with the age; the second line is reserved for the status.
 // Footer while the fuel line is lit: «Лимит Codex: неделя 91 % · сброс 17 дек.» (plus «Тишина до 09:00» in quiet).
-// Offline: the banner «Нет связи с bb — данные от 17:40». Nothing to show: the dozing mark and «Всё спокойно».
+// Offline: the banner «Нет связи с bb — данные от 17:40». Nothing to show: Барон and «Всё спокойно».
 // The peek never opens bb, never marks read, never takes focus; clicks: a request / failure / done row → its card,
 // a running row or the background → the panel with that row selected; ⌘-click → open in bb. The shell reports the
 // peek's viewport (StageCoordinator).
@@ -100,7 +100,9 @@ struct PeekView: View {
 
     private func calm(_ ink: CompactInk) -> some View {
         HStack(spacing: 0) {
-            DomovoyMark(mood: .dozing, dim: true, size: CompactMetric.gutter)
+            PeekBaron(dozing: store.snap.ears.quiet,
+                      reacts: !CompactEnv.isStale(store) && !store.snap.state.presenting,
+                      flaps: !CompactEnv.reduceMotion(a11y, presenter) && !a11y.lowPower)
                 .frame(width: CompactMetric.gutter)
             Text(strings.t("band.calm"))
                 .compactStyle(Tokens.Typography.memberTitle)
@@ -178,6 +180,25 @@ struct PeekView: View {
             .padding(.leading, CompactMetric.peekRowPadding + CompactMetric.textColumn)
             .padding(.trailing, CompactMetric.peekRowPadding)
             .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Барон in the calm peek
+
+/// Larger than the gutter (centred on it, overflowing into the 6 pt row padding and the 8 pt gap, never the text)
+/// so he can be petted: the pointer over him squints, smiles and flaps the ears once; leaving brings the calm face.
+private struct PeekBaron: View {
+    var dozing: Bool
+    var reacts: Bool
+    var flaps: Bool
+
+    @State private var petted = false
+
+    var body: some View {
+        BaronView(mood: dozing ? .dozing : (petted && reacts ? .petted : .calm),
+                  size: min(BaronView.peekSize, Tokens.Geometry.peekRowHeight), flaps: flaps && reacts)
+            .contentShape(Rectangle())
+            .onHover { petted = $0 }
     }
 }
 

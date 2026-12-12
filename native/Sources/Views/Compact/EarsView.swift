@@ -2,7 +2,7 @@ import SwiftUI
 
 // D1 Ушки (SPEC §4.2): two static ears beside the hardware notch, one unit of the same width E.
 // Left «вам»: L1 oldest request kind + total (amber) > L2 failed roots (coral) > L3 unread done (mint glyph, white
-// count) > L4 the dozing mark when only the right ear has content. Right «работа»: R1 static ring + running families
+// count) > L4 Барон (BaronView) when only the right ear has content. Right «работа»: R1 static ring + running families
 // (white 62 %) > R2 hourglass when every running family is silent > R3 empty. Modifiers: Тишина (moon instead of the
 // ring), the fuel line (2 pt bar, no extra width), Нет связи (glyphs at 40 %; the dashed rim is the stage's).
 // Nothing here loops: only numeric transitions and a 180 ms glyph cross-fade when a value changes.
@@ -19,15 +19,23 @@ struct EarsView: View {
     @Environment(Strings.self) private var strings
     @Environment(\.stageGeometry) private var geometry
     @Environment(\.earWidth) private var earWidth
+    @Environment(\.stageAccessibility) private var a11y
     @State private var displayedLeft: LeftEar?
 
     var body: some View {
         let ears = store.ears
         let right = showsWork ? ears.right : .none
+        // Hovering opens the peek (HotZoneWindow owns the ears' events): that is the petting. The calm peek seats
+        // its own Барон, so the ear stays empty then. Тишина dozes; offline and presenting stay still.
+        let peeking = presenter.mode == .peek
+        let baronSits = (right != .none || ears.quiet) && !(peeking && store.peekRows().rows.isEmpty)
+        let still = CompactEnv.isStale(store) || ears.quiet || store.snap.state.presenting
+        let mood: BaronView.Mood = ears.quiet ? .dozing : (peeking && !still ? .petted : .calm)
         HStack(spacing: 0) {
             Spacer(minLength: 0)
-            EarLeftContent(left: displayedLeft ?? ears.left, rightHasContent: right != .none || ears.quiet, foldGhost: foldGhost,
-                           namespace: namespace)
+            EarLeftContent(left: displayedLeft ?? ears.left, rightHasContent: baronSits, foldGhost: foldGhost,
+                           namespace: namespace, baron: mood,
+                           baronFlaps: !still && !CompactEnv.reduceMotion(a11y, presenter) && !a11y.lowPower)
                 .padding(.trailing, Tokens.Geometry.earInsetNotch)
                 .frame(width: earWidth, height: geometry.notch.height, alignment: .trailing)
             Color.clear.frame(width: geometry.notch.width, height: geometry.notch.height)
@@ -86,6 +94,9 @@ struct EarLeftContent: View {
     var rightHasContent: Bool
     var foldGhost = false
     var namespace: Namespace.ID?
+    /// L4: Барон's pose and whether petting may flap his ears.
+    var baron: BaronView.Mood = .calm
+    var baronFlaps = false
 
     var body: some View {
         HStack(spacing: Tokens.Geometry.earGlyphGap) {
@@ -104,7 +115,7 @@ struct EarLeftContent: View {
             case .none:
                 ZStack {
                     if rightHasContent {
-                        DomovoyMark(mood: .dozing, dim: true, size: 14)
+                        BaronView(mood: baron, size: BaronView.earSize, flaps: baronFlaps)
                             .transition(.opacity.animation(.easeOut(duration: Tokens.Motion.glyphCrossfade)))
                     }
                     ghost
