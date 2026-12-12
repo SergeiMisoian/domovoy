@@ -28,6 +28,8 @@ enum StringTable {
         // Requested by WP-5 (alert actions, peek, pager a11y) and WP-6 (cheat sheet); wording from SPEC §4.4, §4.6, §5.3.
         "alert.approve", "alert.openPlan", "alert.open", "peek.more", "a11y.alert.pager",
         "keys.move", "keys.expand", "keys.open", "keys.undo", "keys.stop", "keys.back",
+        // «Барон на поводке»: VoiceOver for Барон and the leash, the pinned mark of a peek row.
+        "a11y.baron", "a11y.leash.pinned", "peek.pinned",
     ]
 
     static let ru: [String: String] = [
@@ -40,6 +42,9 @@ enum StringTable {
         "a11y.ears.stalled": "все работающие молчат",
         "a11y.ears.quiet": "тишина до {time}",
         "a11y.ears.fuel": "лимит {provider} почти исчерпан",
+        "a11y.baron": "Барон: открыть список тредов",
+        "a11y.leash.pinned": "на поводке закреплено в bb: {n}",
+        "peek.pinned": "закреплён в bb",
         "band.needs": "{n, plural, one{# ждёт вас} other{# ждут вас}}",
         "band.failed": "{n, plural, one{# сбой} few{# сбоя} other{# сбоев}}",
         "band.done": "{n} готово",
@@ -268,6 +273,9 @@ enum StringTable {
         "a11y.ears.stalled": "all running threads are silent",
         "a11y.ears.quiet": "quiet until {time}",
         "a11y.ears.fuel": "{provider} limit nearly used",
+        "a11y.baron": "Baron: open the thread list",
+        "a11y.leash.pinned": "leash threads pinned in bb: {n}",
+        "peek.pinned": "pinned in bb",
         "band.needs": "{n} waiting for you",
         "band.failed": "{n} failed",
         "band.done": "{n} done",

@@ -164,8 +164,11 @@ extension Store {
     func neighbour(ofRequest id: String, step: Int) -> Request? { slices(requests: true).neighbour(ofRequest: id, step: step) }
     func search(_ query: String) -> SearchHits { slices(requests: true, families: true).search(query, lang: lang) }
 
-    /// VoiceOver label of the ears (SPEC §7.9): «Домовой: 2 запроса ждут ответа; в работе 3 треда».
+    /// VoiceOver label of the sign (SPEC §7.9): «Домовой: 2 запроса ждут ответа; в работе 3 треда; на поводке
+    /// закреплено в bb: 1» — every counter, not only the one the sign shows. The numbers are the last known ones while
+    /// the connection is down (the caller appends «Нет связи с bb — данные от …»).
     var earsAccessibilityLabel: String {
-        Format.earsAccessibility(ears, quietUntil: quietUntil, fuelProvider: fuelMeter?.providerName, lang: lang)
+        let fuel = ears.fuel != nil && ears.fuel != .unknown ? fuelMeter?.providerName : nil
+        return Format.signalAccessibility(knownSignal, quietUntil: quietUntil, fuelProvider: fuel, lang: lang)
     }
 }

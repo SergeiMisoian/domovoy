@@ -196,6 +196,24 @@ enum Tokens {
         }
     }
 
+    /// The compact signs (BR-02): bare, bold shapes that differ without colour — «?» and its kin for a request, a
+    /// triangle for a failure, «✓» for an unread result, «×» for no connection; work keeps the ring / the hourglass.
+    enum Sign {
+        static let result = "checkmark"
+        static let failed = "exclamationmark.triangle.fill"
+        static let offline = "xmark"
+        static let stalled = "hourglass"
+
+        static func request(_ kind: RequestKind) -> String {
+            switch kind {
+            case .question: return "questionmark"
+            case .plan: return "checklist"
+            case .approval: return "hand.raised.fill"
+            case .form, .unknown: return "rectangle.and.pencil.and.ellipsis"
+            }
+        }
+    }
+
     // MARK: - Iconography (§7.6)
 
     enum Symbol {
@@ -377,6 +395,54 @@ enum Tokens {
         static let menuBarMinimum: CGFloat = 24
         /// Assumed free gap right of the notch in P0 (fixed ears).
         static let assumedGap: CGFloat = 44
+    }
+
+    // MARK: - «Барон на поводке»: the line under the notch and Барон's reactions
+
+    enum Leash {
+        /// Black band the ears silhouette grows by while the line shows; the strokes sit on its centre.
+        static let band: CGFloat = 3
+        /// Thick = a thread pinned in bb, thin = background work; +0.5 pt under the pointer.
+        static let thick: CGFloat = 2
+        static let thin: CGFloat = 1
+        static let hoverGain: CGFloat = 0.5
+        /// Between strokes, and from the notch's corners to the line.
+        static let gap: CGFloat = 4
+        static let sideInset: CGFloat = 6
+        /// The line's pointer zone reaches this far up into the notch (plus the hot-zone lip below).
+        static let reach: CGFloat = 7
+        /// Volume unknown: even static dashes. The folded background: dots.
+        static let dash: [CGFloat] = [5, 2.5]
+        static let dots: [CGFloat] = [0.01, 3.5]
+        /// No connection: the gap torn in the middle of the line.
+        static let tear: CGFloat = 12
+        static let done = RGBA.white(0.92)
+        static let rest = RGBA.white(0.30)
+        static let unknown = RGBA.white(0.62)
+        /// The one impulse a new request sends along the line, and its length.
+        static let pulseDuration = 0.40
+        static let pulseLength: CGFloat = 14
+    }
+
+    enum Baron {
+        /// Pupils follow a near pointer by at most this many artboard units (100 = Барон's box).
+        static let gazeReach: CGFloat = 2.6
+        /// Pointer distance (pt) at which the gaze is fully turned.
+        static let gazeFull: CGFloat = 36
+        /// A request: the head tilts towards the sign once and stays tilted while it waits.
+        static let tilt = 16.0
+        static let tiltNudge = 5.0
+        static let turn = Spring(response: 0.34, damping: 0.58)
+        /// An ear up (an unread result) and the two short lifts when a result arrives.
+        static let earUpAngle = 140.0
+        static let earUpScale: CGFloat = 0.62
+        static let earTuckAngle = 9.0
+        static let earTuckScale: CGFloat = 0.74
+        static let earLift = Spring(response: 0.26, damping: 0.62)
+        /// Small enough that a hanging ear never leaves the 28 pt ear.
+        static let flapLift = 0.16
+        static let flapBeat = 0.09
+        static let flapSettle = 0.22
     }
 
     // MARK: - Spacing and radii (§7.5): concentric

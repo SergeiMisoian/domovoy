@@ -300,4 +300,28 @@ enum Format {
         let lead = first.hasPrefix(name + ":") ? first : "\(name): \(first)"
         return ([lead] + parts.dropFirst()).joined(separator: "; ")
     }
+
+    /// The compact signal for VoiceOver, every counter that is not zero, in the sign's priority order:
+    /// «Домовой: 1 запрос ждёт ответа; Готово, не прочитано: 1; в работе 2 треда; на поводке закреплено в bb: 1».
+    static func signalAccessibility(_ signal: WorkSignal, quietUntil: Date?, fuelProvider: String?, lang: Lang) -> String {
+        var parts: [String] = []
+        if signal.requests > 0 { parts.append(Strings.text("a11y.ears.needs", ["n": signal.requests], lang: lang)) }
+        if signal.failed > 0 { parts.append(Strings.text("a11y.ears.failed", ["n": signal.failed], lang: lang)) }
+        if signal.results > 0 { parts.append(Strings.text("a11y.ears.done", ["n": signal.results], lang: lang)) }
+        if signal.working > 0 {
+            parts.append(Strings.text("a11y.ears.work", ["n": signal.working], lang: lang))
+            if signal.sign == .stalled { parts.append(Strings.text("a11y.ears.stalled", lang: lang)) }
+        }
+        let pinned = signal.leash.pinnedCount
+        if pinned > 0 { parts.append(Strings.text("a11y.leash.pinned", ["n": pinned], lang: lang)) }
+        if signal.quiet {
+            parts.append(Strings.text("a11y.ears.quiet", ["time": quietUntil.map { clock($0) } ?? ""], lang: lang)
+                .trimmingCharacters(in: .whitespaces))
+        }
+        if let fuelProvider { parts.append(Strings.text("a11y.ears.fuel", ["provider": fuelProvider], lang: lang)) }
+        let name = Strings.text("app.name", lang: lang)
+        guard let first = parts.first else { return name }
+        let lead = first.hasPrefix(name + ":") ? first : "\(name): \(first)"
+        return ([lead] + parts.dropFirst()).joined(separator: "; ")
+    }
 }

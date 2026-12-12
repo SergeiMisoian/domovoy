@@ -58,6 +58,10 @@ final class Store {
     /// Fine-grained slices of `snap`, assigned only when they really change, so a view that reads `store.ears`
     /// re-renders on ear facts only — not on the ≤ 4 Hz family patches (SPEC §10.15, P0-02).
     private(set) var ears: Ears = .none
+    /// Compact facts only. A title, timestamp or member change need not redraw the ears.
+    private(set) var knownSignal = WorkSignal.none
+    /// A hello starts a new baseline, including reconnects shorter than the stale threshold.
+    @ObservationIgnored private(set) var awaitingBaseline = false
     private(set) var requests: [Request] = []
     private(set) var families: [Family] = []
     private(set) var counts: Counts = .zero
@@ -123,6 +127,7 @@ final class Store {
         dataAt = now()
         if conn == .connecting { conn = .live }
         onFactsChanged?()
+        awaitingBaseline = false
     }
 
     /// Applies a patch. Returns false (and asks for a resync) on a revision gap; the snapshot is then unchanged.
@@ -172,6 +177,9 @@ final class Store {
     /// Sets `snap` and each slice that changed (unchanged slices are not touched, so their observers stay quiet).
     private func publish(_ next: Snapshot) {
         snap = next
+        let signal = WorkSignal.derive(ears: next.ears, counts: next.counts, requests: next.requests,
+                                       families: next.families, stale: false)
+        if knownSignal != signal { knownSignal = signal }
         if ears != next.ears { ears = next.ears }
         if requests != next.requests { requests = next.requests }
         if families != next.families { families = next.families }
@@ -184,6 +192,7 @@ final class Store {
     /// The server said hello with its current rev. A rev below ours means the plugin restarted: patches wait for the
     /// fresh snapshot the server sends next (a quiet baseline, no replays).
     func serverHello(rev: Int) {
+        awaitingBaseline = true
         resyncAskedAt = nil
         if hasSnapshot && rev < snap.rev { awaitingSnapshot = true }
     }
