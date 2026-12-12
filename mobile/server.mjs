@@ -38,8 +38,8 @@ export function project(s, previous = new Set()) {
   return { frame: {states: [...slots.keys()].sort().map(k => slots.get(k)), quiet}, results }
 }
 
-async function snapshot() {
-  const {stdout} = await promisify(execFile)('bb',['domovoy','snapshot','--json'],{timeout:5500,maxBuffer:8388608})
+export async function snapshot(run = promisify(execFile)) {
+  const {stdout} = await run('bb',['domovoy','snapshot','--json','--limit','60'],{timeout:5500,maxBuffer:8388608})
   return JSON.parse(stdout)
 }
 

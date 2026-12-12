@@ -54,3 +54,21 @@ test('read-only HTTP API, no private text or token and no stale fallback', async
   assert.equal(offline.status,503)
   assert.doesNotMatch(await offline.text(),/private/)
 })
+test('the mobile source requests the full 60-family CLI window', async () => {
+  const { snapshot } = await import('../server.mjs')
+  const s = sample()
+  s.requests = []
+  s.families = Array.from({length:60},(_,i)=>({id:String(i+1).padStart(2,'0'),state:'running',lane:'working'}))
+  s.families[30]={id:'31',lane:'needs',state:'failed'}
+  s.families[59]={id:'60',lane:'done',state:'done',since:now,unread:true}
+  const out = await snapshot(async (command, args)=>{
+    assert.equal(command,'bb')
+    assert.deepEqual(args,['domovoy','snapshot','--json','--limit','60'])
+    const limit = args.includes('--limit') ? Number(args[args.indexOf('--limit')+1]) : 30
+    return {stdout: JSON.stringify({...s,families:s.families.slice(0,limit)})}
+  })
+  const {states} = project(out).frame
+  assert.equal(states.length,60)
+  assert.equal(states[30],'fail')
+  assert.equal(states[59],'done')
+})

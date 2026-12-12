@@ -6,7 +6,7 @@ import WebKit
 // from the configured share, never a URL, script, cookie or command from page content.
 private struct PhonePage: UIViewRepresentable {
     let source: URL
-    let receive: (Signal?) -> Void
+    let receive: (Delivery) -> Void
 
     final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let page: PhonePage
@@ -17,13 +17,13 @@ private struct PhonePage: UIViewRepresentable {
                   let url = message.frameInfo.request.url,
                   url.scheme == "https", url.host == page.source.host, url.port == page.source.port,
                   url.path == "/" else { return }
-            page.receive(Signal(message.body))
+            page.receive(Delivery(message.body))
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
-                     withError error: Error) { page.receive(nil) }
+                     withError error: Error) { page.receive(.offline) }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!,
-                     withError error: Error) { page.receive(nil) }
+                     withError error: Error) { page.receive(.offline) }
     }
 
     func makeCoordinator() -> Bridge { Bridge(self) }
@@ -59,12 +59,22 @@ private final class Island: ObservableObject {
         ActivityContent(state: frame, staleDate: Date().addingTimeInterval(60))
     }
 
-    func receive(_ frame: Signal?) {
-        latest = frame
+    func receive(_ delivery: Delivery) {
         active = !Live.activities.isEmpty
-        guard let frame else {
+        let frame: Signal
+        switch delivery {
+        case .hidden:
+            latest = nil
             if active { stop() }
             return
+        case .offline:
+            // Keep the activity. Its staleDate handles a lost connection and the next frame refreshes it.
+            latest = nil
+            last = nil
+            return
+        case .live(let signal):
+            frame = signal
+            latest = signal
         }
         guard active, frame != last || Date().timeIntervalSince(sent) >= 30 else { return }
         sent = Date()
@@ -90,8 +100,8 @@ private final class Island: ObservableObject {
             }
             active = true
             warning = nil
-            last = nil
-            receive(latest)
+            last = latest
+            sent = Date()
         } catch { warning = "iOS не удалось запустить Эфир активности. Попробуй ещё раз." }
     }
 

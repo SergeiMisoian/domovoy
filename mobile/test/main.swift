@@ -14,3 +14,8 @@ precondition(bytes.count < 4096)
 let data = try JSONEncoder().encode(mixed)
 precondition(!String(decoding:data,as:UTF8.self).contains("sensitive"))
 print("Signal OK")
+
+precondition(Delivery(["offline":true]) == .offline)
+precondition(Delivery(["hidden":true,"states":[],"quiet":true] as [String: Any]) == .hidden)
+precondition(Delivery(sample) == .live(mixed))
+print("Recovery and privacy are distinct")

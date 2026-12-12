@@ -33,3 +33,19 @@ struct Signal: Hashable, Codable {
             }.joined(separator: " · ")
     }
 }
+
+enum Delivery: Equatable {
+    case live(Signal)
+    case offline
+    case hidden
+
+    init(_ body: Any) {
+        if let message = body as? [String: Any], message["hidden"] as? Bool == true {
+            self = .hidden
+        } else if let frame = Signal(body) {
+            self = .live(frame)
+        } else {
+            self = .offline
+        }
+    }
+}
