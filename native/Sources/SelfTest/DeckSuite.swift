@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 
 final class DeckSuite: SelfTestSuite {
     override class var name: String { "deck" }
@@ -20,6 +21,7 @@ final class DeckSuite: SelfTestSuite {
         let bus = IntentBus(store: store, transport: transport)
         let presenter = Presenter(store: store)
         let model = DeckModel.attach(presenter: presenter, store: store, bus: bus, strings: Strings(lang: .ru))
+        checkRowLayout(t, request: question, model: model)
         func key(_ command: KeyCommand) { _ = model.handle(command) }
         presenter.open(.panel(lane: .all, selection: family.id), source: .hotkey)
         key(.open)
@@ -120,5 +122,53 @@ final class DeckSuite: SelfTestSuite {
         t.equal(transport.sent.count, before, "P0-20 first stop arms")
         model.stop(threadId: family.id, family: true, running: 2)
         t.check(await ClientTestKit.waitUntil(2) { transport.sent.count == before + 1 }, "P0-20 second stop sends")
+    }
+
+    private static func checkRowLayout(_ t: SelfTest.Run, request: Request, model: DeckModel) {
+        let width = Tokens.Geometry.panelWidthSmallScreenMin - 2 * DeckMetrics.rowOuter
+        t.check(PanelList.chipsFit(request, width: width), "quick answers fit under the title on a 520 pt panel")
+
+        guard request.question?.questions.count == 1 else {
+            t.check(false, "single-question layout fixture")
+            return
+        }
+        var long = request
+        let wide = String(repeating: "Ш", count: 100)
+        long.question?.questions[0].options = (1...3).map {
+            QuestionOption(label: String(wide.prefix(Tokens.Size.chipMaxCharacters)), value: String($0))
+        }
+        t.check(!PanelList.chipsFit(long, width: width), "three wide labels require the full question")
+
+        long.title.tag = String(wide.prefix(24))
+        long.breadcrumb = [Crumb(threadId: request.familyId, title: Title(text: wide))]
+        long.providerName = wide
+        long.provider = wide
+        let text = DeckText(strings: model.strings, store: model.store)
+        let row = RequestRow(request: long, chips: false, selected: true, fresh: false, model: model, text: text)
+        t.check(fits(row, width: width), "parent, tag and provider stay inside the request row")
+
+        let state = Tokens.State.question
+        let header = NeckHeader(symbol: state.symbol ?? "", color: state.color, word: text.t(state.key),
+                                tag: long.title.tag, title: long.title.text, badge: wide) {
+            CompactChord(text: "⌃⌥K")
+        }
+        t.check(fits(header, width: Tokens.Geometry.neckBodyWidth - 2 * Tokens.Space.neckInset),
+                "long provider stays inside the alert header")
+    }
+
+    /// Transparent margins catch overflowing children even when the outer frame reports the expected size.
+    private static func fits<Content: View>(_ view: Content, width: CGFloat) -> Bool {
+        let margin = 32
+        let renderer = ImageRenderer(content: view.frame(width: width).padding(.horizontal, CGFloat(margin)))
+        renderer.scale = 1
+        guard let image = renderer.cgImage else { return false }
+        let pixels = NSBitmapImageRep(cgImage: image)
+        for y in 0..<image.height {
+            for x in 0..<margin {
+                if pixels.colorAt(x: x, y: y)?.alphaComponent != 0 ||
+                    pixels.colorAt(x: image.width - 1 - x, y: y)?.alphaComponent != 0 { return false }
+            }
+        }
+        return true
     }
 }
