@@ -259,11 +259,16 @@ final class ShellPresenterSuite: ClientSuite {
             return
         }
         let alertIds = ["req_q_judge", "req_send_slack"]
+        // Empty facts; `.empty` carries the default showWork .always (idle Baron), `hoverOnly` the bare-notch D0.
+        let idle = Snapshot.empty
+        var hoverOnly = Snapshot.empty
+        hoverOnly.state.settings.showWork = .hover
 
         func make(_ snapshot: Snapshot = busy) -> (Presenter, ManualClock, Store) {
             let clock = ManualClock()
             let store = Store(snapshot: snapshot)
             let p = Presenter(store: store, clock: clock)
+            p.capsuleMode = false // mounted on a notch screen, as StageCoordinator does
             p.factsChanged()
             return (p, clock, store)
         }
@@ -407,11 +412,70 @@ final class ShellPresenterSuite: ClientSuite {
             t.equal(p.mode, .peek, "peek after the cooldown")
             p.outsideClick()
             t.equal(p.mode, .ears, "outside click closes the peek")
-            let (q, _, _) = make(.empty)
+            let (q, _, _) = make(hoverOnly)
             q.hoverDwell()
             t.equal(q.mode, .dormant, "no data → no peek")
             q.clickEars()
             t.equal(q.mode, .panel(lane: .all, selection: nil), "click on the bare notch → Панель («Всё спокойно»)")
+        }
+        // Idle Baron (WP-3 live fix): connected notch, showWork .always, empty ears → stay in .ears, hover peeks.
+        do {
+            var working = idle
+            working.ears = Ears(left: .none, right: .work(count: 1, progress: nil), fuel: nil, quiet: false)
+            let (p, clock, store) = make(working)
+            t.equal(p.mode, .ears, "1 working → Ушки")
+            store.replace(idle)
+            p.factsChanged()
+            t.check(p.showsIdleBaron, "work ended, live, .always → idle Baron")
+            t.equal(p.mode, .ears, "work ended → stays in Ушки with Baron (not Покой)")
+            p.hoverDwell()
+            t.equal(p.mode, .peek, "idle Baron: hover dwell → Взгляд without rows")
+            p.factsChanged()
+            t.equal(p.mode, .peek, "idle peek survives factsChanged")
+            p.hoverLeft()
+            t.equal(p.mode, .ears, "leaving → back to Ушки")
+            p.noteAction()
+            p.hoverDwell()
+            t.equal(p.mode, .ears, "idle Baron keeps the 1.5 s cooldown")
+            clock.advance(1.5)
+            p.hoverDwell()
+            t.equal(p.mode, .peek, "peek after the cooldown")
+            p.outsideClick()
+            t.equal(p.mode, .ears, "outside click → Ушки")
+            p.setAway(true)
+            t.check(!p.showsIdleBaron && p.mode == .dormant, "away → Покой")
+            p.setAway(false)
+            p.factsChanged()
+            t.equal(p.mode, .ears, "back from away → Baron again")
+        }
+        // Idle Baron exclusions: true Покой stays.
+        do {
+            let unapplied = Presenter(store: Store(), clock: ManualClock())
+            unapplied.capsuleMode = false
+            unapplied.factsChanged()
+            t.check(!unapplied.showsIdleBaron && unapplied.mode == .dormant, "startup without a snapshot → Покой")
+            let unmounted = Presenter(store: Store(snapshot: idle), clock: ManualClock())
+            unmounted.factsChanged()
+            t.check(!unmounted.showsIdleBaron && !unmounted.capsuleMode && unmounted.mode == .dormant,
+                    "no geometry assigned → Покой, not Baron")
+            unmounted.capsuleMode = false
+            unmounted.factsChanged()
+            t.check(unmounted.showsIdleBaron && unmounted.mode == .ears, "notch attached → idle Baron")
+            let (h, _, _) = make(hoverOnly)
+            t.check(!h.showsIdleBaron && h.mode == .dormant, "showWork .hover → Покой")
+            var presenting = idle
+            presenting.state.presenting = true
+            let (s, _, _) = make(presenting)
+            s.hoverDwell()
+            t.check(!s.showsIdleBaron && s.mode == .dormant, "presenting → Покой, no peek")
+            let (c, _, _) = make(idle)
+            c.capsuleMode = true
+            c.factsChanged()
+            t.check(!c.showsIdleBaron && c.mode == .capsule && !c.capsuleVisible, "capsule mode: no idle Baron")
+            let (x, _, xs) = make(idle)
+            xs.conn = .stale(since: Date())
+            x.factsChanged()
+            t.check(!x.showsIdleBaron && x.mode == .ears, "stale keeps its own Ушки, not Baron")
         }
         // ⌃⌥K and clicks (§5.1).
         do {

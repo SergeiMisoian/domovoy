@@ -284,8 +284,13 @@ final class Presenter {
     private(set) var transients: [String: Transient] = [:]
 
     @ObservationIgnored let store: Store
-    /// The chosen screen has no notch (capsule mode).
-    @ObservationIgnored var capsuleMode = false
+    /// The chosen screen's notch: nil until the shell assigns geometry, true = confirmed notch, false = capsule.
+    @ObservationIgnored private var screenHasNotch: Bool?
+    /// The chosen screen has no notch (capsule mode). False while geometry is unassigned.
+    @ObservationIgnored var capsuleMode: Bool {
+        get { screenHasNotch == false }
+        set { screenHasNotch = !newValue }
+    }
 
     // MARK: WP-3 additions (read by views and the shell)
 
@@ -358,8 +363,16 @@ final class Presenter {
     /// are empty, so the capsule never sits on screen without a fact.
     var restingMode: Presentation {
         if capsuleMode { return .capsule }
-        if store.snap.ears.isEmpty && !isStale { return .dormant }
+        if store.snap.ears.isEmpty && !isStale && !showsIdleBaron { return .dormant }
         return .ears
+    }
+
+    /// Confirmed physical notch, connected, showWork «always», nothing in the ears: rest in `.ears` with Baron instead
+    /// of the bare D0, and let hover peek. No Baron before the shell assigns geometry, before the first snapshot,
+    /// with «on hover», while presenting or away; stale rests in bare ears and capsule in `.capsule` instead.
+    var showsIdleBaron: Bool {
+        screenHasNotch == true && store.hasSnapshot && store.conn.isLive && !away && !store.presenting
+            && store.settings.showWork == .always && store.snap.ears.isEmpty
     }
 
     /// The capsule has something to show (ears content, or the stale connection state).
@@ -706,7 +719,7 @@ final class Presenter {
 
     /// Hover dwell (150 ms, slow pointer) over the hot zone: D5 Взгляд, if there is anything to show.
     func hoverDwell() {
-        guard !away, mode.isCompact, mode != .nod, current == nil, hasPeekData else { return }
+        guard !away, mode.isCompact, mode != .nod, current == nil, hasPeekData || showsIdleBaron else { return }
         if let until = peekBlockedUntil, clock.now < until { return }
         if capsuleMode && !capsuleVisible { return }
         go(.peek)
@@ -945,7 +958,7 @@ final class Presenter {
                 go(.alert(ids: live, index: min(index, live.count - 1)))
             }
         case .peek:
-            if !hasPeekData { go(restingMode) }
+            if !hasPeekData && !showsIdleBaron { go(restingMode) }
         case .panel(let lane, let selection):
             if let selection, !selectableIds(lane).contains(selection) {
                 mode = .panel(lane: lane, selection: nil)
