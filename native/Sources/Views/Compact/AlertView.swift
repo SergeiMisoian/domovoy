@@ -1,15 +1,8 @@
 import AppKit
 import SwiftUI
 
-// D3 Сигнал (SPEC §4.4): the neck body for one or more requests (pager) or a root failure.
-//   Question  — «Вопрос» · tag · title · pager · ⌃⌥K; breadcrumb; the question (≤ 2 lines); chips 1…3 when a single
-//               single-choice question has ≤ 3 short options that fit one line, else «Ответить · ⌃⌥K».
-//   Approval  — «Разрешение» · tag · title · provider badge; «Хочет выполнить команду · ▪ project»; a mono box
-//               (≤ 2 lines + cwd); the danger line; only offered decisions. Dangerous: no inline Allow, «Открыть,
-//               чтобы разрешить» opens the card instead.
-//   Plan      — «План готов: 7 шагов» plus the first step; «Открыть план» · «Утвердить».
-//   Form      — «Этот запрос нужно открыть в bb»; «Открыть в bb».
-//   Failure   — «Ход прервался: …» or the limit text; «Открыть» · «Повторить» («Повторить после сброса»).
+// D3 Сигнал (§4.4). The header gives context, then the prompt or command takes
+// the full width. Only the decisions offered by bb appear in the action row.
 // Buttons and chips act on the first click; a click on the body opens the card (D7); ⌘-click opens bb. Every action
 // leaves through the IntentBus; a one-press answer is held 1.5 s with «Отправляется… ⌘Z — отменить».
 
@@ -94,116 +87,131 @@ private struct RequestAlertBody: View {
     @Environment(\.stageAccessibility) private var a11y
 
     private var presenting: Bool { store.snap.state.presenting }
+    private var offline: Bool { CompactEnv.isStale(store) }
     private var ink: CompactInk { CompactInk(increaseContrast: a11y.increaseContrast) }
-    private var chord: String { CompactCopy.chord(store.settings.hotkey) }
 
     var body: some View {
         let style = Tokens.State.request(request.kind)
+        let chips = presenting ? nil : chipOptions
         VStack(alignment: .leading, spacing: 0) {
             NeckHeader(symbol: style.symbol ?? "", color: style.color, word: strings.t(style.key),
                        tag: presenting ? nil : request.title.tag,
                        title: CompactCopy.title(request.title, project: request.project, presenting: presenting, strings: strings),
                        badge: request.provider == nil ? nil : request.providerName) {
-                trailing
+                if presenting { CompactPresentingMark() }
+                if total > 1 { pager }
+                CompactChord(text: CompactCopy.chord(store.settings.hotkey))
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
             details
-            AlertActionRow(acted: acted) { actions }
-                .padding(.top, 10)
+            AlertActionRow(acted: acted) { actionRow(chips: chips) }
+                .padding(.top, CompactMetric.actionRowGap)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: openCard)
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: Text(strings.t("alert.answerKey")), openCard)
+        .accessibilityAction(named: Text(CompactCopy.withChord(strings.t("alert.answerKey"), hotkey: store.settings.hotkey)), openCard)
     }
 
-    @ViewBuilder private var trailing: some View {
-        if presenting { CompactPresentingMark() }
-        if total > 1 {
-            Button(action: nextPage) {
-                HStack(spacing: 3) {
-                    Text(strings.t("pager", ["i": position + 1, "n": total]))
-                        .compactStyle(Tokens.Typography.age)
-                    Image(systemName: Tokens.Symbol.expand).font(.system(size: 9, weight: .semibold))
-                }
-                .foregroundStyle(ink.tertiary)
-                .contentShape(Rectangle())
+    private var pager: some View {
+        Button(action: nextPage) {
+            HStack(spacing: 3) {
+                Text(strings.t("pager", ["i": position + 1, "n": total]))
+                    .compactStyle(Tokens.Typography.age)
+                Image(systemName: Tokens.Symbol.expand).font(.system(size: 9, weight: .semibold))
             }
-            .buttonStyle(.plain)
-            .fixedSize()
-            .accessibilityLabel(strings.t("a11y.alert.pager", ["i": position + 1, "n": total]))
+            .foregroundStyle(ink.secondary)
+            .frame(height: CompactMetric.eyebrowHeight)
+            .contentShape(Rectangle())
         }
-        CompactKeycap(text: chord, ink: ink.secondary)
+        .buttonStyle(CompactPressStyle())
+        .fixedSize()
+        .accessibilityLabel(strings.t("a11y.alert.pager", ["i": position + 1, "n": total]))
     }
 
-    // MARK: Line 2 …
+    // MARK: Lead and captions
 
     @ViewBuilder private var details: some View {
         switch request.kind {
-        case .question: questionDetails
-        case .approval: approvalDetails
-        case .plan: planDetails
+        case .question:
+            if let question = request.question?.questions.first {
+                lead(CompactCopy.content(question.prompt, presenting: presenting, strings: strings), lines: 3)
+                    .padding(.top, CompactMetric.leadGap)
+            }
+            if request.isHoisted, !presenting {
+                context.padding(.top, CompactMetric.captionGap)
+            }
+        case .approval:
+            approvalDetails
+        case .plan:
+            if let plan = request.plan {
+                caption(strings.t("alert.planReady", ["n": plan.steps]))
+                    .padding(.top, CompactMetric.captionGap)
+                if let step = Self.firstStep(plan.markdown) {
+                    lead(CompactCopy.content(step, presenting: presenting, strings: strings), lines: 2)
+                        .padding(.top, 2)
+                }
+            }
         case .form, .unknown:
-            Text(strings.t("card.generic"))
-                .compactStyle(Tokens.Typography.meta)
-                .foregroundStyle(ink.secondary)
-                .lineLimit(1)
-                .padding(.top, 4)
+            caption(strings.t("card.generic"))
+                .padding(.top, CompactMetric.captionGap)
             if let form = request.form, !form.title.isEmpty, !presenting {
-                Text(form.title)
-                    .compactStyle(Tokens.Typography.resultLine)
-                    .foregroundStyle(ink.primary)
-                    .lineLimit(1)
+                lead(form.title, lines: 1)
                     .padding(.top, 2)
             }
         }
     }
 
-    /// «из research: Judge eval harness › Прогон судей ›» for a hoisted child (hidden while presenting: the question
-    /// line already says «Скрыто»).
-    @ViewBuilder private var crumb: some View {
+    private func lead(_ text: String, lines: Int) -> some View {
+        Text(text)
+            .compactStyle(request.kind == .question ? Tokens.Typography.cardPrompt : Tokens.Typography.optionLabel)
+            .foregroundStyle(ink.primary)
+            .lineLimit(lines)
+            .truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// A caption over the lead: what the box below is («Хочет выполнить команду», «План готов: 7 шагов»).
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .compactStyle(Tokens.Typography.meta)
+            .foregroundStyle(ink.secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
+    /// Context: «из research: Judge eval harness › Прогон судей · партия 1» for a hoisted child (hidden while
+    /// presenting), else the project — with the dusty project square either way.
+    private var context: CompactContext {
         if let root = request.breadcrumb.first, !presenting {
             let chain = ([root] + request.breadcrumb.dropFirst().suffix(1)).map { crumb in
                 crumb.title.tag.map { "\($0): \(crumb.title.text)" } ?? crumb.title.text
             }
-            Text(CompactCopy.content(strings.t("row.from", ["root": chain.joined(separator: " › ")]) + " ›",
-                                     presenting: presenting, strings: strings))
-                .compactStyle(Tokens.Typography.meta)
-                .foregroundStyle(ink.tertiary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.top, 3)
+            let text = CompactCopy.content(strings.t("row.from", ["root": chain.joined(separator: " › ")]),
+                                           presenting: presenting, strings: strings)
+            return CompactContext(mark: request.project.mark, text: text, truncation: .middle)
         }
+        return CompactContext(mark: request.project.mark, text: request.project.name)
     }
 
-    @ViewBuilder private var questionDetails: some View {
-        crumb
-        if let question = request.question?.questions.first {
-            Text(CompactCopy.content(question.prompt, presenting: presenting, strings: strings))
-                .compactStyle(Tokens.Typography.resultLine)
-                .foregroundStyle(ink.primary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, request.isHoisted && !presenting ? 2 : 4)
-        }
-    }
+    // MARK: Approval
 
     @ViewBuilder private var approvalDetails: some View {
         if let approval = request.approval {
-            HStack(spacing: 5) {
-                Text(CompactCopy.content(approvalHeading(approval), presenting: presenting, strings: strings)).lineLimit(1)
-                Text("·")
-                CompactProjectMark(mark: request.project.mark)
-                Text(request.project.name).lineLimit(1)
+            HStack(spacing: CompactMetric.actionGap) {
+                caption(CompactCopy.content(approvalHeading(approval), presenting: presenting, strings: strings))
+                    .layoutPriority(1)
+                if !presenting {
+                    CompactContext(mark: request.project.mark, text: request.project.name)
+                }
             }
-            .compactStyle(Tokens.Typography.meta)
-            .foregroundStyle(ink.secondary)
-            .padding(.top, 3)
-            if let box = approvalBox(approval) {
-                box.padding(.top, 6)
+            .padding(.top, CompactMetric.captionGap)
+            if let content = boxContent(approval) {
+                codeBox(content)
+                    .padding(.top, CompactMetric.leadGap)
             }
             if let danger = approval.danger, danger != .unknown {
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     CompactGlyph(symbol: Tokens.State.dangerSymbol, size: CompactMetric.smallGlyph,
                                  color: Tokens.Palette.coral.color)
                     Text(strings.t("card.danger", ["reason": strings.t("danger.\(danger.rawValue)")]))
@@ -212,7 +220,7 @@ private struct RequestAlertBody: View {
                         .lineLimit(1)
                     if danger == .send { CompactOutbound() }
                 }
-                .padding(.top, 6)
+                .padding(.top, 8)
                 .accessibilityElement(children: .combine)
             }
         }
@@ -230,8 +238,9 @@ private struct RequestAlertBody: View {
         }
     }
 
-    /// The mono box: the command (≤ 2 lines, then «…») and cwd; or files / grants / the tool call's detail.
-    private func approvalBox(_ approval: Approval) -> AnyView? {
+    /// What the box shows: the command (≤ 2 lines, then «…») and cwd; or files / grants / the tool call's detail.
+    /// Presenting mode: «Скрыто» and no footer.
+    private func boxContent(_ approval: Approval) -> (text: String, footer: String?, mono: Bool)? {
         var lines: [String] = []
         var footer: String?
         var mono = true
@@ -260,46 +269,35 @@ private struct RequestAlertBody: View {
             return nil
         }
         guard !lines.isEmpty else { return nil }
-        let body = CompactCopy.content(lines.joined(separator: "\n"), presenting: presenting, strings: strings)
-        let cwd = presenting ? nil : footer
-        return AnyView(
-            VStack(alignment: .leading, spacing: 2) {
-                Text(body)
-                    .compactStyle(mono && !presenting ? Tokens.Typography.monoCommand : Tokens.Typography.resultLine)
-                    .foregroundStyle(ink.primary)
-                    .lineLimit(Tokens.Size.commandMaxLinesAlert)
-                    .truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let cwd, !cwd.isEmpty {
-                    Text(cwd)
-                        .compactStyle(Tokens.Typography.mono)
-                        .foregroundStyle(ink.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Tokens.Radius.codeBox, style: .continuous)
-                .fill(Tokens.RGBA.white(0.06).color))
-        )
+        let text = CompactCopy.content(lines.joined(separator: "\n"), presenting: presenting, strings: strings)
+        return (text, presenting ? nil : footer, mono && !presenting)
     }
 
-    @ViewBuilder private var planDetails: some View {
-        if let plan = request.plan {
-            Text(strings.t("alert.planReady", ["n": plan.steps]))
-                .compactStyle(Tokens.Typography.meta)
-                .foregroundStyle(ink.secondary)
-                .lineLimit(1)
-                .padding(.top, 3)
-            if let step = Self.firstStep(plan.markdown) {
-                Text(CompactCopy.content(step, presenting: presenting, strings: strings))
-                    .compactStyle(Tokens.Typography.resultLine)
-                    .foregroundStyle(ink.primary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 2)
+    private func codeBox(_ content: (text: String, footer: String?, mono: Bool)) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(content.text)
+                .compactStyle(content.mono ? Tokens.Typography.monoCommand : Tokens.Typography.resultLine)
+                .foregroundStyle(ink.primary)
+                .lineLimit(Tokens.Size.commandMaxLinesAlert)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+            if let footer = content.footer, !footer.isEmpty {
+                Text(footer)
+                    .compactStyle(Tokens.Typography.mono)
+                    .foregroundStyle(ink.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Tokens.Radius.codeBox, style: .continuous)
+            .fill(Tokens.Palette.fillOption.color))
+        .overlay {
+            if a11y.increaseContrast {
+                RoundedRectangle(cornerRadius: Tokens.Radius.codeBox, style: .continuous)
+                    .strokeBorder(Tokens.Rim.highContrast.color, lineWidth: 1)
             }
         }
     }
@@ -326,78 +324,78 @@ private struct RequestAlertBody: View {
         return nil
     }
 
-    // MARK: Actions
+    // MARK: Action row
 
+    /// Let SwiftUI test the actual fonts and available width. All chips must fit
+    /// together or we show a single entry point to the full question instead.
+    @ViewBuilder private func actionRow(chips: [QuestionOption]?) -> some View {
+        if let chips, let question = request.question?.questions.first {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: CompactMetric.actionGap) {
+                    ForEach(Array(chips.enumerated()), id: \.offset) { offset, option in
+                        CompactChip(key: "\(offset + 1)", title: option.label, enabled: !offline) {
+                            perform(.answer(requestId: request.id,
+                                            answers: [question.id: AnswerValue(selected: [option.value])]),
+                                    IntentBus.answerHold)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                standardRow
+            }
+        } else {
+            standardRow
+        }
+    }
+
+    private var standardRow: some View {
+        HStack(spacing: CompactMetric.actionGap) {
+            if request.kind == .approval || (request.kind == .question && request.isHoisted) || presenting {
+                Spacer(minLength: 0)
+            } else {
+                context.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            actions
+        }
+    }
+
+    /// Only offered decisions appear here. The primary action goes on the right.
     @ViewBuilder private var actions: some View {
-        let offline = CompactEnv.isStale(store)
         switch request.kind {
         case .question:
-            if let options = chipOptions, !presenting, let question = request.question?.questions.first {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(options.enumerated()), id: \.offset) { offset, option in
-                            CompactChip(key: "\(offset + 1)", title: option.label, enabled: !offline) {
-                                perform(.answer(requestId: request.id,
-                                                answers: [question.id: AnswerValue(selected: [option.value])]),
-                                        IntentBus.answerHold)
-                            }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    answerButton
-                }
-            } else {
-                answerButton
-            }
+            CompactButton(title: strings.t("btn.reply"), kind: .primary, action: openCard)
         case .approval:
-            HStack(spacing: 6) {
-                Spacer(minLength: 0)
-                let approval = request.approval
-                let offered = approval?.offered ?? []
-                if offered.contains(.deny) {
-                    CompactButton(title: strings.t("btn.deny"), enabled: !offline) {
-                        perform(.decide(requestId: request.id, decision: .deny), nil)
-                    }
-                }
-                if approval?.isDangerous == true && (offered.contains(.allowOnce) || offered.contains(.allowForSession)) {
-                    CompactButton(title: strings.t("alert.openToAllow"), symbol: Tokens.Symbol.openInBb, action: openCard)
-                } else {
-                    if offered.contains(.allowForSession) {
-                        CompactButton(title: strings.t("btn.session"), enabled: !offline) {
-                            perform(.decide(requestId: request.id, decision: .allowForSession), nil)
-                        }
-                    }
-                    if offered.contains(.allowOnce) {
-                        CompactButton(title: strings.t("btn.allow"), kind: .primary, enabled: !offline) {
-                            perform(.decide(requestId: request.id, decision: .allowOnce), nil)
-                        }
-                    }
+            let approval = request.approval
+            let offered = approval?.offered ?? []
+            if offered.contains(.deny) {
+                CompactButton(title: strings.t("btn.deny"), enabled: !offline) {
+                    perform(.decide(requestId: request.id, decision: .deny), nil)
                 }
             }
-        case .plan:
-            HStack(spacing: 6) {
-                Spacer(minLength: 0)
-                CompactButton(title: strings.t("alert.openPlan"), action: openCard)
-                if request.plan != nil {
-                    CompactButton(title: strings.t("alert.approve"), kind: .primary, enabled: !offline) {
+            if approval?.isDangerous == true && (offered.contains(.allowOnce) || offered.contains(.allowForSession)) {
+                CompactButton(title: strings.t("alert.openToAllow"), symbol: Tokens.Symbol.openInBb, action: openCard)
+            } else {
+                if offered.contains(.allowForSession) {
+                    CompactButton(title: strings.t("btn.session"), enabled: !offline) {
+                        perform(.decide(requestId: request.id, decision: .allowForSession), nil)
+                    }
+                }
+                if offered.contains(.allowOnce) {
+                    CompactButton(title: strings.t("btn.allow"), kind: .primary, enabled: !offline) {
                         perform(.decide(requestId: request.id, decision: .allowOnce), nil)
                     }
                 }
             }
-        case .form, .unknown:
-            HStack(spacing: 6) {
-                Spacer(minLength: 0)
-                CompactButton(title: strings.t("btn.open"), symbol: Tokens.Symbol.openInBb, enabled: !offline,
-                              action: openInBb)
+        case .plan:
+            CompactButton(title: strings.t("alert.openPlan"), action: openCard)
+            if request.plan != nil {
+                CompactButton(title: strings.t("alert.approve"), kind: .primary, enabled: !offline) {
+                    perform(.decide(requestId: request.id, decision: .allowOnce), nil)
+                }
             }
-        }
-    }
-
-    private var answerButton: some View {
-        HStack(spacing: 6) {
-            Spacer(minLength: 0)
-            CompactButton(title: CompactCopy.withChord(strings.t("alert.answerKey"), hotkey: store.settings.hotkey),
-                          action: openCard)
+        case .form, .unknown:
+            CompactButton(title: strings.t("btn.open"), symbol: Tokens.Symbol.openInBb, enabled: !offline,
+                          action: openInBb)
         }
     }
 
@@ -426,6 +424,7 @@ struct FailureAlertView: View {
     var body: some View {
         let ink = CompactInk(increaseContrast: a11y.increaseContrast)
         let presenting = store.snap.state.presenting
+        let offline = CompactEnv.isStale(store)
         if let family = family {
             let style = Tokens.State.failed
             VStack(alignment: .leading, spacing: 0) {
@@ -435,29 +434,30 @@ struct FailureAlertView: View {
                                                     strings: strings),
                            badge: family.provider == nil ? nil : family.providerName) {
                     if presenting { CompactPresentingMark() }
-                    CompactKeycap(text: CompactCopy.chord(store.settings.hotkey), ink: ink.secondary)
+                    CompactChord(text: CompactCopy.chord(store.settings.hotkey))
                 }
                 .accessibilityElement(children: .combine)
                 Text(CompactCopy.content(reason(family), presenting: presenting, strings: strings))
-                    .compactStyle(Tokens.Typography.meta)
-                    .foregroundStyle(ink.secondary)
+                    .compactStyle(Tokens.Typography.resultLine)
+                    .foregroundStyle(ink.primary)
                     .lineLimit(1)
-                    .padding(.top, 4)
+                    .truncationMode(.tail)
+                    .padding(.top, CompactMetric.leadGap)
                 AlertActionRow(acted: acted) {
-                    HStack(spacing: 6) {
-                        Spacer(minLength: 0)
-                        CompactButton(title: strings.t("alert.open"), symbol: Tokens.Symbol.openInBb,
-                                      enabled: !CompactEnv.isStale(store)) {
+                    HStack(spacing: CompactMetric.actionGap) {
+                        CompactContext(mark: family.project.mark, text: family.project.name)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        CompactButton(title: strings.t("alert.open"), symbol: Tokens.Symbol.openInBb, enabled: !offline) {
                             CompactEnv.open(family.id, store: store, presenter: presenter)
                         }
                         let limit = family.error?.rateLimit
                         CompactButton(title: strings.t(limit?.resetsAt != nil ? "btn.retryAfter" : "btn.retry"),
-                                      kind: .primary, enabled: !CompactEnv.isStale(store)) {
+                                      kind: .primary, enabled: !offline) {
                             perform(.retry(threadId: family.id, at: limit?.resetsAt))
                         }
                     }
                 }
-                .padding(.top, 10)
+                .padding(.top, CompactMetric.actionRowGap)
             }
             .contentShape(Rectangle())
             .onTapGesture {
@@ -503,9 +503,10 @@ struct FailureAlertView: View {
 // MARK: - Action row: buttons, or the hold / flash after an action
 
 /// After an action the row shows «Отправляется… ⌘Z — отменить» while the intent is held (a click cancels it),
-/// then the result flash («Ответ отправлен», «Не получилось: …»).
+/// then the result flash («Ответ отправлен», «Не получилось: …»). The row keeps its height either way.
 struct AlertActionRow<Actions: View>: View {
     let acted: Bool
+    var height: CGFloat = Tokens.Space.alertActionRowHeight
     @ViewBuilder var actions: Actions
 
     @Environment(Store.self) private var store
@@ -514,18 +515,20 @@ struct AlertActionRow<Actions: View>: View {
     var body: some View {
         Group {
             if (acted && (bus.held != nil || store.flash != nil)) || store.flash?.key == "err.offline" {
-                AlertFlashRow(fallbackKey: nil)
+                AlertFlashRow(fallbackKey: nil, height: height)
             } else {
                 actions
             }
         }
-        .frame(height: Tokens.Space.alertActionRowHeight)
+        .frame(height: height)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
+/// The hold / result line: its glyph in the gutter, the words on the text column.
 struct AlertFlashRow: View {
     var fallbackKey: String?
+    var height: CGFloat = Tokens.Space.alertActionRowHeight
 
     @Environment(Store.self) private var store
     @Environment(Strings.self) private var strings
@@ -537,21 +540,23 @@ struct AlertFlashRow: View {
         let isError = flash?.isError == true && !held
         let key = held ? "ok.sending" : flash?.key ?? fallbackKey ?? ""
         let args: [String: Any] = held ? [:] : (flash?.args ?? [:])
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             if !key.isEmpty {
                 CompactGlyph(symbol: isError ? Tokens.State.dangerSymbol : held ? Tokens.Symbol.undo
                                 : (Tokens.State.done.symbol ?? "checkmark.circle.fill"),
                              size: CompactMetric.smallGlyph,
                              color: (isError ? Tokens.Palette.coral : held ? Tokens.Palette.textSecondary
                                         : Tokens.Palette.mint).color)
+                    .frame(width: CompactMetric.gutter)
                 Text(store.presenting && isError && key == "err.generic" ? strings.t("row.hidden") : strings.t(key, args))
                     .compactStyle(Tokens.Typography.button)
                     .foregroundStyle((isError ? Tokens.Palette.coral : Tokens.Palette.textPrimary).color)
                     .lineLimit(1)
+                    .padding(.leading, CompactMetric.gutterGap)
             }
             Spacer(minLength: 0)
         }
-        .frame(height: Tokens.Space.alertActionRowHeight)
+        .frame(height: height)
         .contentShape(Rectangle())
         .onTapGesture { if held { bus.undoHeld() } else if flash?.undoToken != nil { Task { _ = await bus.undo() } } }
         .accessibilityElement(children: .combine)

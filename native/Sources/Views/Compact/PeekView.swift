@@ -1,20 +1,20 @@
 import AppKit
 import SwiftUI
 
-// D5 Взгляд (SPEC §4.6): hover 150 ms over the hot zone → up to 3 rows of 32 pt, read-only.
-// Rows and their order come from WP-4's selector (`store.peekRows()`): requests (oldest first) → failed families →
-// stalled, then running families → done unread, plus «ещё N». Row: glyph · title (12.5 semibold, ≤ 170 pt) · status
-// (11, secondary, flexible: the question, the command, «Сейчас» or Итог) · age (11 mono).
+// D5 Взгляд (§4.6). Up to three rows, ordered by store.peekRows().
+// The title shares its baseline with the age; the second line is reserved for the status.
 // Footer while the fuel line is lit: «Лимит Codex: неделя 91 % · сброс 17 дек.» (plus «Тишина до 09:00» in quiet).
-// Offline: the banner «Нет связи с bb — данные от 17:40». The peek never opens bb, never marks read, never takes
-// focus; clicks: a request / failure / done row → its card, a running row or the background → the panel with that
-// row selected; ⌘-click → open in bb. The shell reports the peek's viewport (StageCoordinator).
+// Offline: the banner «Нет связи с bb — данные от 17:40». Nothing to show: the dozing mark and «Всё спокойно».
+// The peek never opens bb, never marks read, never takes focus; clicks: a request / failure / done row → its card,
+// a running row or the background → the panel with that row selected; ⌘-click → open in bb. The shell reports the
+// peek's viewport (StageCoordinator).
 
 struct PeekView: View {
     @Environment(Store.self) private var store
     @Environment(Presenter.self) private var presenter
     @Environment(Strings.self) private var strings
     @Environment(\.stageAccessibility) private var a11y
+    @Environment(\.displayScale) private var displayScale
 
     @Environment(\.viewportReporter) private var viewport
 
@@ -23,8 +23,12 @@ struct PeekView: View {
         let ink = CompactInk(increaseContrast: a11y.increaseContrast)
         let now = CompactEnv.now(store)
         VStack(alignment: .leading, spacing: 0) {
-            if store.flash?.key == "err.offline" { AlertFlashRow(fallbackKey: nil) }
-            else if CompactEnv.isStale(store) { offlineBanner(ink) }
+            if store.flash?.key == "err.offline" {
+                AlertFlashRow(fallbackKey: nil, height: Tokens.Geometry.peekFuelFooter)
+                    .padding(.horizontal, CompactMetric.peekRowPadding)
+            } else if CompactEnv.isStale(store) {
+                offlineBanner(ink)
+            }
             if peek.rows.isEmpty { calm(ink) }
             ForEach(Array(peek.rows.enumerated()), id: \.element.id) { offset, row in
                 PeekRowView(row: row, now: now, onTap: { tap(row) }, onOpen: { tap(row, command: true) })
@@ -35,8 +39,9 @@ struct PeekView: View {
                 Text(strings.t("peek.more", ["n": peek.more]))
                     .compactStyle(Tokens.Typography.meta)
                     .foregroundStyle(ink.tertiary)
-                    .padding(.leading, CompactMetric.peekRowPadding + CompactMetric.lineGlyph + 2 + 8)
-                    .frame(height: 18)
+                    .lineLimit(1)
+                    .padding(.leading, CompactMetric.peekRowPadding + CompactMetric.textColumn)
+                    .frame(height: CompactMetric.peekMoreHeight)
             }
             footer(ink, now: now)
         }
@@ -77,13 +82,15 @@ struct PeekView: View {
     // MARK: Pieces
 
     private func offlineBanner(_ ink: CompactInk) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             CompactGlyph(symbol: Tokens.State.offline.symbol ?? "wifi.exclamationmark", size: CompactMetric.smallGlyph,
                          color: ink.tertiary)
+                .frame(width: CompactMetric.gutter)
             Text(strings.t("conn.stale", ["time": store.dataAt.map { Format.clock($0) } ?? "—"]))
                 .compactStyle(Tokens.Typography.meta)
                 .foregroundStyle(ink.secondary)
                 .lineLimit(1)
+                .padding(.leading, CompactMetric.gutterGap)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, CompactMetric.peekRowPadding)
@@ -92,53 +99,85 @@ struct PeekView: View {
     }
 
     private func calm(_ ink: CompactInk) -> some View {
-        HStack(spacing: 8) {
-            DomovoyMark(mood: .dozing, dim: true, size: CompactMetric.lineGlyph)
-                .frame(width: CompactMetric.lineGlyph + 2)
-            Text(strings.t("band.calm")).compactStyle(Tokens.Typography.memberTitle).foregroundStyle(ink.tertiary)
+        HStack(spacing: 0) {
+            DomovoyMark(mood: .dozing, dim: true, size: CompactMetric.gutter)
+                .frame(width: CompactMetric.gutter)
+            Text(strings.t("band.calm"))
+                .compactStyle(Tokens.Typography.memberTitle)
+                .foregroundStyle(ink.tertiary)
+                .lineLimit(1)
+                .padding(.leading, CompactMetric.gutterGap)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, CompactMetric.peekRowPadding)
         .frame(height: Tokens.Geometry.peekRowHeight)
     }
 
+    /// The fuel / quiet footer (22 pt): the gauge in the gutter and the meter on the text column, «Тишина до …» on
+    /// the trailing edge (or on the text column with the moon in the gutter when it is alone); a hairline on top,
+    /// inset to the text column like a list separator.
     @ViewBuilder
     private func footer(_ ink: CompactInk, now: Date) -> some View {
         let fuel = store.snap.ears.fuel.flatMap { $0 == .unknown ? nil : $0 }
         let meter = fuel != nil ? store.fuelMeter : nil
         let quietUntil = store.snap.ears.quiet ? store.snap.state.quietUntil?.date : nil
         if meter != nil || quietUntil != nil {
-            VStack(spacing: 0) {
-                Rectangle().fill(Tokens.Palette.separator.color).frame(height: 1)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 2)
-                HStack(spacing: 6) {
-                    if let meter, let fuel {
-                        CompactGlyph(symbol: Tokens.State.limitSymbol, size: CompactMetric.smallGlyph,
-                                     color: (fuel == .coral ? Tokens.Palette.coral : Tokens.Palette.amber).color)
-                        Text(Format.meterPeek(meter, now: now, lang: strings.lang))
-                            .compactStyle(Tokens.Typography.meter)
-                            .foregroundStyle(ink.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
+            HStack(spacing: 0) {
+                if let meter, let fuel {
+                    CompactGlyph(symbol: Tokens.State.limitSymbol, size: CompactMetric.smallGlyph,
+                                 color: (fuel == .coral ? Tokens.Palette.coral : Tokens.Palette.amber).color)
+                        .frame(width: CompactMetric.gutter)
+                    Text(Format.meterPeek(meter, now: now, lang: strings.lang))
+                        .compactStyle(Tokens.Typography.meter)
+                        .foregroundStyle(ink.secondary)
+                        .lineLimit(1)
+                        .padding(.leading, CompactMetric.gutterGap)
+                    Spacer(minLength: CompactMetric.columnGap)
                     if let quietUntil {
                         HStack(spacing: 4) {
-                            Image(systemName: Tokens.State.quiet.symbol ?? "moon.fill")
-                                .font(.system(size: Tokens.Geometry.moonSize, weight: .semibold))
-                            Text(strings.t("quiet.until", ["time": Format.clock(quietUntil)]))
-                                .compactStyle(Tokens.Typography.meter)
-                                .lineLimit(1)
+                            moon
+                            quietText(quietUntil)
                         }
                         .foregroundStyle(ink.tertiary)
                         .fixedSize()
                     }
+                } else if let quietUntil {
+                    moon
+                        .foregroundStyle(ink.tertiary)
+                        .frame(width: CompactMetric.gutter)
+                    quietText(quietUntil)
+                        .foregroundStyle(ink.tertiary)
+                        .padding(.leading, CompactMetric.gutterGap)
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, CompactMetric.peekRowPadding)
-                .frame(height: Tokens.Geometry.peekFuelFooter - 3)
             }
+            .padding(.horizontal, CompactMetric.peekRowPadding)
+            .frame(height: Tokens.Geometry.peekFuelFooter)
+            .overlay(alignment: .top) { hairline }
             .accessibilityElement(children: .combine)
         }
+    }
+
+    private var moon: some View {
+        Image(systemName: Tokens.State.quiet.symbol ?? "moon.fill")
+            .font(.system(size: Tokens.Geometry.moonSize, weight: .semibold))
+            .accessibilityHidden(true)
+    }
+
+    private func quietText(_ until: Date) -> some View {
+        Text(strings.t("quiet.until", ["time": Format.clock(until)]))
+            .compactStyle(Tokens.Typography.meter)
+            .lineLimit(1)
+    }
+
+    /// One device pixel (white 8 %, Increase Contrast white 30 %) from the text column to the row edge.
+    private var hairline: some View {
+        Rectangle()
+            .fill((a11y.increaseContrast ? Tokens.Rim.highContrast : Tokens.Palette.separator).color)
+            .frame(height: 1 / max(1, displayScale))
+            .padding(.leading, CompactMetric.peekRowPadding + CompactMetric.textColumn)
+            .padding(.trailing, CompactMetric.peekRowPadding)
+            .accessibilityHidden(true)
     }
 }
 
@@ -154,40 +193,30 @@ private struct PeekRowView: View {
     @Environment(Strings.self) private var strings
     @Environment(\.stageAccessibility) private var a11y
 
+    /// The pointer is over the row: a quiet row fill (white 7 %) shows what a click will open.
+    @State private var hovered = false
+
     private var presenting: Bool { store.snap.state.presenting }
     private var lang: Lang { strings.lang }
 
     var body: some View {
         let ink = CompactInk(increaseContrast: a11y.increaseContrast)
         let status = self.status
-        HStack(spacing: 8) {
+        CompactSummary(title: title, detail: status.text, mono: status.mono, outbound: status.outbound) {
             glyph
-                .frame(width: CompactMetric.lineGlyph + 2)
-            Text(title)
-                .compactStyle(Tokens.Typography.memberTitle)
-                .foregroundStyle(ink.primary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: Tokens.Size.rowTitleMaxWidthPeek, alignment: .leading)
-                .fixedSize(horizontal: true, vertical: false)
-            HStack(spacing: 4) {
-                Text(status.text)
-                    .compactStyle(status.mono ? Tokens.Typography.mono : Tokens.Typography.meta)
-                    .foregroundStyle(ink.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if status.outbound { CompactOutbound() }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } metadata: {
             Text(age)
                 .compactStyle(Tokens.Typography.age)
                 .foregroundStyle(ink.tertiary)
-                .lineLimit(1)
-                .fixedSize()
         }
         .padding(.horizontal, CompactMetric.peekRowPadding)
-        .frame(height: Tokens.Geometry.peekRowHeight)
+        .background {
+            RoundedRectangle(cornerRadius: CompactMetric.rowRadius, style: .continuous)
+                .fill(Tokens.Palette.fillRow.color)
+                .opacity(hovered ? 1 : 0)
+        }
         .contentShape(Rectangle())
+        .onHover { hovered = $0 }
         .onTapGesture(perform: onTap)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText(status: status.text))

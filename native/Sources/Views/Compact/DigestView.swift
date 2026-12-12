@@ -1,8 +1,6 @@
 import SwiftUI
 
 // D8 Сводка (SPEC §4.9): one summary after a lock / sleep ≥ 60 s or the end of Тишина — never a replay.
-// «Пока вас не было · 47 мин», chips `? 2 ждут` (amber) `✓ 3 готово` (mint) `▲ 1 сбой` (coral), «⌃⌥K — разобрать».
-// A click opens the panel.
 
 struct DigestView: View {
     let transientId: String
@@ -15,31 +13,50 @@ struct DigestView: View {
     var body: some View {
         let ink = CompactInk(increaseContrast: a11y.increaseContrast)
         if case .digest(let awayMs, let counts, _)? = presenter.transient(transientId)?.kind {
-            VStack(alignment: .leading, spacing: 10) {
-                // A digest the presenter folded from an overflowing queue has no absence (awayMs 0): chips only.
+            VStack(alignment: .leading, spacing: 0) {
+                // A digest the presenter folded from an overflowing queue has no absence (awayMs 0): counts only.
                 if awayMs > 0 {
-                    Text(Format.digestTitle(awayMs: awayMs, lang: strings.lang))
-                        .compactStyle(Tokens.Typography.memberTitle)
-                        .foregroundStyle(ink.primary)
-                        .lineLimit(1)
+                    HStack(spacing: 0) {
+                        DomovoyMark(mood: .looking, size: CompactMetric.gutter)
+                            .frame(width: CompactMetric.gutter)
+                        Text(Format.digestTitle(awayMs: awayMs, lang: strings.lang))
+                            .compactStyle(Tokens.Typography.bandLabel)
+                            .foregroundStyle(ink.secondary)
+                            .lineLimit(1)
+                            .padding(.leading, CompactMetric.gutterGap)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: CompactMetric.eyebrowHeight)
                 }
-                HStack(spacing: 6) {
+                let totals = HStack(spacing: CompactMetric.digestCountGap) {
                     if counts.needs > 0 {
-                        chip(Tokens.State.question, text: strings.t("digest.needs", ["n": counts.needs]))
+                        count(Tokens.State.question, text: strings.t("digest.needs", ["n": counts.needs]), ink: ink)
                     }
                     if counts.done > 0 {
-                        chip(Tokens.State.done, text: strings.t("digest.done", ["n": counts.done]))
+                        count(Tokens.State.done, text: strings.t("digest.done", ["n": counts.done]), ink: ink)
                     }
                     if counts.failed > 0 {
-                        chip(Tokens.State.failed, text: strings.t("digest.failed", ["n": counts.failed]))
+                        count(Tokens.State.failed, text: strings.t("digest.failed", ["n": counts.failed]), ink: ink)
                     }
-                    Spacer(minLength: 8)
-                    Text(CompactCopy.withChord(strings.t("digest.cta"), hotkey: store.settings.hotkey))
-                        .compactStyle(Tokens.Typography.meta)
-                        .foregroundStyle(ink.tertiary)
-                        .lineLimit(1)
-                        .fixedSize()
                 }
+                let shortcut = Text(CompactCopy.withChord(strings.t("digest.cta"), hotkey: store.settings.hotkey))
+                    .compactStyle(Tokens.Typography.meta)
+                    .foregroundStyle(ink.tertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        totals
+                        Spacer(minLength: CompactMetric.columnGap)
+                        shortcut
+                    }
+                    VStack(alignment: .leading, spacing: CompactMetric.captionGap) {
+                        totals
+                        shortcut
+                    }
+                }
+                .frame(minHeight: Tokens.Geometry.toastExtraItemHeight)
+                .padding(.top, awayMs > 0 ? CompactMetric.leadGap : 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -49,17 +66,16 @@ struct DigestView: View {
         }
     }
 
-    private func chip(_ style: Tokens.StateStyle, text: String) -> some View {
-        HStack(spacing: 5) {
-            CompactGlyph(symbol: style.symbol ?? "", size: CompactMetric.smallGlyph, color: style.color.color)
-            Text(text).compactStyle(Tokens.Typography.lanePill).foregroundStyle(Tokens.Palette.textPrimary.color)
+    private func count(_ style: Tokens.StateStyle, text: String, ink: CompactInk) -> some View {
+        HStack(spacing: 0) {
+            CompactGlyph(symbol: style.symbol ?? "", size: CompactMetric.lineGlyph, color: style.color.color)
+                .frame(width: CompactMetric.gutter)
+            Text(text)
+                .compactStyle(Tokens.Typography.memberTitle)
+                .foregroundStyle(ink.primary)
                 .lineLimit(1)
+                .padding(.leading, CompactMetric.gutterGap)
         }
-        .padding(.leading, 6)
-        .padding(.trailing, 10)
-        .frame(height: Tokens.Space.alertActionRowHeight)
-        .background(RoundedRectangle(cornerRadius: Tokens.Radius.chip, style: .continuous)
-            .fill(Tokens.Palette.fillControl.color))
         .fixedSize()
     }
 }

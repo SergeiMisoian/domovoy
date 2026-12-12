@@ -1,11 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Shared atoms of the compact presentations (WP-5, native-views-compact): glyphs, keycaps, buttons, chips, the
-// neck line-1 header, text styling, the silhouette rim. Words, numbers, ages, «Сейчас» lines and redaction come from
-// WP-4 (Strings, Format, NowText, Store selectors); state and actions from WP-3's Presenter.
-// Everything here is prefixed `Compact…` / `Neck…` so it never collides with the deck / cards package (WP-6) in the
-// single flat module. Colours, sizes and curves come from Design/Tokens.swift; copy from Strings (§8).
+// Shared layout for alerts, peeks and results. Colour identifies state. The first
+// column holds its glyph, and the trailing edge holds actions or a quiet shortcut.
 
 // MARK: - Environment helpers
 
@@ -57,25 +54,19 @@ extension View {
     }
 }
 
-/// View-level metrics of the compact package that are not tokens (taken from final-mockup.html).
+/// View-level metrics of the compact package that are not tokens.
 enum CompactMetric {
-    /// Kind glyph in the neck line 1 and in peek rows.
+    /// Kind glyph in the eyebrow, peek rows and the digest counts.
     static let lineGlyph: CGFloat = 14
     /// Widest an ear glyph may get (11 pt tall): one digit + 2 pt gap + 4 pt insets still fit E = 28.
     static let earGlyphMaxWidth: CGFloat = 13
-    /// Glyphs inside digest chips, the danger line and the fuel footer.
+    /// Glyphs of the danger line, the flash row, the banners and the fuel footer.
     static let smallGlyph: CGFloat = 12
-    /// Keycap inside a chip.
-    static let chipKeycap: CGFloat = 16
-    /// Gap between line 1 / line 2 / body blocks of a neck surface.
-    static let lineGap: CGFloat = 6
     /// Bottom inset of a neck body (top inset is Tokens.Geometry.neckContentTopInset).
     static let neckBottomInset: CGFloat = 12
     /// Peek: rows have 6 pt inner padding inside the 12 pt surface inset; bottom 8 (§3.3 D5).
     static let peekRowPadding: CGFloat = 6
     static let peekBottomInset: CGFloat = 8
-    /// Keycap fill inside a chip (white 12 %, one step above the chip's white 10 %).
-    static let chipKeycapFill = Tokens.RGBA.white(0.12)
     /// The capsule's own small shadow (final-mockup.html: 0 6 16 black 45 %) — the D3–D9 shadow would smear the
     /// menu bar under a 26 pt pill.
     static let capsuleShadow = Tokens.RGBA(0, 0, 0, 0.45)
@@ -85,6 +76,36 @@ enum CompactMetric {
     static let detachedKeyLine: CGFloat = 1
     /// Ear glyph cross-fade id namespace for the toast fold.
     static let foldCheckID = "domovoy.fold.check"
+
+    // Shared insets and spacing.
+    /// The glyph gutter (a 14 pt glyph in its 16 pt box) and the gap to the text column, 24 pt in.
+    static let gutter: CGFloat = lineGlyph + 2
+    static let gutterGap: CGFloat = 8
+    static var textColumn: CGFloat { gutter + gutterGap }
+    /// Line 1 — the eyebrow — of every neck surface.
+    static let eyebrowHeight: CGFloat = 18
+    /// Eyebrow → lead; eyebrow → caption (and lead → caption); body → the action row.
+    static let leadGap: CGFloat = 6
+    static let captionGap: CGFloat = 4
+    static let actionRowGap: CGFloat = 10
+    /// Between buttons or chips of one row, and between the bottom-left context and the actions.
+    static let actionGap: CGFloat = 8
+    /// Two lines with room to separate adjacent rows, including a full-width status.
+    static let summaryHeight: CGFloat = 44
+    static let columnGap: CGFloat = 12
+    /// The toast's bottom row (facts · «Открыть · Прочитано»): one toast list line.
+    static let textButtonRow: CGFloat = Tokens.Geometry.toastExtraItemHeight
+    /// «ещё N» under the peek rows.
+    static let peekMoreHeight: CGFloat = 18
+    /// Between two digest counts.
+    static let digestCountGap: CGFloat = 18
+    /// Peek rows are concentric with the 20 pt neck body they sit 12 pt inside: 20 − 12 = 8.
+    static var rowRadius: CGFloat { Tokens.Radius.neckBody - Tokens.Space.peekInset }
+    /// Answer chip: 10 pt sides, the digit, 6 pt to the label.
+    static let chipPadding: CGFloat = 10
+    static let chipDigitGap: CGFloat = 6
+    /// Buttons dim while pressed, like AppKit push buttons (no glow, no motion).
+    static let pressedOpacity = 0.7
 }
 
 // MARK: - Copy
@@ -154,27 +175,31 @@ struct CompactRing: View {
     }
 }
 
-/// A muted keycap (§7.4: 10.5 semibold, 18 pt cap, radius 5, white 10 %).
-struct CompactKeycap: View {
+/// The hotkey as a quiet hint: plain text in the keycap face (§7.4: 10.5 semibold) and text.tertiary, the
+/// way a menu prints a shortcut — no plate.
+struct CompactChord: View {
     let text: String
-    var height: CGFloat = Tokens.Size.keycapHeight
-    var ink: Color = Tokens.Palette.textSecondary.color
-    var fill: Color = Tokens.Palette.keycap.color
+
+    @Environment(\.stageAccessibility) private var a11y
 
     var body: some View {
         Text(text)
             .compactStyle(Tokens.Typography.keycap)
-            .foregroundStyle(ink)
+            .foregroundStyle(CompactInk(increaseContrast: a11y.increaseContrast).tertiary)
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, 4)
-            .frame(minWidth: height, minHeight: height, maxHeight: height)
-            .background(RoundedRectangle(cornerRadius: Tokens.Radius.keycap, style: .continuous).fill(fill))
             .accessibilityHidden(true)
     }
 }
 
-/// Inline action buttons of the neck (26 pt row, radius 10, 12.5 semibold). Primary = #F5F5F7 with black text.
+/// Plain buttons that dim while pressed, like AppKit push buttons.
+struct CompactPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? CompactMetric.pressedOpacity : 1)
+    }
+}
+
+/// The primary and secondary actions share the same 26 pt target.
 struct CompactButton: View {
     enum Kind { case primary, secondary }
     let title: String
@@ -183,46 +208,51 @@ struct CompactButton: View {
     var enabled = true
     let action: () -> Void
 
+    @Environment(\.stageAccessibility) private var a11y
+
     var body: some View {
+        let ink = CompactInk(increaseContrast: a11y.increaseContrast)
+        let primary = kind == .primary
+        let quiet = primary ? Tokens.Palette.buttonPrimaryText.opacity(0.6).color : ink.secondary
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Text(title).compactStyle(Tokens.Typography.button).lineLimit(1)
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(kind == .primary ? Color.black.opacity(0.6) : Tokens.Palette.textSecondary.color)
+                    Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(quiet)
                 }
             }
-            .foregroundStyle(kind == .primary ? Tokens.Palette.buttonPrimaryText.color : Tokens.Palette.textPrimary.color)
+            .foregroundStyle(primary ? Tokens.Palette.buttonPrimaryText.color : ink.primary)
             .padding(.horizontal, 12)
             .frame(height: Tokens.Space.alertActionRowHeight)
             .background(RoundedRectangle(cornerRadius: Tokens.Radius.button, style: .continuous)
-                .fill((kind == .primary ? Tokens.Palette.buttonPrimary : Tokens.Palette.buttonSecondary).color))
+                .fill((primary ? Tokens.Palette.buttonPrimary : Tokens.Palette.buttonSecondary).color))
             .contentShape(RoundedRectangle(cornerRadius: Tokens.Radius.button, style: .continuous))
             .opacity(enabled ? 1 : 0.4)
             .fixedSize()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CompactPressStyle())
         .accessibilityLabel(title)
     }
 }
 
-/// An answer chip `1 Поднять до 120 с` (§4.4): answers on the first click with the 1.5 s unsend window.
+/// An answer chip `1  Поднять до 120 с` (§4.4): answers on the first click with the 1.5 s unsend window. One plate:
+/// the digit is plain text inside it, never a keycap in a chip.
 struct CompactChip: View {
     let key: String
     let title: String
     var enabled = true
     let action: () -> Void
 
+    @Environment(\.stageAccessibility) private var a11y
+
     var body: some View {
+        let ink = CompactInk(increaseContrast: a11y.increaseContrast)
         Button(action: action) {
-            HStack(spacing: 6) {
-                CompactKeycap(text: key, height: CompactMetric.chipKeycap, ink: Tokens.Palette.textPrimary.color,
-                              fill: CompactMetric.chipKeycapFill.color)
-                Text(title).compactStyle(Tokens.Typography.lanePill).foregroundStyle(Tokens.Palette.textPrimary.color)
-                    .lineLimit(1)
+            HStack(spacing: CompactMetric.chipDigitGap) {
+                Text(key).compactStyle(Tokens.Typography.keycap).foregroundStyle(ink.secondary)
+                Text(title).compactStyle(Tokens.Typography.optionLabel).foregroundStyle(ink.primary).lineLimit(1)
             }
-            .padding(.leading, 5)
-            .padding(.trailing, 10)
+            .padding(.horizontal, CompactMetric.chipPadding)
             .frame(height: Tokens.Space.alertActionRowHeight)
             .background(RoundedRectangle(cornerRadius: Tokens.Radius.chip, style: .continuous)
                 .fill(Tokens.Palette.fillControl.color))
@@ -230,12 +260,34 @@ struct CompactChip: View {
             .opacity(enabled ? 1 : 0.4)
             .fixedSize()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CompactPressStyle())
         .accessibilityLabel("\(key): \(title)")
     }
 }
 
-/// The 8 pt dusty project square (§6.3), here 7 pt as in the neck's line 2.
+/// A text button (the toast's «Открыть · Прочитано»): 11.5 semibold, a hit area as tall as its 22 pt row.
+struct CompactTextButton: View {
+    let title: String
+    var enabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .compactStyle(Tokens.Typography.toastAction)
+                .foregroundStyle(Tokens.Palette.textPrimary.color)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(height: CompactMetric.textButtonRow)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(CompactPressStyle())
+        .opacity(enabled ? 1 : 0.4)
+        .accessibilityLabel(title)
+    }
+}
+
+/// The 8 pt dusty project square (§6.3), here 7 pt as in the neck's context line.
 struct CompactProjectMark: View {
     let mark: Int
     var size: CGFloat = 7
@@ -248,14 +300,38 @@ struct CompactProjectMark: View {
     }
 }
 
+/// Bottom-left context of a neck surface: the dusty project square and the project — or a hoisted child's
+/// breadcrumb — in text.tertiary. It takes whatever the actions leave and gives way first.
+struct CompactContext: View {
+    var mark: Int?
+    let text: String
+    var truncation: Text.TruncationMode = .tail
+
+    @Environment(\.stageAccessibility) private var a11y
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let mark { CompactProjectMark(mark: mark) }
+            Text(text)
+                .compactStyle(Tokens.Typography.meta)
+                .foregroundStyle(CompactInk(increaseContrast: a11y.increaseContrast).tertiary)
+                .lineLimit(1)
+                .truncationMode(truncation)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Provider badge for non-dominant providers (§6.3): a 15 pt outline chip.
 struct CompactProviderBadge: View {
     let name: String
 
+    @Environment(\.stageAccessibility) private var a11y
+
     var body: some View {
         Text(name)
             .compactStyle(Tokens.Typography.providerBadge)
-            .foregroundStyle(Tokens.Palette.textSecondary.color)
+            .foregroundStyle(CompactInk(increaseContrast: a11y.increaseContrast).secondary)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 5)
@@ -279,7 +355,9 @@ struct CompactTag: View {
     }
 }
 
-/// Line 1 of every neck surface: glyph · kind word · tag · title … trailing accessories.
+/// Line 1 of every neck surface — the eyebrow: the state glyph in the gutter · the state word, the one
+/// light · tag · the thread title in text.secondary (it gives way first) · provider badge … trailing accessories
+/// (presenting mark, pager, chord) on the inset.
 struct NeckHeader<Trailing: View>: View {
     let symbol: String
     let color: Tokens.RGBA
@@ -295,21 +373,33 @@ struct NeckHeader<Trailing: View>: View {
 
     var body: some View {
         let ink = CompactInk(increaseContrast: a11y.increaseContrast)
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             glyph
-            Text(word).compactStyle(Tokens.Typography.bandLabel).foregroundStyle(color.color).lineLimit(1).fixedSize()
-            if let tag, !tag.isEmpty { CompactTag(tag: tag, ink: ink.tertiary) }
-            Text(title)
+                .frame(width: CompactMetric.gutter)
+            Text(word)
                 .compactStyle(Tokens.Typography.bandLabel)
-                .foregroundStyle(ink.primary)
+                .foregroundStyle(color.color)
                 .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(-1)
-            if let badge { CompactProviderBadge(name: badge) }
-            Spacer(minLength: 4)
-            trailing
+                .fixedSize()
+                .padding(.leading, CompactMetric.gutterGap)
+            HStack(spacing: 6) {
+                if let tag, !tag.isEmpty { CompactTag(tag: tag, ink: ink.tertiary) }
+                if !title.isEmpty {
+                    Text(title)
+                        .compactStyle(Tokens.Typography.bandLabel)
+                        .foregroundStyle(ink.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                if let badge { CompactProviderBadge(name: badge) }
+            }
+            .padding(.leading, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 10) { trailing }
+                .fixedSize()
+                .padding(.leading, 10)
         }
-        .frame(height: 18)
+        .frame(height: CompactMetric.eyebrowHeight)
     }
 
     @ViewBuilder private var glyph: some View {
@@ -319,6 +409,44 @@ struct NeckHeader<Trailing: View>: View {
         } else {
             view
         }
+    }
+}
+
+/// A shared first baseline for the title and metadata. The detail has its own
+/// line, so a long project name cannot displace the question or command.
+struct CompactSummary<Glyph: View, Metadata: View>: View {
+    let title: String
+    let detail: String
+    var mono = false
+    var outbound = false
+    @ViewBuilder var glyph: Glyph
+    @ViewBuilder var metadata: Metadata
+
+    @Environment(\.stageAccessibility) private var a11y
+
+    var body: some View {
+        let ink = CompactInk(increaseContrast: a11y.increaseContrast)
+        HStack(alignment: .top, spacing: CompactMetric.gutterGap) {
+            glyph.frame(width: CompactMetric.gutter, height: CompactMetric.gutter)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: CompactMetric.gutterGap) {
+                    Text(title)
+                        .compactStyle(Tokens.Typography.rowTitle)
+                        .foregroundStyle(ink.primary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    metadata.fixedSize()
+                }
+                HStack(spacing: 4) {
+                    Text(detail)
+                        .compactStyle(mono ? Tokens.Typography.mono : Tokens.Typography.resultLine)
+                        .foregroundStyle(ink.secondary)
+                        .lineLimit(1)
+                    if outbound { CompactOutbound() }
+                }
+            }
+        }
+        .frame(height: CompactMetric.summaryHeight)
     }
 }
 
@@ -334,11 +462,14 @@ struct CompactOutbound: View {
 
 /// A small tertiary `eye.slash` while presenting mode hides texts (§4.14).
 struct CompactPresentingMark: View {
+    @Environment(Strings.self) private var strings
+    @Environment(\.stageAccessibility) private var a11y
+
     var body: some View {
         Image(systemName: Tokens.Symbol.presenting)
             .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(Tokens.Palette.textTertiary.color)
-            .accessibilityLabel(Text(verbatim: "presenting"))
+            .foregroundStyle(CompactInk(increaseContrast: a11y.increaseContrast).tertiary)
+            .accessibilityLabel(Text(strings.t("menu.present")))
     }
 }
 

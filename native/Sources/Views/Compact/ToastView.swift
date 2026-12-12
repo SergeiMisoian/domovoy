@@ -2,9 +2,7 @@ import AppKit
 import SwiftUI
 
 // D4 Итог (SPEC §4.5): a root or a whole family settled; the server batches completions within 20 s.
-//   Single — ✓ «Готово» · tag · title … «Открыть · Прочитано»; the Итог line (≤ 160 chars, ≤ 2 lines); facts in mono
-//            «за 41 мин · 24/24 (2 ✕) · PR #412» and, when flagged, ❓ «В ответе есть вопрос».
-//   Batch  — ✓ «Готово: 3», then one line per item: title — Итог.
+// Single results put facts and actions on the same baseline. Batches follow the peek layout.
 // A click on the body opens the Result card. On exit the ✓ travels to the left ear (matchedGeometry in StageRoot).
 
 struct ToastView: View {
@@ -49,7 +47,6 @@ struct ToastView: View {
                        title: CompactCopy.title(item.title, project: project, presenting: presenting, strings: strings),
                        glyphID: CompactMetric.foldCheckID, namespace: namespace) {
                 if presenting { CompactPresentingMark() }
-                textButtons(item)
             }
             .accessibilityElement(children: .combine)
             Text(CompactCopy.content(item.result.line, presenting: presenting, strings: strings))
@@ -57,41 +54,50 @@ struct ToastView: View {
                 .foregroundStyle(ink.primary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 5)
-            if (acted && store.flash != nil) || store.flash?.key == "err.offline" {
-                AlertFlashRow(fallbackKey: nil).padding(.top, 6)
-            } else if !presenting {
-                facts(item.result).padding(.top, 6)
-            }
+                .padding(.top, CompactMetric.leadGap)
+            bottomRow(item)
+                .padding(.top, CompactMetric.leadGap)
         }
         .contentShape(Rectangle())
         .onTapGesture { open(item) }
         .accessibilityElement(children: .contain)
     }
 
+    /// Facts bottom-left, the text buttons bottom-right; after an action (or offline) the flash takes the row.
+    @ViewBuilder private func bottomRow(_ item: ToastItem) -> some View {
+        if (acted && store.flash != nil) || store.flash?.key == "err.offline" {
+            AlertFlashRow(fallbackKey: nil, height: CompactMetric.textButtonRow)
+        } else {
+            HStack(spacing: CompactMetric.actionGap) {
+                Group {
+                    if presenting { Color.clear } else { facts(item.result) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                textButtons(item)
+            }
+            .frame(height: CompactMetric.textButtonRow)
+        }
+    }
+
     private func textButtons(_ item: ToastItem) -> some View {
-        HStack(spacing: 5) {
-            textButton(strings.t("toast.open")) { CompactEnv.open(item.familyId, store: store, presenter: presenter) }
-            Text("·").foregroundStyle(ink.tertiary)
-            textButton(strings.t("toast.read")) {
+        let offline = CompactEnv.isStale(store)
+        return HStack(spacing: 6) {
+            CompactTextButton(title: strings.t("toast.open"), enabled: !offline) {
+                CompactEnv.open(item.familyId, store: store, presenter: presenter)
+            }
+            Text("·")
+                .compactStyle(Tokens.Typography.toastAction)
+                .foregroundStyle(ink.tertiary)
+                .accessibilityHidden(true)
+            CompactTextButton(title: strings.t("toast.read"), enabled: !offline) {
                 if NSEvent.modifierFlags.contains(.command) { open(item) }
                 else { perform(.markRead(threadIds: threadIds(item.familyId))) }
             }
         }
-        .compactStyle(Tokens.Typography.toastAction)
         .fixedSize()
     }
 
-    private func textButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).foregroundStyle(ink.primary).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .opacity(CompactEnv.isStale(store) ? 0.4 : 1)
-        .accessibilityLabel(title)
-    }
-
-    /// «за 6 мин · 3/3 · PR #412»  ❓ «В ответе есть вопрос»
+    /// «за 6 мин · 3/3 · PR #412»  ❓ «В ответе есть вопрос»; the facts give way first.
     private func facts(_ result: FamilyResult) -> some View {
         let parts = Self.factParts(result, strings: strings)
         return HStack(spacing: 8) {
@@ -100,6 +106,7 @@ struct ToastView: View {
                     .compactStyle(Tokens.Typography.mono)
                     .foregroundStyle(ink.secondary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
             if result.hasQuestion && !presenting {
                 HStack(spacing: 4) {
@@ -110,7 +117,6 @@ struct ToastView: View {
                 .foregroundStyle(ink.primary)
                 .fixedSize()
             }
-            Spacer(minLength: 0)
         }
     }
 
@@ -131,7 +137,9 @@ struct ToastView: View {
             }
             .accessibilityElement(children: .combine)
             .padding(.bottom, 2)
-            if store.flash?.key == "err.offline" { AlertFlashRow(fallbackKey: nil) }
+            if store.flash?.key == "err.offline" {
+                AlertFlashRow(fallbackKey: nil, height: Tokens.Geometry.toastExtraItemHeight)
+            }
             ForEach(items, id: \.familyId) { item in
                 batchLine(item)
             }
@@ -142,22 +150,17 @@ struct ToastView: View {
     }
 
     private func batchLine(_ item: ToastItem) -> some View {
-        let project = store.family(item.familyId)?.project
-        return HStack(spacing: 6) {
-            if let tag = item.title.tag, !presenting { CompactTag(tag: tag, ink: ink.tertiary) }
-            Text(CompactCopy.title(item.title, project: project, presenting: presenting, strings: strings))
-                .compactStyle(Tokens.Typography.bandLabel)
-                .foregroundStyle(ink.primary)
-                .lineLimit(1)
-                .layoutPriority(1)
-            Text("—").compactStyle(Tokens.Typography.meta).foregroundStyle(ink.tertiary)
-            Text(CompactCopy.content(item.result.line, presenting: presenting, strings: strings))
-                .compactStyle(Tokens.Typography.meta)
-                .foregroundStyle(ink.secondary)
-                .lineLimit(1)
-            Spacer(minLength: 0)
+        let title = CompactCopy.title(item.title, project: store.family(item.familyId)?.project,
+                                      presenting: presenting, strings: strings)
+        return CompactSummary(title: title, detail: CompactCopy.content(item.result.line,
+                                                                        presenting: presenting, strings: strings)) {
+            Circle().fill(Tokens.Palette.mint.color).frame(width: 5, height: 5)
+                .accessibilityHidden(true)
+        } metadata: {
+            if let tag = item.title.tag, !tag.isEmpty, !presenting {
+                CompactTag(tag: tag, ink: ink.tertiary)
+            }
         }
-        .frame(height: Tokens.Geometry.toastExtraItemHeight)
         .contentShape(Rectangle())
         .onTapGesture { open(item) }
         .accessibilityElement(children: .combine)
