@@ -352,14 +352,14 @@ final class PixelSuite: ClientSuite {
 
     /// Sample only the right pad and the toolbar. Neither contains a status strip or a row.
     private static func openSurfaces(_ t: SelfTest.Run, _ busy: Snapshot) {
-        t.begin("Open pixel accents")
+        t.begin("Unoccupied space")
         let snapshot = Renderer.pixelScene(busy, [.working, .request, .failed, .done])
         for g in [StageGeometry.thisMac, .external] {
             let top = g.hasNotch ? 0 : g.menuBar + Tokens.Geometry.capsuleGap
             let right = (g.hasNotch ? g.notch.width / 2 + Tokens.Pixel.ear : Tokens.Pixel.capsuleWidth / 2)
             let pad = CGRect(x: right - 28, y: top, width: 28, height: 22)
             for scale: CGFloat in [1, 2] {
-                func hasPipe(_ mode: Presentation, in rect: CGRect, contrast: Bool = false) -> Bool? {
+                func hasDecoration(_ mode: Presentation, in rect: CGRect, contrast: Bool = false) -> Bool? {
                     let v = Renderer.Variant(slug: "open", mode: mode,
                                              accessibility: StageAccessibility(increaseContrast: contrast))
                     guard let image = Renderer.render(snapshot: snapshot, geometry: g, variant: v,
@@ -368,23 +368,22 @@ final class PixelSuite: ClientSuite {
                                       width: rect.width * scale, height: rect.height * scale)
                     guard let crop = image.cropping(to: area) else { return nil }
                     let pixels = NSBitmapImageRep(cgImage: crop)
-                    var green = 0, gold = 0
                     for y in 0..<crop.height {
                         for x in 0..<crop.width {
                             guard let c = pixels.colorAt(x: x, y: y) else { continue }
-                            if c.greenComponent > 0.6 && c.redComponent < 0.45 && c.blueComponent < 0.5 { green += 1 }
-                            if c.redComponent > 0.9 && c.greenComponent > 0.6 && c.blueComponent < 0.4 { gold += 1 }
+                            if c.greenComponent > 0.6 && c.redComponent < 0.45 && c.blueComponent < 0.5 { return true }
+                            if c.redComponent > 0.9 && c.greenComponent > 0.6 && c.blueComponent < 0.4 { return true }
                         }
                     }
-                    return green >= 12 && gold >= 6
+                    return false
                 }
                 let label = "\(g.screen.name) \(scale)×"
-                t.equal(hasPipe(g.hasNotch ? .ears : .capsule, in: pad), false, "compact stays clear \(label)")
-                t.equal(hasPipe(.peek, in: pad), true, "peek has a coin above the pipe \(label)")
-                t.equal(hasPipe(.peek, in: pad, contrast: true), false, "plain high contrast peek \(label)")
+                t.equal(hasDecoration(g.hasNotch ? .ears : .capsule, in: pad), false, "compact stays clear \(label)")
+                t.equal(hasDecoration(.peek, in: pad), false, "peek keeps the right pad clear \(label)")
+                t.equal(hasDecoration(.peek, in: pad, contrast: true), false, "plain high contrast peek \(label)")
                 let toolbarTop = g.hasNotch ? g.bandHeight : ShapeSpec.detachedTop(g) + DeckMetrics.buttonLarge
                 let toolbar = CGRect(x: -100, y: toolbarTop, width: 200, height: Tokens.Geometry.toolbarHeight)
-                t.equal(hasPipe(.panel(lane: .all, selection: nil), in: toolbar), true, "panel toolbar \(label)")
+                t.equal(hasDecoration(.panel(lane: .all, selection: nil), in: toolbar), false, "only controls in the panel toolbar \(label)")
             }
         }
     }

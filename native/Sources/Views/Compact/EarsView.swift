@@ -15,7 +15,6 @@ struct EarsView: View {
         let height = notch ? geometry.notch.height : Tokens.Geometry.capsuleHeight
         let line = geometry.stripFrame
         let band = notch ? line.height : 0
-        let padHeight = height - (notch ? 0 : Tokens.Pixel.capsuleBand)
         let top = notch ? 0 : geometry.menuBar + Tokens.Geometry.capsuleGap
         let animate = presenter.motionAllowed
         let stale = store.conn.isStale
@@ -26,13 +25,6 @@ struct EarsView: View {
                 .opacity(stale ? 0.4 : 1)
                 .offset(x: notch ? -(geometry.notch.width + Tokens.Pixel.ear) / 2 : 0)
                 .padding(.bottom, notch ? band + 1 : Tokens.Pixel.capsuleBand)
-            if presenter.mode == .peek && !stale && padHeight >= PixelPipe.height + 2 {
-                let foot = min(3, padHeight - PixelPipe.height - 1)
-                PixelPipe()
-                    .offset(x: notch ? (geometry.notch.width + Tokens.Pixel.ear) / 2
-                                     : width / 2 - Tokens.Geometry.capsuleRadius - PixelPipe.width / 2)
-                    .padding(.bottom, (notch ? band : Tokens.Pixel.capsuleBand) + foot)
-            }
             if !store.signal.isEmpty && line.height > 0 {
                 ThreadLine(strips: store.signal.strips, animate: animate && !CompactEnv.isOffscreen)
                     .frame(width: line.width, height: line.height)

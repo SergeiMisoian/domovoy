@@ -23,14 +23,6 @@ struct ToolbarView: View {
                 .fill(Tokens.Palette.fillOption.color))
             .layoutPriority(1)
             Spacer(minLength: 0)
-                .overlay {
-                    // Yield the entire gap to longer labels or search on a narrow panel.
-                    ViewThatFits(in: .horizontal) {
-                        PixelPipe()
-                        Color.clear
-                    }
-                    .allowsHitTesting(false)
-                }
             SearchField(model: model, text: text)
         }
         .padding(.horizontal, Tokens.Space.panelInset)
