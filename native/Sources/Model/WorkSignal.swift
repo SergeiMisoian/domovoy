@@ -119,7 +119,7 @@ enum CompactZone: Hashable, Sendable {
            point.y < g.compactBottom - Tokens.Pixel.capsuleBand { return .hero }
         let hitBottom = g.compactBottom + (g.hasNotch ? 0 : Tokens.Geometry.capsuleLip)
         let line = StripLayout(width: frame.width, count: signal.strips.count, scale: g.screen.backingScale)
-        // Enlarge the line upwards only on a notched screen. Both side pads belong to the hero.
+        // The target extends upwards along the whole line, including its right end. Keep the hero pad free.
         if frame.height > 0, point.y >= hitBottom - Tokens.Pixel.stripHitHeight, point.y < hitBottom,
            !g.hasNotch || (point.x >= frame.minX && point.x < frame.maxX),
            let index = line.index(at: point.x - frame.minX) {

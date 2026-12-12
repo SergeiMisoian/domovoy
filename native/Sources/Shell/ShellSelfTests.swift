@@ -228,7 +228,7 @@ final class ShellLayoutSuite: ClientSuite {
         presenter.showNodFrame(NodState(dip: 3, glint: 0.2, tint: .amber, serial: 1))
         t.equal(StageLayout.spec(for: .nod, geometry: g, ear: 28, content: 0, store: store, presenter: presenter).height,
                 30, "attention glint stays within the approved compact shell")
-        t.equal(g.stripFrame, CGRect(x: 277, y: 29, width: 166, height: 1), "line spans the camera exactly")
+        t.equal(g.stripFrame, CGRect(x: 277, y: 29, width: 185, height: 1), "line reaches the right corner tangent")
         t.check(!store.signal.isEmpty, "the busy fixture has work in flight")
         if let plan = busy.requests.first(where: { $0.kind == .plan }) {
             t.equal(StageLayout.spec(for: .card(.request(plan.id)), geometry: g, ear: 28, content: 300, store: store,

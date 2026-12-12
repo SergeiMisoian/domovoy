@@ -272,10 +272,20 @@ final class PixelSuite: ClientSuite {
                 t.equal(CompactZone.at(CGPoint(x: x, y: 25), geometry: g, signal: store.signal), .hero,
                         "clicking the boots opens the panel")
                 let four = Store(snapshot: Renderer.pixelScene(busy, [.working, .request, .failed, .done]))
-                for (i, offset) in [-82, -40, 2, 44].enumerated() {
+                for (i, offset) in [-82, -35, 12, 101].enumerated() {
                     let point = CGPoint(x: g.stageCx + CGFloat(offset), y: 29.5)
                     t.equal(CompactZone.hover(at: point, geometry: g, signal: four.signal), .strip(four.signal.strips[i].id),
-                            "hit regions match 166 pt line, slot \(i)")
+                            "hit regions match 185 pt line, slot \(i)")
+                }
+                for y: CGFloat in [19, 29.5] {
+                    let end = CGPoint(x: g.stageCx + 101.5, y: y)
+                    t.equal(CompactZone.hover(at: end, geometry: g, signal: four.signal),
+                            .strip(four.signal.strips[3].id), "right extension selects last thread")
+                    t.equal(CompactZone.hover(at: end, geometry: g, signal: .none), .hero,
+                            "empty right pad opens panel")
+                    let corner = CGPoint(x: g.stageCx + 102, y: y)
+                    t.equal(CompactZone.hover(at: corner, geometry: g, signal: four.signal), .hero,
+                            "right corner stays outside the strip")
                 }
             }
             p.pointer(inside: true)
@@ -392,8 +402,9 @@ final class PixelSuite: ClientSuite {
         t.begin("PX-01/02/03 raster")
         for g in [StageGeometry.thisMac, .mbp14, .mbp16, .external] {
             let mode: Presentation = g.hasNotch ? .ears : .capsule
-            let width = g.hasNotch ? g.notch.width
+            let width = g.hasNotch ? g.notch.width + 19
                 : Tokens.Pixel.capsuleWidth - 2 * Tokens.Geometry.capsuleRadius
+            let left = -(g.hasNotch ? g.notch.width : width) / 2
             let y = g.hasNotch ? g.notch.height + 0.5 : ShapeSpec.detachedTop(g) - Tokens.Geometry.detachedGap - 2
             for scale in [CGFloat(1), 2] {
                 let mixed = Renderer.pixelScene(busy, [.working, .request, .failed, .done])
@@ -426,7 +437,7 @@ final class PixelSuite: ClientSuite {
                     }
                     let palette: [Tokens.RGBA] = [.white(1), Tokens.Pixel.question, Tokens.Pixel.failed, Tokens.Pixel.done]
                     for (i, expected) in palette.enumerated() {
-                        let x = image.width / 2 + Int((CGFloat(i) - 1.5) * width * scale / 4)
+                        let x = image.width / 2 + Int((left + (CGFloat(i) + 0.5) * width / 4) * scale)
                         // ImageRenderer already delivered sRGB bytes. Converting NSCalibratedRGB a second
                         // time via usingColorSpace would apply a different transfer function.
                         guard let color = rep.colorAt(x: x, y: Int(y * scale)) else {
@@ -441,7 +452,7 @@ final class PixelSuite: ClientSuite {
                     guard let image = Renderer.render(snapshot: s, geometry: g, variant: .init(slug: "pixel", mode: mode),
                                                       caption: "", scale: scale) else { t.check(false, "render"); continue }
                     let row = NSBitmapImageRep(cgImage: image)
-                    let start = Int((CGFloat(image.width) - width * scale) / 2)
+                    let start = Int(CGFloat(image.width) / 2 + left * scale)
                     var runs: [Int] = []
                     var lit = false
                     // Include both rounding directions for a centred odd-width tangent on a 1× screen.

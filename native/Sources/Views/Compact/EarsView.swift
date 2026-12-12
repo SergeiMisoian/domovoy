@@ -28,6 +28,8 @@ struct EarsView: View {
             if !store.signal.isEmpty && line.height > 0 {
                 ThreadLine(strips: store.signal.strips, animate: animate && !CompactEnv.isOffscreen)
                     .frame(width: line.width, height: line.height)
+                    .padding(.leading, line.minX - (geometry.stageCx - width / 2))
+                    .frame(width: width, alignment: .leading)
                     .padding(.bottom, geometry.compactBottom - line.maxY)
             }
         }

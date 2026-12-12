@@ -126,8 +126,10 @@ struct StageGeometry: Equatable, Sendable {
     /// The same stage-coordinate bounds drive drawing and per-thread hit testing.
     var stripFrame: CGRect {
         if hasNotch {
+            // Keep the hero pad clear and stop where the right edge starts to curve.
+            let extra = max(0, Tokens.Pixel.ear - Tokens.Geometry.ears.r)
             return CGRect(x: stageCx - notch.width / 2, y: notch.height,
-                          width: notch.width, height: compactBottom - notch.height)
+                          width: notch.width + extra, height: compactBottom - notch.height)
         }
         let width = Tokens.Pixel.capsuleWidth - 2 * Tokens.Geometry.capsuleRadius
         let thickness = Tokens.Pixel.capsuleThickness
