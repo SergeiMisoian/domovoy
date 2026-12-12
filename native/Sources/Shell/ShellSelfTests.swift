@@ -13,7 +13,8 @@ import SwiftUI
 @MainActor
 enum ShellFixtures {
     static let suites: [ClientSuite.Type] = [ShellGeometrySuite.self, ShellShapeSuite.self, ShellLayoutSuite.self,
-                                             ShellPresenterSuite.self, ShellMouseSuite.self, ShellRenderSuite.self]
+                                             ShellPresenterSuite.self, ShellMouseSuite.self, ShellRenderSuite.self,
+                                             BaronSuite.self]
 
     static func runAndExit(_ directory: String?) -> Never {
         NSApplication.shared.setActivationPolicy(.prohibited)

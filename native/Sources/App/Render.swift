@@ -28,10 +28,14 @@ enum Renderer {
         var accessibility = StageAccessibility()
         /// A card opened from the panel (back chevron «‹ Все»).
         var fromPanel = false
+        /// Барон's reactions frozen at one moment (the turn, the ear lifts, the impulse on the leash).
+        var frame: BaronFrame? = nil
+        /// Where the pointer is (stage coordinates) and what it is on.
+        var pointer: ((StageGeometry) -> (CGPoint, CompactZone?))? = nil
     }
 
     static let allModes = ["dormant", "ears", "nod", "alert", "failure", "toast", "toast-batch", "digest", "peek",
-                           "panel", "card", "capsule", "quiet", "presenting", "offline", "a11y"]
+                           "panel", "card", "capsule", "quiet", "presenting", "offline", "a11y", "baron"]
 
     static func run(arguments: [String]) -> Int32 {
         var positional: [String] = []
@@ -97,6 +101,14 @@ enum Renderer {
                 written.append(url.path)
             }
         }
+        if selected("baron-poses", wanted) {
+            let url = outDir.appendingPathComponent("\(name)-baron-poses.png")
+            guard let sheet = renderBaronSheet(), writePNG(sheet, to: url) else {
+                fail("render failed: baron-poses")
+                return HelperExit.selfTestFailed.rawValue
+            }
+            written.append(url.path)
+        }
         for path in written { print(path) }
         FileHandle.standardError.write(Data("rendered \(written.count) PNGs into \(outDir.path)\n".utf8))
         return HelperExit.ok.rawValue
@@ -142,8 +154,9 @@ enum Renderer {
         // Ears (D1) — or the capsule (D9) on a screen without a notch — as in the snapshot, then every row of §4.2.
         out.append(Variant(slug: notch ? "ears" : "capsule", mode: resting))
         for (slug, ears) in syntheticEars() {
-            out.append(Variant(slug: "\(notch ? "ears" : "capsule")-\(slug)", mode: resting, edit: { $0.ears = ears }))
+            out.append(Variant(slug: "\(notch ? "ears" : "capsule")-\(slug)", mode: resting, edit: { only(ears, in: &$0) }))
         }
+        out += baronVariants(snapshot: snapshot, resting: resting)
 
         // Кивок (D2): frames of the 420 ms nod; failure tint; Reduce Motion = glint only.
         if notch {
@@ -237,6 +250,293 @@ enum Renderer {
         return out
     }
 
+    /// A snapshot that says exactly what these ears say and nothing else (no requests, families or counts of the
+    /// fixture behind them), so each §4.2 row renders its own sign.
+    static func only(_ ears: Ears, in s: inout Snapshot) {
+        s.ears = ears
+        s.requests = []
+        s.families = []
+        s.counts = .zero
+    }
+
+    // MARK: «Барон на поводке» (BR-01…05): the scenario, the edge cases, the reactions frame by frame
+
+    /// One thread of a Барон scene.
+    struct BaronThread {
+        var id: String
+        var title: String
+        var pinned = false
+        /// Children done / total; nil = the volume is unknown.
+        var steps: (done: Int, total: Int)? = nil
+        var asks = false
+    }
+
+    static let baronPinned = BaronThread(id: "thr_baron_pinned", title: "Барон: рабочие сигналы", pinned: true, steps: (2, 6))
+
+    private static func decode<T: Decodable>(_ type: T.Type, _ json: String) -> T? {
+        try? JSONDecoder().decode(type, from: Data(json.utf8))
+    }
+
+    /// Replaces the snapshot's facts with a scene: `working` threads in flight (an asking one waits on a request
+    /// taken from the fixture), `results` unread results, `failed` failed roots. Ears and counts are recomputed the
+    /// way the plugin computes them (src/model/ears.ts), so the helper sees consistent regular data.
+    static func scene(_ s: inout Snapshot, base: Snapshot, working: [BaronThread], results: Int = 0, failed: Int = 0,
+                      extraRequests: Int = 0, quiet: Bool = false) {
+        let project = ProjectRef(id: "proj_domovoy", name: "Домовой", mark: 3)
+        var families: [Family] = []
+        var requests: [Request] = []
+        var pool = base.requests.filter { $0.kind == .question } + base.requests.filter { $0.kind != .question }
+        for (rank, thread) in working.enumerated() {
+            guard var family = decode(Family.self, #"{"id":"scene","project":{"id":"scene"}}"#) else { continue }
+            family.id = thread.id
+            family.rank = rank
+            family.title = Title(text: thread.title)
+            family.project = project
+            family.providerName = "Claude"
+            family.since = base.now
+            family.pinned = thread.pinned
+            family.state = .running
+            family.lane = .working
+            family.now = NowLine(verb: .think)
+            if let steps = thread.steps {
+                let rollup = #"{"total":\#(steps.total),"done":\#(steps.done),"live":\#(steps.total - steps.done)}"#
+                family.rollup = decode(Rollup.self, rollup)
+            }
+            if thread.asks, !pool.isEmpty {
+                var request = pool.removeFirst()
+                request.familyId = thread.id
+                request.threadId = thread.id
+                request.title = family.title
+                request.project = project
+                request.providerName = family.providerName
+                request.breadcrumb = []
+                if request.question?.questions.isEmpty == false {
+                    request.question?.questions[0].prompt = "Проверить полоску в капсуле?"
+                    request.question?.questions[0].options = [QuestionOption(label: "Да", value: "yes"),
+                                                              QuestionOption(label: "Нет", value: "no")]
+                }
+                family.state = .needs
+                family.lane = .needs
+                family.requestIds = [request.id]
+                requests.append(request)
+            }
+            families.append(family)
+        }
+        for index in 0..<extraRequests {
+            if pool.isEmpty {
+                // More requests than the fixture has: the same ones again under new ids.
+                pool = base.requests.map { original in
+                    var copy = original
+                    copy.id += "_\(index)"
+                    return copy
+                }
+            }
+            guard let request = pool.first else { break }
+            pool.removeFirst()
+            requests.append(request)
+            if var family = base.family(request.familyId), !families.contains(where: { $0.id == family.id }) {
+                family.requestIds = [request.id]
+                family.state = .needs
+                family.lane = .needs
+                family.rollup = nil
+                families.append(family)
+            }
+        }
+        for index in 0..<results {
+            // Complete the same pinned thread. A simultaneous result while it is still running belongs to a third thread.
+            let finishedPin = index == 0 && !families.contains { $0.id == baronPinned.id }
+            let json = #"{"id":"done","state":"done","lane":"done","unread":true,"result":{"line":"Все проверки прошли."}}"#
+            guard var family = decode(Family.self, json) else { break }
+            family.id = finishedPin ? baronPinned.id : "thr_baron_done_\(index)"
+            family.title = Title(text: finishedPin ? baronPinned.title : "Проверка макета \(index + 1)")
+            family.providerName = "Claude"
+            family.project = project
+            family.since = base.now
+            family.pinned = finishedPin
+            families.append(family)
+        }
+        let broken = base.families.first { $0.state == .failed }
+        for index in 0..<failed {
+            guard var family = broken else { break }
+            if index > 0 { family.id += "_\(index)" }
+            families.append(family)
+        }
+        for index in families.indices { families[index].rank = index }
+        let live = families.filter { $0.lane == .working }
+        var total = 0, finished = 0
+        for family in live {
+            guard let rollup = family.rollup, rollup.total > 0 else { continue }
+            total += rollup.total
+            finished += rollup.done
+        }
+        let left: LeftEar = !requests.isEmpty ? .needs(glyph: requests[0].kind, count: requests.count)
+            : failed > 0 ? .failed(count: failed) : results > 0 ? .done(count: results) : .none
+        let right: RightEar = live.isEmpty ? .none
+            : .work(count: live.count, progress: total > 0 ? Double(finished) / Double(total) : nil)
+        s.requests = requests
+        s.families = families
+        s.ears = Ears(left: left, right: right, fuel: nil, quiet: quiet)
+        let needs = requests.count + failed
+        s.counts = Counts(requests: requests.count, failed: failed, done: results, working: live.count, stalled: 0,
+                          idle: 0, lanes: Lanes(all: needs + live.count + results, needs: needs, working: live.count,
+                                                done: results))
+        if quiet {
+            s.state.quietUntil = InstantFormat.string((s.now.date ?? Date()).addingTimeInterval(3600))
+        }
+    }
+
+    /// The show «закреплённая работа плюс фон → запрос → ответ → итог» step by step, then the edge cases.
+    static func baronVariants(snapshot base: Snapshot, resting: Presentation) -> [Variant] {
+        let pinned = baronPinned
+        var stepped = pinned
+        stepped.steps = (3, 6)
+        let background = BaronThread(id: "thr_baron_bg", title: "Фоновая проверка полоски")
+        var asking = background
+        asking.asks = true
+        func v(_ slug: String, mode: Presentation? = nil, frame: BaronFrame? = nil, offline: Bool = false,
+               accessibility: StageAccessibility = StageAccessibility(),
+               pointer: ((StageGeometry) -> (CGPoint, CompactZone?))? = nil,
+               _ edit: @escaping (inout Snapshot) -> Void) -> Variant {
+            Variant(slug: "baron-\(slug)", mode: mode ?? resting, edit: edit, offline: offline,
+                    accessibility: accessibility, frame: frame, pointer: pointer)
+        }
+        var out: [Variant] = []
+        // 1. Work: the pinned thread (2 of 6, then 3 of 6) and one background thread of unknown volume.
+        out.append(v("1-work-pinned-plus-background") { scene(&$0, base: base, working: [pinned, background]) })
+        out.append(v("1b-work-step-done") { scene(&$0, base: base, working: [stepped, background]) })
+        // 2. The background thread asks: the sign is there at once; the head turns and one impulse runs the line.
+        for (label, tilt, pulse) in [("a-020ms", 0.15, 0.05), ("b-120ms", 0.75, 0.30), ("c-240ms", 1.1, 0.60),
+                                     ("d-360ms", 0.97, 0.90)] {
+            out.append(v("2\(label)-question-arrives", frame: BaronFrame(tilt: tilt, pulse: pulse)) {
+                scene(&$0, base: base, working: [stepped, asking])
+            })
+        }
+        out.append(v("2e-question-waits") { scene(&$0, base: base, working: [stepped, asking]) })
+        // 3. Answered: back to work.
+        out.append(v("3-answered-back-to-work") { scene(&$0, base: base, working: [stepped, background]) })
+        // 4. The pinned thread finished: two short ear lifts, then one ear stays up with «✓ 1» until it is read.
+        for (label, lift) in [("a-090ms-up", 1.0), ("b-180ms-down", 0.1), ("c-270ms-up", 1.0)] {
+            out.append(v("4\(label)-result-arrives", frame: BaronFrame(earLift: lift * Tokens.Baron.flapLift)) {
+                scene(&$0, base: base, working: [background], results: 1)
+            })
+        }
+        out.append(v("4d-result-waits") { scene(&$0, base: base, working: [background], results: 1) })
+        out.append(v("4e-result-peek", mode: .peek) { scene(&$0, base: base, working: [background], results: 1) })
+        // A question together with a result: the question has the sign, the ear says a result waits too.
+        out.append(v("question-with-result") { scene(&$0, base: base, working: [stepped, asking], results: 1) })
+        out.append(v("question-with-result-peek", mode: .peek) {
+            scene(&$0, base: base, working: [stepped, asking], results: 1)
+        })
+        out.append(v("failed") { scene(&$0, base: base, working: [background], failed: 1) })
+        // No connection: «×» without a number, the line torn, Барон turned away; nothing moves.
+        out.append(v("offline", offline: true) { scene(&$0, base: base, working: [pinned, background]) })
+        out.append(v("offline-peek", mode: .peek, offline: true) { scene(&$0, base: base, working: [pinned, background]) })
+        // Reduce Motion and Тишина: the same facts as still pictures (no turn in progress, no impulse, no pupils).
+        let reduced = StageAccessibility(reduceMotion: true)
+        out.append(v("reduceMotion-question", accessibility: reduced, pointer: { g in
+            (CGPoint(x: g.stageCx + 40, y: g.notch.height / 2), .notch)
+        }) { scene(&$0, base: base, working: [stepped, asking]) })
+        out.append(v("reduceMotion-result", accessibility: reduced) { scene(&$0, base: base, working: [background], results: 1) })
+        out.append(v("quiet-work") { scene(&$0, base: base, working: [pinned, background], quiet: true) })
+        out.append(v("quiet-question") { scene(&$0, base: base, working: [stepped, asking], quiet: true) })
+        // The line: only background; five strokes; nine threads (the background folds); two digits.
+        out.append(v("leash-background-only") {
+            scene(&$0, base: base, working: [background, BaronThread(id: "thr_baron_bg2", title: "Сборка", steps: (1, 4))])
+        })
+        let five = [pinned, BaronThread(id: "thr_baron_pin2", title: "Полоска под вырезом", pinned: true, steps: (5, 5)),
+                    background, BaronThread(id: "thr_baron_bg2", title: "Сборка", steps: (1, 4)),
+                    BaronThread(id: "thr_baron_bg3", title: "Рендеры", steps: (0, 3))]
+        out.append(v("leash-5-strokes") { scene(&$0, base: base, working: five) })
+        let nine = five + (4...7).map { BaronThread(id: "thr_baron_bg\($0)", title: "Фон \($0)") }
+        out.append(v("leash-9-folded") { scene(&$0, base: base, working: nine) })
+        out.append(v("leash-9-folded-peek", mode: .peek, pointer: { g in
+            let x = g.stageCx + g.notch.width / 4
+            return (CGPoint(x: x, y: g.notch.height + 1), .leash(LeashSegment.bundleID))
+        }) { scene(&$0, base: base, working: nine) })
+        out.append(v("two-digits") { scene(&$0, base: base, working: [stepped, asking], extraRequests: 11) })
+        // The pointer: pupils only (right, down-left); on a stroke — it thickens and the peek names its thread; on Барон.
+        out.append(v("pointer-gaze-right", pointer: { g in (CGPoint(x: g.stageCx + 60, y: 6), .notch) }) {
+            scene(&$0, base: base, working: [background])
+        })
+        out.append(v("pointer-gaze-down", pointer: { g in
+            (CGPoint(x: g.stageCx - g.notch.width / 2 - 2, y: g.notch.height + 3), .notch)
+        }) { scene(&$0, base: base, working: [background]) })
+        out.append(v("pointer-on-stroke-peek", mode: .peek, pointer: { g in
+            let x = g.stageCx - g.notch.width / 2 + Tokens.Leash.sideInset + 20
+            return (CGPoint(x: x, y: g.notch.height + 1), .leash(pinned.id))
+        }) { scene(&$0, base: base, working: [pinned, background, BaronThread(id: "thr_baron_bg2", title: "Сборка"),
+                                             BaronThread(id: "thr_baron_bg3", title: "Рендеры")], results: 1, failed: 1) })
+        out.append(v("pointer-petting", pointer: { g in
+            (CGPoint(x: g.stageCx - g.notch.width / 2 - 14, y: g.notch.height / 2), .baron)
+        }) { scene(&$0, base: base, working: [background]) })
+        // Nothing at all: he dozes; hover wakes him.
+        out.append(v("idle") { scene(&$0, base: base, working: []) })
+        out.append(v("idle-peek", mode: .peek) { scene(&$0, base: base, working: []) })
+        return out
+    }
+
+    /// Every pose side by side — 4× in colour, 1× in colour, and as a bare white silhouette at 1× and 4× (BR-01:
+    /// the poses must differ by outline at the size of the ear).
+    static func renderBaronSheet() -> CGImage? {
+        var work = WorkSignal.none
+        work.sign = .work(progress: nil)
+        work.working = 1
+        var pinnedWork = work
+        pinnedWork.leash = Leash(segments: [LeashSegment(id: "p", pinned: true, asking: false, done: 1, total: 3)])
+        var question = work
+        question.sign = .request(.question)
+        question.requests = 1
+        var result = WorkSignal.none
+        result.sign = .result
+        result.results = 1
+        var both = question
+        both.results = 1
+        var failed = WorkSignal.none
+        failed.sign = .failed
+        failed.failed = 1
+        var offline = WorkSignal.none
+        offline.sign = .offline
+        var quiet = work
+        quiet.quiet = true
+        let poses: [(String, BaronPose, CGSize?)] = [
+            ("покой / работа в фоне", .make(for: work), nil),
+            ("работа закреплённого", .make(for: pinnedWork), nil),
+            ("вопрос", .make(for: question), nil),
+            ("итог не прочитан", .make(for: result), nil),
+            ("вопрос + итог", .make(for: both), nil),
+            ("ошибка", .make(for: failed), nil),
+            ("нет связи", .make(for: offline), nil),
+            ("тишина", .make(for: quiet), nil),
+            ("курсор справа", .make(for: work, attentive: true), CGSize(width: 1, height: 0)),
+            ("курсор на Бароне", .make(for: work, attentive: true, petted: true), nil),
+        ]
+        let sheet = VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(poses.enumerated()), id: \.offset) { _, item in
+                HStack(spacing: 18) {
+                    BaronView(pose: item.1, size: 80, look: item.2, lively: true)
+                    BaronView(pose: item.1, size: BaronView.earSize, look: item.2, lively: true)
+                        .frame(width: 28, height: 29)
+                    BaronView(pose: item.1, size: BaronView.earSize, look: item.2, lively: true)
+                        .brightness(1)
+                        .frame(width: 28, height: 29)
+                    BaronView(pose: item.1, size: 80, look: item.2, lively: true)
+                        .brightness(1)
+                    Text(item.0)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.8))
+                        .frame(width: 180, alignment: .leading)
+                }
+                .frame(height: 92)
+            }
+        }
+        .padding(16)
+        .background(Color.black)
+        .environment(\.colorScheme, .dark)
+        let renderer = ImageRenderer(content: sheet)
+        renderer.scale = 2
+        return renderer.cgImage
+    }
+
     /// Every row of §4.2 (left L1–L4 × right R1–R3) plus the modifiers and the three ear widths.
     static func syntheticEars() -> [(String, Ears)] {
         [
@@ -271,6 +571,7 @@ enum Renderer {
         presenter.accessibility = variant.accessibility
         presenter.reduceMotion = variant.accessibility.reduceMotion
         if let t = variant.transient { presenter.keep(t) }
+        presenter.baronFrame = variant.frame
         if variant.fromPanel { presenter.open(.panel(lane: .all, selection: nil), source: variant.source ?? .click) }
         if let source = variant.source {
             if case .card(let target) = variant.mode {
@@ -280,6 +581,7 @@ enum Renderer {
             }
         }
         presenter.mode = variant.mode
+        if let pointer = variant.pointer?(geometry) { presenter.pointerMoved(pointer.0, zone: pointer.1) }
         if let nod = variant.nod { presenter.showNodFrame(nod) }
         let strings = Strings(lang: snapshot.state.lang)
         let bus = IntentBus(store: store, transport: DryRunTransport())
