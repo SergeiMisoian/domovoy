@@ -1,13 +1,25 @@
 import SwiftUI
+import UIKit
 
 struct Hero: View {
     let signal: Signal
     let stale: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
 
+    // The Live Activity host can't resolve our loose PNGs by name. Send the decoded pixels.
+    private static func sprite(_ name: String) -> Image {
+        guard let url = Bundle.main.url(forResource: name + "@3x", withExtension: "png"),
+              let data = try? Data(contentsOf: url),
+              let image = UIImage(data: data, scale: 3) else { return Image(systemName: "person.fill") }
+        return Image(uiImage: image)
+    }
+
+    private static let standing = sprite("hero")
+    private static let jumping = sprite("jump")
+
     var body: some View {
         let attention = signal.alert && !stale && !signal.quiet
-        Image(attention ? "jump" : "hero")
+        (attention ? Self.jumping : Self.standing)
             .resizable().interpolation(.none).frame(width: 23, height: 20)
             .offset(y: attention && !reduced ? -2 : 0)
             .animation(reduced || signal.quiet ? nil : .spring(response: 0.32, dampingFraction: 0.7), value: attention)
