@@ -13,6 +13,7 @@ final class PixelSuite: ClientSuite {
         reactions(t, busy)
         navigation(t, busy)
         pixels(t, busy)
+        workDots(t, busy)
         openSurfaces(t, busy)
     }
 
@@ -367,9 +368,58 @@ final class PixelSuite: ClientSuite {
         }
     }
 
-    /// Sample only the right pad and the toolbar. Neither contains a status strip or a row.
+    private static func workDots(_ t: SelfTest.Run, _ busy: Snapshot) {
+        t.begin("PX-03 work dots")
+        let g = StageGeometry.thisMac
+        let mixed = Renderer.pixelScene(busy, [.working, .request, .failed, .done])
+        let waiting = Renderer.pixelScene(busy, [.request, .failed, .done])
+        for scale: CGFloat in [1, 2] {
+            // The approved right pad starts 83 pt from centre. Each square is 4 pt with a 3 pt gap.
+            func samples(_ snapshot: Snapshot, at seconds: TimeInterval? = nil, reduced: Bool = false) -> [Int] {
+                let v = Renderer.Variant(slug: "dots", mode: .ears,
+                                         accessibility: StageAccessibility(reduceMotion: reduced), elapsed: seconds)
+                guard let image = Renderer.render(snapshot: snapshot, geometry: g, variant: v, caption: "", scale: scale)
+                else { return [] }
+                let pixels = NSBitmapImageRep(cgImage: image)
+                let unit = Int(scale)
+                let padX = image.width / 2 + 83 * unit
+                if reduced {
+                    // Check every pixel around the static dots, including the gaps and outer margins.
+                    var matchingPixels = 0
+                    for y in (12 * unit)..<(18 * unit) {
+                        for x in 0..<(28 * unit) {
+                            let c = pixels.colorAt(x: padX + x, y: y)
+                            let inDot = (13..<17).contains(y / unit) && [5..<9, 12..<16, 19..<23].contains { $0.contains(x / unit) }
+                            let expected = inDot ? Tokens.RGBA(hex: 0xB8E7FF) : Tokens.Palette.black
+                            if let c, abs(c.redComponent - expected.r) < 0.01, abs(c.greenComponent - expected.g) < 0.01,
+                               abs(c.blueComponent - expected.b) < 0.01 { matchingPixels += 1 }
+                        }
+                    }
+                    t.equal(matchingPixels, 28 * 6 * unit * unit, "three separate 4 pt silver squares with 3 pt gaps")
+                }
+                return [7, 14, 21].map { offset in
+                    guard let c = pixels.colorAt(x: padX + offset * unit, y: 15 * unit) else { return -1 }
+                    return Int((c.blueComponent * 255).rounded())
+                }
+            }
+            t.equal(samples(waiting), [0, 0, 0], "no working strips, no dots")
+            t.equal(samples(mixed, at: 0.6, reduced: true), [255, 255, 255], "three steady dots with reduced motion")
+            for (step, seconds) in [0.0, 0.6, 1.2, 1.8].enumerated() {
+                let values = samples(mixed, at: seconds)
+                t.check(values.count == 3 && values[step % 3] == 255 && values.filter { (90...125).contains($0) }.count == 2,
+                        "one highlight travels left to right at \(seconds)s, \(scale)×", "\(values)")
+            }
+        }
+        let signal = Store(snapshot: mixed).signal
+        for x: CGFloat in [90, 97, 104] {
+            t.equal(CompactZone.hover(at: CGPoint(x: g.stageCx + x, y: 15), geometry: g, signal: signal),
+                    .hero, "dots keep the original panel target")
+        }
+    }
+
+    /// Check that the work indicator does not introduce green or gold badges.
     private static func openSurfaces(_ t: SelfTest.Run, _ busy: Snapshot) {
-        t.begin("Unoccupied space")
+        t.begin("Right pad and toolbar")
         let snapshot = Renderer.pixelScene(busy, [.working, .request, .failed, .done])
         for g in [StageGeometry.thisMac, .external] {
             let top = g.hasNotch ? 0 : g.menuBar + Tokens.Geometry.capsuleGap
@@ -395,8 +445,8 @@ final class PixelSuite: ClientSuite {
                     return false
                 }
                 let label = "\(g.screen.name) \(scale)×"
-                t.equal(containsGreenOrGoldPixel(g.hasNotch ? .ears : .capsule, in: pad), false, "compact stays clear \(label)")
-                t.equal(containsGreenOrGoldPixel(.peek, in: pad), false, "peek keeps the right pad clear \(label)")
+                t.equal(containsGreenOrGoldPixel(g.hasNotch ? .ears : .capsule, in: pad), false, "no compact badges \(label)")
+                t.equal(containsGreenOrGoldPixel(.peek, in: pad), false, "no badges over the peek \(label)")
                 t.equal(containsGreenOrGoldPixel(.peek, in: pad, contrast: true), false, "plain high contrast peek \(label)")
                 let toolbarTop = g.hasNotch ? g.bandHeight : ShapeSpec.detachedTop(g) + DeckMetrics.buttonLarge
                 let toolbar = CGRect(x: -100, y: toolbarTop, width: 200, height: Tokens.Geometry.toolbarHeight)

@@ -34,6 +34,14 @@ struct EarsView: View {
             }
         }
         .frame(width: width, height: height + band, alignment: .bottom)
+        .overlay(alignment: .trailing) {
+            if notch && store.signal.strips.contains(where: { $0.status == .working }) {
+                WorkDots(animate: animate, previewElapsed: presenter.previewElapsed)
+                    .frame(width: Tokens.Pixel.ear)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .contentShape(Rectangle())
         .gesture(SpatialTapGesture().onEnded { tap in
             let local = CGPoint(x: geometry.stageCx - width / 2 + tap.location.x, y: top + tap.location.y)
@@ -53,5 +61,40 @@ struct EarsView: View {
             text += "; " + strings.t("conn.stale", ["time": store.dataAt.map { Format.clock($0) } ?? "—"])
         }
         return text
+    }
+}
+
+/// A decorative activity cue inside the existing right pad. The strips still own all thread selection.
+private struct WorkDots: View {
+    let animate: Bool
+    let previewElapsed: TimeInterval?
+
+    var body: some View {
+        if animate && !CompactEnv.isOffscreen {
+            TimelineView(.animation(minimumInterval: 1.0 / 15)) { tick in
+                dots(at: tick.date.timeIntervalSinceReferenceDate)
+            }
+        } else {
+            dots(at: animate ? previewElapsed : nil)
+        }
+    }
+
+    private func dots(at seconds: TimeInterval?) -> some View {
+        HStack(spacing: Tokens.Pixel.dotGap) {
+            ForEach(0..<Tokens.Pixel.dotCount, id: \.self) { index in
+                Rectangle()
+                    .fill(Tokens.Pixel.workSilver.color)
+                    .frame(width: Tokens.Pixel.dotSize, height: Tokens.Pixel.dotSize)
+                    .opacity(opacity(index, at: seconds))
+            }
+        }
+    }
+
+    private func opacity(_ index: Int, at seconds: TimeInterval?) -> Double {
+        guard let seconds else { return 1 }
+        let phase = seconds / Tokens.Pixel.dotPeriod - Double(index) / Double(Tokens.Pixel.dotCount)
+        let wave = (1 + cos(phase * 2 * .pi)) / 2
+        let minimum = Tokens.Pixel.dotMinOpacity
+        return minimum + (1 - minimum) * wave * wave
     }
 }
