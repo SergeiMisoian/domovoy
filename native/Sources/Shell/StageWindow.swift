@@ -10,6 +10,8 @@ import SwiftUI
 
 /// Borderless, non-activating panel at level statusBar + 1 (26): above status items, below pop-up menus (101).
 final class StagePanel: NSPanel {
+    /// The hover peek can cover the small hot zone. Give the same drag recognizer first refusal there.
+    var onGrip: ((NSEvent) -> Bool)?
     var onEscape: (() -> Void)?
     /// A keyDown while no text field has focus; true = handled (never reaches SwiftUI).
     var onKey: ((NSEvent) -> Bool)?
@@ -56,6 +58,8 @@ final class StagePanel: NSPanel {
 
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
+        case .leftMouseDown:
+            if onGrip?(event) == true { return }
         case .keyDown where !textInputFocused:
             if onKey?(event) == true { return }
         case .keyUp:

@@ -13,12 +13,19 @@ need you — and you answer with one key, without switching to bb.
 - Тишина, presenting mode and a single «Пока вас не было» summary after you come back.
 - Subscription limits from provider-usage-local, when that plugin is installed.
 - Russian by default, English available; settings on bb's settings page.
+- Drag the hero to an app to draft a reply, suggest a field value, explain or translate selected text.
+  Review and edit the result before copying it or inserting it into a supported empty TextEdit document.
 
 ## How it works
 
 The plugin reads your threads through bb's own events and serves them to a small native app over an authenticated
 localhost connection (contract `domovoy.v1`). The app is built from source on your Mac the first time it starts
-(Xcode Command Line Tools are required) and stops when you disable the plugin. Nothing leaves the machine.
+(Xcode Command Line Tools are required) and stops when you disable the plugin.
+
+The optional hand gesture uses macOS Accessibility for text or Screen Recording for an explicitly selected
+area. You can also paste text manually. Image recognition runs locally. **Ask Claude** (⌘ Return) sends the
+two editable text fields to Claude through your signed-in Claude Code subscription. The helper sends no
+image and never submits a message or form. See [the hand guide](docs/HAND.md) for privacy and limitations.
 
 ## For agents
 

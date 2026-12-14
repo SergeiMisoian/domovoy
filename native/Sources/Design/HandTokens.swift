@@ -1,0 +1,44 @@
+import AppKit
+import SwiftUI
+
+extension Tokens {
+    /// Detached hand surfaces use their own palette and never contribute to the compact notch geometry.
+    enum Hand {
+        static let ice = RGBA(hex: 0xB5E6FF)
+        static let mint = RGBA(hex: 0x87FFD9)
+        static let background = RGBA(hex: 0x0E1116)
+        static let silver = RGBA(hex: 0xF4F8FF)
+        static let glow = RGBA(hex: 0xC8DCFF)
+        static let windowDash: [NSNumber] = [7, 5]
+        static let caption = RGBA.white(0.80)
+        static let input = RGBA.white(0.065)
+        static let chip = RGBA.white(0.09)
+        static let dim = RGBA(hex: 0, alpha: 0.27)
+        static let hintBackground = RGBA(hex: 0, alpha: 0.92)
+        static let frame = CGSize(width: 410, height: 362)
+        static let edge: CGFloat = 16
+        static let gap: CGFloat = 10
+        static let compact: CGFloat = 6
+        static let header: CGFloat = 7
+        static let radius: CGFloat = 19
+        static let fieldRadius: CGFloat = 10
+        static let buttonRadius: CGFloat = 9
+        static let fieldX: CGFloat = 5
+        static let fieldY: CGFloat = 7
+        static let padding: CGFloat = 8
+        static let buttonX: CGFloat = 12
+        static let fragmentHeight: CGFloat = 60
+        static let taskHeight: CGFloat = 49
+        static let title = Font.system(size: 16, weight: .semibold)
+        static let prominent = Font.system(size: 17, weight: .semibold)
+        static let body = Font.system(size: 13)
+        static let label = Font.system(size: 12)
+        static let small = Font.system(size: 11)
+        static let action = Font.system(size: 12, weight: .semibold)
+        static let chipText = Font.system(size: 12, weight: .medium)
+        static let hintSize: CGFloat = 13
+        static let border: CGFloat = 2
+
+        static func rim(increased: Bool) -> Color { RGBA.white(increased ? 0.45 : 0.2).color }
+    }
+}

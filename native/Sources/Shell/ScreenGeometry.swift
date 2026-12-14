@@ -251,6 +251,7 @@ struct WindowSample: Equatable, Sendable {
     /// CoreGraphics global coords (top-left origin of the primary display).
     var bounds: CGRect
     var owner: String
+    var number: CGWindowID = 0
 }
 
 enum WindowList {
@@ -263,7 +264,8 @@ enum WindowList {
                   let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else { return nil }
             return WindowSample(pid: pid, layer: layer, bounds: bounds,
-                                owner: info[kCGWindowOwnerName as String] as? String ?? "")
+                                owner: info[kCGWindowOwnerName as String] as? String ?? "",
+                                number: (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0)
         }
     }
 

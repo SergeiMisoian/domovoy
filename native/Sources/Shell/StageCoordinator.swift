@@ -18,6 +18,7 @@ final class StageCoordinator {
     let bus: IntentBus
     let viewport: ViewportReporter?
     let mouse: MouseRouter
+    let hand: HandController
     let hotZone = HotZoneWindowController()
     var menuActions = ShellMenu.Actions()
 
@@ -38,6 +39,7 @@ final class StageCoordinator {
         self.bus = bus
         self.geometry = geometry
         self.viewport = viewport
+        hand = HandController(store: store, presenter: presenter)
         mouse = MouseRouter(clock: clock)
     }
 
@@ -64,8 +66,23 @@ final class StageCoordinator {
 
     private func wire(_ stage: StageWindowController) {
         let presenter = presenter
-        stage.panel.onKey = { event in
+        hand.onArm = { [weak stage] in stage?.makeKey() }
+        hand.onRelease = { [weak self] in
+            guard let self else { return }
+            if !self.away { self.presenter.hoverLeft(); self.refresh() }
+        }
+        stage.panel.onGrip = { [weak self] event in
+            guard let self, let window = event.window else { return false }
+            let point = window.convertPoint(toScreen: event.locationInWindow)
+            return self.hand.begin(event, point: point, geometry: self.geometry)
+        }
+        stage.panel.onKey = { [weak hand] event in
             MainActor.assumeIsolated {
+                if event.keyCode == KeyRouter.Code.h, KeyRouter.Modifiers(event.modifierFlags) == .option,
+                   presenter.mode.isOpened {
+                    if !event.isARepeat { hand?.openAtPointer() }
+                    return true
+                }
                 guard let command = KeyRouter.command(keyCode: event.keyCode, modifiers: KeyRouter.Modifiers(event.modifierFlags),
                                                       context: presenter.keyContext) else { return false }
                 if event.isARepeat, !command.allowsRepeat { return true }
@@ -90,6 +107,7 @@ final class StageCoordinator {
                 guard let self, let window = event.window else { return }
                 let point = window.convertPoint(toScreen: event.locationInWindow)
                 guard self.hotZone.frame?.containsScreenPoint(point) == true else { return }
+                if self.hand.begin(event, point: point, geometry: self.geometry) { return }
                 let command = event.modifierFlags.contains(.command)
                 presenter.clickCompact(self.zone(at: point) ?? .notch, command: command)
             }
@@ -105,11 +123,11 @@ final class StageCoordinator {
             guard let self else { return }
             presenter.pointerMoved(zone: point.flatMap { self.zone(at: $0) })
         }
-        mouse.onDwell = { presenter.hoverDwell() }
-        mouse.onLeft = { presenter.hoverLeft() }
+        mouse.onDwell = { [weak hand] in if hand?.tracking == false { presenter.hoverDwell() } }
+        mouse.onLeft = { [weak hand] in if hand?.tracking == false { presenter.hoverLeft() } }
         mouse.onOutsideClick = { presenter.outsideClick() }
         mouse.onShapeInside = { [weak self] inside in
-            guard let self, self.presenter.mode.isInteractive else { return }
+            guard let self, !self.hand.tracking, self.presenter.mode.isInteractive else { return }
             self.stage?.setInteractive(inside)
         }
         presenter.onTransition = { [weak self] _, _ in self?.refresh() }
@@ -122,6 +140,7 @@ final class StageCoordinator {
 
     /// Screens changed (debounced by SystemObservers): rebuild the geometry, move the stage once.
     func update(geometry g: StageGeometry) {
+        hand.dismiss()
         guard g != geometry else {
             refresh()
             return
@@ -139,6 +158,7 @@ final class StageCoordinator {
         guard value != away else { return }
         away = value
         if value {
+            hand.dismiss()
             requestedFocus = false
             viewport?.clear()
             viewport?.flushNow()
@@ -157,6 +177,7 @@ final class StageCoordinator {
     }
 
     func close() {
+        hand.dismiss()
         mouse.setMonitoring(false)
         hotZone.hide()
         stage?.close()
@@ -165,6 +186,8 @@ final class StageCoordinator {
     /// Re-applies windows, monitors, hit-testing, key status and the viewport for the current state.
     func refresh() {
         guard let stage else { return }
+        if !hand.allowed { hand.dismiss() }
+        if hand.tracking { return }
         if away {
             mouse.setMonitoring(false)
             hotZone.hide()
@@ -266,6 +289,8 @@ final class StageCoordinator {
             _ = store.signal
             _ = store.snap.requests.count
             _ = store.conn
+            _ = store.presenting
+            _ = store.hasLiveSnapshot
             _ = presenter.armed
             _ = presenter.contentHeights
         } onChange: { [weak self] in

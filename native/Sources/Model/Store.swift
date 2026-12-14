@@ -100,8 +100,8 @@ final class Store {
     @ObservationIgnored private var recent: [Transient] = []
     @ObservationIgnored private var pendingTransients: [Transient] = []
     @ObservationIgnored private var resyncAskedAt: Date?
-    @ObservationIgnored private var awaitingSnapshot = false
-    @ObservationIgnored private var socketUp = false
+    private var awaitingSnapshot = false
+    private var socketUp = false
     @ObservationIgnored private var downSince: Date?
     @ObservationIgnored private var staleTask: Task<Void, Never>?
     @ObservationIgnored private var flashTask: Task<Void, Never>?
@@ -298,6 +298,9 @@ final class Store {
 
     /// Whether actions may be sent now (a stale connection refuses with «Нет связи с bb — действие не выполнено»).
     var canAct: Bool { !conn.isStale && !awaitingSnapshot }
+
+    /// Screen interaction must stop immediately, without the normal five-second reconnect grace period.
+    var hasLiveSnapshot: Bool { socketUp && conn.isLive && hasSnapshot && !awaitingBaseline && !awaitingSnapshot }
 
     // MARK: Flash
 
