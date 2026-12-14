@@ -42,7 +42,6 @@ struct EarsView: View {
                     } else {
                         StatusBadge(status: status, animate: presenter.badgeMotionAllowed,
                                     start: presenter.badgeStart, previewElapsed: presenter.previewElapsed)
-                            .offset(Tokens.Pixel.badgeOffset)
                             .scaleEffect(min(1, height / Tokens.Pixel.ear))
                     }
                 }

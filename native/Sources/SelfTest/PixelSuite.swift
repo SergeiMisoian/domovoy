@@ -466,24 +466,34 @@ final class PixelSuite: ClientSuite {
                     }
                 }
             }
+            if offline { return bounds }
             return hasFace ? bounds : .null
         }
-        let resting = CGRect(x: 7, y: 6, width: 15, height: 20)
-        for second in [0.26, 1.76] {
-            t.equal(face(question, .request, at: second), resting.offsetBy(dx: 0, dy: -4), "question repeats above all other signals")
+        // Keep the original 20×22, 22×20 and 21×20 silhouettes at 75%, allowing Retina rounding.
+        let bubble = face(question, .request, at: 0)
+        let triangle = face(failure, .failed, at: 0)
+        let check = face(done, .done, at: 1)
+        for (box, width, height, centerY) in [(bubble, 15.0, 16.5, 17.0), (triangle, 16.5, 15.0, 15.0),
+                                               (check, 15.75, 15.0, 15.0)] {
+            t.check(abs(box.width - width) <= 0.25 && abs(box.height - height) <= 0.25 &&
+                    abs(box.midX - 14) <= 0.75 && abs(box.midY - centerY) <= 0.25,
+                    "original badge proportions and placement", "\(box)")
         }
-        t.equal(face(failure, .failed, at: 0.08), resting.offsetBy(dx: -2, dy: 0), "failure shakes ahead of done")
-        t.equal(face(failure, .failed, at: 0.28), resting.offsetBy(dx: -1, dy: 0), "second shake is smaller")
-        t.equal(face(failure, .failed, at: 0.35), resting.offsetBy(dx: 1, dy: 0), "second shake returns")
-        t.equal(face(failure, .failed, at: 0.4), resting, "failure settles back to centre")
-        t.equal(face(failure, .failed, at: 1.08), resting, "failure stays still afterwards")
+        for second in [0.26, 1.76] {
+            t.equal(face(question, .request, at: second), bubble.offsetBy(dx: 0, dy: -4), "question repeats above all other signals")
+        }
+        t.equal(face(failure, .failed, at: 0.08), triangle.offsetBy(dx: -2, dy: 0), "failure shakes ahead of done")
+        t.equal(face(failure, .failed, at: 0.28), triangle.offsetBy(dx: -1, dy: 0), "second shake is smaller")
+        t.equal(face(failure, .failed, at: 0.35), triangle.offsetBy(dx: 1, dy: 0), "second shake returns")
+        t.equal(face(failure, .failed, at: 0.4), triangle, "failure settles back to centre")
+        t.equal(face(failure, .failed, at: 1.08), triangle, "failure stays still afterwards")
         let partial = face(done, .done, at: 0.16)
-        t.check(partial.minX == resting.minX && partial.width > 0 && partial.width < resting.width, "check draws from the left")
-        t.equal(face(done, .done, at: 0.35), resting, "check finishes in 350 ms")
-        t.equal(face(done, .done, at: 1.16), resting, "unread result stays visible ahead of work")
-        t.equal(face(question, .request, at: 0.26, reduced: true), resting, "static question")
-        t.equal(face(failure, .failed, at: 0.08, reduced: true), resting, "static failure")
-        t.equal(face(done, .done, at: 0, reduced: true), resting, "static check is complete immediately")
+        t.check(partial.minX == check.minX && partial.width > 0 && partial.width < check.width, "check draws from the left")
+        t.equal(face(done, .done, at: 0.35), check, "check finishes in 350 ms")
+        t.equal(face(done, .done, at: 1.16), check, "unread result stays visible ahead of work")
+        t.equal(face(question, .request, at: 0.26, reduced: true), bubble, "static question")
+        t.equal(face(failure, .failed, at: 0.08, reduced: true), triangle, "static failure")
+        t.equal(face(done, .done, at: 0, reduced: true), check, "static check is complete immediately")
         t.equal(face(question, .request, at: 0.26, offline: true), .null, "stale status disappears")
     }
 

@@ -1,21 +1,24 @@
 import SwiftUI
 
-/// A one-point grid like PixelHero. Fixed-size art never scales with the width of a row.
+/// Size each cell before rasterization so the compact icons keep hard pixel edges.
 struct PixelArt: View {
     let rows: [String]
     let ink: [Character: Color]
-    var width: CGFloat { CGFloat(rows.first?.count ?? 0) }
+    var pixelSize: CGFloat = 1
+    var width: CGFloat { CGFloat(rows.first?.count ?? 0) * pixelSize }
 
     var body: some View {
         Canvas { context, _ in
+            context.scaleBy(x: pixelSize, y: pixelSize)
             for (y, row) in rows.enumerated() {
                 for (x, pixel) in row.enumerated() {
                     guard let color = ink[pixel] else { continue }
-                    context.fill(Path(CGRect(x: x, y: y, width: 1, height: 1)), with: .color(color))
+                    context.fill(Path(CGRect(x: x, y: y, width: 1, height: 1)), with: .color(color),
+                                 style: FillStyle(antialiased: pixelSize == 1))
                 }
             }
         }
-        .frame(width: width, height: CGFloat(rows.count))
+        .frame(width: width, height: CGFloat(rows.count) * pixelSize)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
