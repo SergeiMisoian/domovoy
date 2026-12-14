@@ -13,6 +13,7 @@ final class PixelSuite: ClientSuite {
         reactions(t, busy)
         navigation(t, busy)
         pixels(t, busy)
+        heroFit(t, busy)
         workDots(t, busy)
         statusBadge(t, busy)
         openSurfaces(t, busy)
@@ -520,6 +521,44 @@ final class PixelSuite: ClientSuite {
                 t.equal(containsGreenOrGoldPixel(.panel(lane: .all, selection: nil), in: toolbar), false, "only controls in the panel toolbar \(label)")
             }
         }
+    }
+
+    private static func heroFit(_ t: SelfTest.Run, _ busy: Snapshot) {
+        t.begin("PX-01 hero fit")
+        let scene = Renderer.pixelScene(busy, [])
+        let shell = ShapeSpec.ears(.thisMac, ear: Tokens.Pixel.ear)
+        // The left pad is 56 × 60 backing pixels on this Mac. Include the edges to catch overflow.
+        func bounds(at seconds: TimeInterval?) -> CGRect {
+            let v = Renderer.Variant(slug: "fit", mode: .ears, elapsed: seconds)
+            guard let image = Renderer.render(snapshot: scene, geometry: .thisMac, variant: v, caption: "", scale: 2)
+            else { return .zero }
+            let pixels = NSBitmapImageRep(cgImage: image)
+            var box = CGRect.null
+            var outside = 0
+            let left = image.width / 2 - 222
+            for y in 0..<60 {
+                for x in -4..<60 {
+                    guard let c = pixels.colorAt(x: left + x, y: y),
+                          max(c.redComponent, c.greenComponent, c.blueComponent) > 0.42 else { continue }
+                    box = box.union(CGRect(x: x, y: y, width: 1, height: 1))
+                    let point = CGPoint(x: (CGFloat(x) + 0.5) / 2, y: (CGFloat(y) + 0.5) / 2)
+                    if !shell.contains(point, cx: 111) { outside += 1 }
+                }
+            }
+            t.equal(outside, 0, "hero clears the rounded corner at \(seconds ?? -1)s")
+            return box
+        }
+        let standing = bounds(at: nil)
+        let takeoff = bounds(at: 0.09)
+        let apex = bounds(at: 0.22)
+        let landing = bounds(at: 0.4)
+        t.check(takeoff.size == apex.size && takeoff.minY > apex.minY && landing.maxY == standing.maxY,
+                "full glove at takeoff and boots return to the same baseline")
+        t.check(standing.height == 51 && abs(standing.midX - 28) <= 0.5, "centred full-size standing pose", "\(standing)")
+        t.check(apex.minX == 0 && apex.maxX == 56 && apex.height == standing.height,
+                "airborne pose uses the entire pad at the same scale", "\(apex)")
+        t.check(apex.minY >= 1 && apex.maxY < standing.maxY && standing.maxY <= 58,
+                "glove clears the bezel and boots stay above the line", "\(standing), \(apex)")
     }
 
     private static func pixels(_ t: SelfTest.Run, _ busy: Snapshot) {
