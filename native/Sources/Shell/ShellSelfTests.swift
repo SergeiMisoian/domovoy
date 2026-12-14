@@ -792,10 +792,13 @@ final class ShellRenderSuite: ClientSuite {
             let variants = Renderer.variants(snapshot: busy, transients: transients, geometry: g)
             // Compare the actual first rows of the workspace, including the attention animation.
             let below = CGRect(x: 0, y: g.menuBar * 2, width: 1920, height: 20)
-            let background = Renderer.renderBackdrop(geometry: g, stageHeight: g.menuBar, caption: "x")?.cropping(to: below)
+            // Match precision across the two renders. Otherwise P3 strips promote only the foreground
+            // scene to 16 bits and the same wallpaper gradient rounds differently below the menu bar.
+            let background = Renderer.renderBackdrop(geometry: g, stageHeight: g.menuBar, caption: "x",
+                                                     colorMode: .extendedLinear)?.cropping(to: below)
             for slug in ["pixel-idle", "pixel-one", "pixel-jump", "pixel-land", "pixel-many", "nod-failure-120ms"] {
                 guard let v = variants.first(where: { $0.slug == slug }), let background,
-                      let image = Renderer.render(snapshot: busy, geometry: g, variant: v, caption: "x"),
+                      let image = Renderer.render(snapshot: busy, geometry: g, variant: v, caption: "x", colorMode: .extendedLinear),
                       let rows = image.cropping(to: below) else {
                     t.check(false, "\(slug) renders the workspace boundary")
                     continue

@@ -20,7 +20,10 @@ struct ThreadLine: View {
         .allowsHitTesting(false)
     }
 
-    static func white(at seconds: TimeInterval) -> Double { 0.92 + 0.08 * cos(seconds * .pi / 2) }
+    static func white(at seconds: TimeInterval) -> Double {
+        let phase = seconds * 2 * .pi / Tokens.Pixel.workPeriod
+        return 1 - (1 - Tokens.Pixel.workMinOpacity) * (1 - cos(phase)) / 2
+    }
 
     private func line(opacity: Double) -> some View {
         Canvas { context, size in
@@ -29,9 +32,9 @@ struct ThreadLine: View {
                 let color: Color
                 switch strip.status {
                 case .working: color = .white.opacity(opacity)
-                case .request: color = Tokens.Pixel.question.color
-                case .failed: color = Tokens.Pixel.failed.color
-                case .done: color = Tokens.Pixel.done.color
+                case .request: color = Tokens.Pixel.question
+                case .failed: color = Tokens.Pixel.failed
+                case .done: color = Tokens.Pixel.done
                 }
                 let span = layout.range(index)
                 // Snap to device pixels while a gap and a stroke can both fit. At subpixel densities

@@ -99,8 +99,9 @@ final class PixelSuite: ClientSuite {
                 }, "equal widths, gaps and hits × \(n)")
             }
         }
-        t.check(ThreadLine.white(at: 0) > ThreadLine.white(at: 2) && ThreadLine.white(at: 2) >= 0.83,
-                "white breathes softly")
+        let peak = ThreadLine.white(at: 0), trough = ThreadLine.white(at: 2)
+        t.check(peak == 1 && trough >= 0.94 && trough < peak && ThreadLine.white(at: 4) == peak,
+                "working stays bright throughout the four-second pulse")
     }
 
     private static func reactions(_ t: SelfTest.Run, _ busy: Snapshot) {
@@ -435,16 +436,24 @@ final class PixelSuite: ClientSuite {
                                     "brown sole above capsule strips at \(scale)×", "\(String(describing: boot))")
                         }
                     }
-                    let palette: [Tokens.RGBA] = [.white(1), Tokens.Pixel.question, Tokens.Pixel.failed, Tokens.Pixel.done]
+                    // Check the visible colours on an sRGB display. ImageRenderer can return extended
+                    // sRGB components for P3 colours. Clip those channels without applying a second
+                    // transfer function via NSBitmapImageRep's generic RGB profile.
+                    func clipped(_ value: CGFloat) -> CGFloat { min(1, max(0, value)) }
+                    let palette: [Tokens.RGBA] = [.white(1), .init(hex: 0xFFF700), .init(hex: 0xFF574D), .init(hex: 0x00FF5D)]
                     for (i, expected) in palette.enumerated() {
                         let x = image.width / 2 + Int((left + (CGFloat(i) + 0.5) * width / 4) * scale)
-                        // ImageRenderer already delivered sRGB bytes. Converting NSCalibratedRGB a second
-                        // time via usingColorSpace would apply a different transfer function.
                         guard let color = rep.colorAt(x: x, y: Int(y * scale)) else {
                             t.check(false, "sample"); continue
                         }
-                        t.check(abs(color.redComponent - expected.r) < 0.04 && abs(color.greenComponent - expected.g) < 0.04
-                                && abs(color.blueComponent - expected.b) < 0.04, "slot \(i) colour at \(scale)×", "\(color)")
+                        if i != 0 {
+                            let channels = [color.redComponent, color.greenComponent, color.blueComponent]
+                            t.check(channels.contains { $0 < 0 || $0 > 1 },
+                                    "slot \(i) retains colour beyond sRGB at \(scale)×", "\(color)")
+                        }
+                        t.check(abs(clipped(color.redComponent) - expected.r) < 0.04
+                                && abs(clipped(color.greenComponent) - expected.g) < 0.04
+                                && abs(clipped(color.blueComponent) - expected.b) < 0.04, "slot \(i) colour at \(scale)×", "\(color)")
                     }
                 } else { t.check(false, "mixed render") }
                 for n in [1, 2, 3, 4, 60] {

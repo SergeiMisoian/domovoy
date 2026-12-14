@@ -238,7 +238,8 @@ enum Renderer {
 
     // MARK: Drawing
 
-    static func render(snapshot base: Snapshot, geometry: StageGeometry, variant: Variant, caption: String, scale: CGFloat = 2) -> CGImage? {
+    static func render(snapshot base: Snapshot, geometry: StageGeometry, variant: Variant, caption: String,
+                       scale: CGFloat = 2, colorMode: ColorRenderingMode = .nonLinear) -> CGImage? {
         var snapshot = base
         variant.edit?(&snapshot)
         let store = Store(snapshot: snapshot)
@@ -276,6 +277,7 @@ enum Renderer {
             let renderer = ImageRenderer(content: scene.frame(width: scene.size.width, height: scene.size.height)
                 .environment(\.displayScale, scale))
             renderer.scale = scale
+            renderer.colorMode = colorMode
             return renderer.cgImage
         }
         // Pass 1 lets the views report their content height into the presenter; pass 2 draws with it.
@@ -285,10 +287,12 @@ enum Renderer {
 
     /// The same scene without the stage (wallpaper, menu bar, hardware notch): P0-01 "dormant draws nothing" compares
     /// the dormant render against this pixel by pixel.
-    static func renderBackdrop(geometry: StageGeometry, stageHeight: CGFloat, caption: String) -> CGImage? {
+    static func renderBackdrop(geometry: StageGeometry, stageHeight: CGFloat, caption: String,
+                               colorMode: ColorRenderingMode = .nonLinear) -> CGImage? {
         let scene = RenderScene(geometry: geometry, stageHeight: stageHeight, caption: caption) { EmptyView() }
         let renderer = ImageRenderer(content: scene.frame(width: scene.size.width, height: scene.size.height))
         renderer.scale = 2
+        renderer.colorMode = colorMode
         return renderer.cgImage
     }
 
