@@ -18,18 +18,16 @@ import Foundation
 struct BridgeEndpoints: Equatable, Sendable {
     var stream: URL
     var intent: URL
+    var hand: URL
     var snapshot: URL
     var health: URL
-
-    init(stream: URL, intent: URL, snapshot: URL, health: URL) {
-        self.stream = stream; self.intent = intent; self.snapshot = snapshot; self.health = health
-    }
 
     init?(baseUrl: String) {
         var base = baseUrl
         while base.hasSuffix("/") { base.removeLast() }
         guard var ws = URLComponents(string: base + Contract.Route.stream),
               let intent = URL(string: base + Contract.Route.intent),
+              let hand = URL(string: base + Contract.Route.hand),
               let snapshot = URL(string: base + Contract.Route.snapshot),
               let health = URL(string: base + Contract.Route.health) else { return nil }
         switch ws.scheme {
@@ -38,7 +36,11 @@ struct BridgeEndpoints: Equatable, Sendable {
         default: return nil
         }
         guard let stream = ws.url else { return nil }
-        self.init(stream: stream, intent: intent, snapshot: snapshot, health: health)
+        self.stream = stream
+        self.intent = intent
+        self.hand = hand
+        self.snapshot = snapshot
+        self.health = health
     }
 }
 
@@ -88,6 +90,7 @@ final class BridgeClient: IntentTransport {
 
     /// Every decoded server message except bye / pong (handled here): hello (after the contract check), snapshot,
     /// patch, transient. Set to `store.handle` (or use `bind`).
+    var onHandChanged: (String) -> Void = { _ in }
     var onMessage: (ServerMessage) -> Void = { _ in }
     var onState: (SocketState) -> Void = { _ in }
     /// Geometry and hotkey report for the client hello.
@@ -315,6 +318,8 @@ final class BridgeClient: IntentTransport {
             for sink in connectedSinks { sink() }
         case .bye(let reason):
             if reason == .contract { onContractMismatch("bye") } else { Log.info("bridge", "server said bye (\(reason.rawValue))") }
+        case .handChanged(let id):
+            if hasBaseline { onHandChanged(id) }
         case .pong:
             break
         case .unknown(let type):
@@ -403,6 +408,25 @@ final class BridgeClient: IntentTransport {
         } catch {
             Log.debug("bridge", "snapshot fallback failed: \(Self.describe(error))")
         }
+    }
+
+    /// Images travel only on explicit submission, outside the replayable snapshot and intent logs.
+    func hand(_ payload: HandRequest) async throws -> HandReply {
+        var request = URLRequest(url: endpoints.hand, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+        request.httpMethod = "POST"
+        request.setValue(token, forHTTPHeaderField: Contract.tokenHeader)
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        request.httpBody = try await Task.detached(priority: .userInitiated) {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.withoutEscapingSlashes]
+            return try encoder.encode(payload)
+        }.value
+        try Task.checkCancellation()
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 401 { markUnauthorized() }
+        guard status == 200 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(HandReply.self, from: data)
     }
 
     /// POST /v1/intent. Never throws: transport errors become `offline`, server refusals their code.

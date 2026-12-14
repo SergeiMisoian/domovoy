@@ -19,6 +19,7 @@ import { SessionStore } from './src/actions/session.ts'
 import { UndoLedger } from './src/actions/undo.ts'
 import { demoWiring } from './src/demo/wiring.ts'
 import { Bridge } from './src/bridge/http.ts'
+import { HandTasks } from './src/hand/tasks.ts'
 import { cliText, createCli, type DemoControl } from './src/cli.ts'
 import type { CreateModel, DomovoyModel, Logger, ModelConfig, SessionInputs } from './src/contract/seams.ts'
 import { CONTRACT, type Intent, type IntentResult } from './src/contract/v1.ts'
@@ -155,7 +156,11 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
     const filesDir = bb.storage.experimental_directory()
     const files = helperFiles(filesDir)
 
-    const bridge = new Bridge({
+    const bridge: Bridge = new Bridge({
+      hand: new HandTasks(bb.sdk, () => {
+        const { sockets, presence } = bridge.stats()
+        return current.enabled && sockets > 0 && !presence?.away && !session.get().presenting && !demo?.current()
+      }, primary.budget),
       http: bb.http,
       model,
       getToken,
@@ -171,6 +176,7 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
       log: log.bridge,
     })
     bridge.register()
+    bridge.watchHand(bb.events)
 
     // ---- services (each resolves within bb's 5 s abort budget)
     bb.background.service('model', {

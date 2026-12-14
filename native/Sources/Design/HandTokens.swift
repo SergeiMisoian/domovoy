@@ -15,7 +15,7 @@ extension Tokens {
         static let chip = RGBA.white(0.09)
         static let dim = RGBA(hex: 0, alpha: 0.27)
         static let hintBackground = RGBA(hex: 0, alpha: 0.92)
-        static let frame = CGSize(width: 410, height: 362)
+        static let frame = CGSize(width: 468, height: 510)
         static let edge: CGFloat = 16
         static let gap: CGFloat = 10
         static let compact: CGFloat = 6
@@ -28,6 +28,10 @@ extension Tokens {
         static let padding: CGFloat = 8
         static let buttonX: CGFloat = 12
         static let fragmentHeight: CGFloat = 60
+        static let thumbnailWidth: CGFloat = 138
+        static let pickerHeight: CGFloat = 33
+        static let ink = RGBA(hex: 0xFF523C)
+        static let inkWidth: CGFloat = 3
         static let taskHeight: CGFloat = 49
         static let title = Font.system(size: 16, weight: .semibold)
         static let prominent = Font.system(size: 17, weight: .semibold)

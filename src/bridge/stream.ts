@@ -144,6 +144,12 @@ export class StreamHub {
     )
   }
 
+  handChanged(id: string): void {
+    for (const client of this.clients.values()) {
+      if (client.outbox) this.write(client.socket, { type: 'handChanged', id })
+    }
+  }
+
   broadcastPatch(patch: Patch): void {
     for (const client of this.clients.values()) client.outbox?.pushPatch(patch)
   }

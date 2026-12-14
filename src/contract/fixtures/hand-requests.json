@@ -1,0 +1,27 @@
+[
+  {
+    "op": "projects"
+  },
+  {
+    "op": "catalog",
+    "projectId": "inbox",
+    "threadId": "thread1"
+  },
+  {
+    "op": "start",
+    "id": "8dc43125-8d42-422e-bc0c-1317b4b86e62",
+    "projectId": "inbox",
+    "providerId": "codex",
+    "model": "visual",
+    "effort": "high",
+    "instruction": "Compare",
+    "context": "",
+    "images": [
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    ]
+  },
+  {
+    "op": "result",
+    "id": "8dc43125-8d42-422e-bc0c-1317b4b86e62"
+  }
+]

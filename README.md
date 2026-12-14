@@ -1,6 +1,6 @@
 # bb-plugin-domovoy — «Домовой» (Domovoy)
 
-Setup → Домовой. [Утверждённые размеры и замеры](docs/GEOMETRY.md) · [Герой, полосы и демо](docs/PIXEL.md) · [Рука Домового и черновики](docs/HAND.md) · [Архив отдельного BB Island](docs/ISLAND-ARCHIVE.md).
+Setup → Домовой. [Утверждённые размеры и замеры](docs/GEOMETRY.md) · [Герой, полосы и демо](docs/PIXEL.md) · [Рука Домового и задачи BB](docs/HAND.md) · [Архив отдельного BB Island](docs/ISLAND-ARCHIVE.md).
 
 A native macOS notch companion for bb. The plugin server (TypeScript, this package) keeps a live model of your bb
 threads — families, requests, ears — and serves it on contract `domovoy.v1` to a native helper app (Swift,
@@ -41,6 +41,7 @@ request (bb checks it; the handlers check it again).
 | `GET /v1/snapshot` | full `Snapshot` |
 | `WS /v1/stream` | server → helper: `hello`, `snapshot`, `patch`, `transient`, `bye`, `pong`; helper → server: `hello`, `viewport`, `presence`, `resync`, `log`, `ping` |
 | `POST /v1/intent` | one `Intent` → `IntentResult` (≤ 128 KB, zod-validated) |
+| `POST /v1/hand` | Projects, provider catalogs, explicit task submission with PNGs or text, and result by receipt. Authenticated JSON up to 24 MiB. See [HAND](docs/HAND.md). |
 | `GET /v1/health` | `{ok, rev, helper}` |
 
 Patches reach each helper connection at most every 250 ms: bursts are merged and the wire `rev` stays consecutive

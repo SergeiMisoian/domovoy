@@ -70,6 +70,8 @@ export interface ModelCounters {
  * subscription, lifecycle listeners, transient decisions (gating, batching) and the viewport-driven detail budget.
  */
 export interface DomovoyModel {
+  /** Shared with the explicit hand gesture so its thread detail reads observe the same hard cap. */
+  readonly budget?: import('../detail/budget.ts').ReadBudget
   /** Resolves after the first sweep (callers race it with a timeout). */
   readonly ready: Promise<void>
   /** Last emitted revision; `snapshot().rev === rev`. */

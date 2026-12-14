@@ -26,6 +26,7 @@ enum Contract {
         static let snapshot = "/v1/snapshot"
         static let stream = "/v1/stream"
         static let intent = "/v1/intent"
+        static let hand = "/v1/hand"
         static let health = "/v1/health"
     }
 
@@ -1452,10 +1453,11 @@ enum ServerMessage: Hashable, Sendable {
     case transient(Transient)
     case bye(reason: ByeReason)
     case pong(at: Double)
+    case handChanged(id: String)
     /// A type this helper does not know: ignored.
     case unknown(type: String)
 
-    private enum TypeKey: String, CodingKey { case type, contract, plugin, rev, reason, at }
+    private enum TypeKey: String, CodingKey { case type, contract, plugin, rev, reason, at, id }
 
     static func decode(_ data: Data) throws -> ServerMessage {
         try JSONDecoder().decode(Wire.self, from: data).message
@@ -1479,6 +1481,7 @@ enum ServerMessage: Hashable, Sendable {
             case "transient": message = .transient(try Transient(from: decoder))
             case "bye": message = .bye(reason: c.value(.reason, or: .unknown))
             case "pong": message = .pong(at: c.number(.at))
+            case "handChanged": message = .handChanged(id: try c.decode(String.self, forKey: .id))
             default: message = .unknown(type: type)
             }
         }
@@ -1498,6 +1501,10 @@ enum ServerMessage: Hashable, Sendable {
                 var c = encoder.container(keyedBy: TypeKey.self)
                 try c.encode("bye", forKey: .type)
                 try c.encode(reason, forKey: .reason)
+            case .handChanged(let id):
+                var c = encoder.container(keyedBy: TypeKey.self)
+                try c.encode("handChanged", forKey: .type)
+                try c.encode(id, forKey: .id)
             case .pong(let at):
                 var c = encoder.container(keyedBy: TypeKey.self)
                 try c.encode("pong", forKey: .type)

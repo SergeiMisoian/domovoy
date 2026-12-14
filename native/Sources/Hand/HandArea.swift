@@ -1,6 +1,6 @@
 import AppKit
 
-/// Temporary, window-sized selection surface. It owns the drag, so the target app never receives a click.
+/// Temporary selection surface on one display. It owns the drag, so the target app never receives a click.
 final class HandArea: NSView {
     var finished: (CGRect?) -> Void = { _ in }
     var hint = ""

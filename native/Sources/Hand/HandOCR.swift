@@ -6,7 +6,7 @@ enum HandOCR {
     enum Failure: Error { case moved, unavailable, noText, tooMuch }
 
     /// One explicit crop, one window, one display. Exclude other windows and our own UI by construction.
-    static func read(area: CGRect, from window: HandWindow, screen: ScreenInfo) async throws -> String {
+    static func capture(area: CGRect, from window: HandWindow, screen: ScreenInfo) async throws -> CGImage {
         try Task.checkCancellation()
         let rect = area.intersection(window.frame).intersection(screen.frame)
         guard rect.width >= 12, rect.height >= 10 else { throw Failure.unavailable }
@@ -26,7 +26,7 @@ enum HandOCR {
         config.showsCursor = false
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
         try Task.checkCancellation()
-        return try recognize(image)
+        return image
     }
 
     static func recognize(_ image: CGImage) throws -> String {
@@ -38,7 +38,7 @@ enum HandOCR {
         try VNImageRequestHandler(cgImage: image).perform([text])
         let result = (text.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
         guard !result.isEmpty else { throw Failure.noText }
-        guard result.count <= HandPrompt.contextLimit else { throw Failure.tooMuch }
+        guard result.count <= HandRequest.contextLimit else { throw Failure.tooMuch }
         return result
     }
 }

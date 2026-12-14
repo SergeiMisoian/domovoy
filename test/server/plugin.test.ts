@@ -72,7 +72,7 @@ describe('registrations', () => {
     const { httpRoutes, websocketRoutes, services: registered, cli } = host.harness.inspection.registrations
     assert.deepEqual(
       httpRoutes.map((route) => `${route.method} ${route.path} ${route.auth}`).sort(),
-      ['GET /v1/health token', 'GET /v1/snapshot token', 'POST /v1/intent token'],
+      ['GET /v1/health token', 'GET /v1/snapshot token', 'POST /v1/hand token', 'POST /v1/intent token'],
     )
     assert.deepEqual(websocketRoutes.map((route) => `${route.path} ${route.auth}`), ['/v1/stream token'])
     assert.deepEqual(registered.map((service) => service.name).sort(), ['helper', 'model', 'usage'])
@@ -104,6 +104,17 @@ describe('token routes', () => {
     assert.equal((await host.harness.behavior.fetchHttp('GET', '/v1/health', { headers: { 'x-bb-plugin-token': 'nope' } })).status, 401)
     const intent = await host.harness.behavior.fetchHttp('POST', '/v1/intent', { body: JSON.stringify({ type: 'open', threadId: 'thr_a' }) })
     assert.equal(intent.status, 401)
+    assert.equal((await host.harness.behavior.fetchHttp('POST', '/v1/hand', { body: '{}' })).status, 401)
+  })
+
+  it('protects the hand independently of snapshot traffic and rejects invalid input without echoing it', async () => {
+    const post = (body: string) => host.harness.behavior.fetchHttp('POST', '/v1/hand', { ...auth, body })
+    const malformed = await post('{"op": "start", "private": ')
+    assert.equal(malformed.status, 400)
+    assert.deepEqual(await malformed.json(), { ok: false, code: 'invalid' })
+    const disabled = await post('{"op":"projects"}')
+    assert.equal(disabled.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await disabled.json(), { ok: false, code: 'disabled' })
   })
 
   it('serves the snapshot and health', async () => {

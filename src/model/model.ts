@@ -73,7 +73,7 @@ export class Model implements DomovoyModel {
   private usage: Meter[] | null = null
   private readonly startedAt: number
 
-  private readonly budget: ReadBudget
+  readonly budget: ReadBudget
   private readonly detail: DetailScheduler
   private readonly engine: TransientEngine
   private readonly settle: SettleWatcher

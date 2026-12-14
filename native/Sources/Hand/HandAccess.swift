@@ -102,7 +102,7 @@ actor HandAccess {
         let label = [text, value(el, kAXTitleAttribute) as? String, value(el, kAXDescriptionAttribute) as? String,
                      value(el, kAXPlaceholderValueAttribute) as? String]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty && $0.count <= HandPrompt.contextLimit } ?? ""
+            .first { !$0.isEmpty && $0.count <= HandRequest.contextLimit } ?? ""
         return HandHit(bounds: box, text: label, editable: canWrite)
     }
 

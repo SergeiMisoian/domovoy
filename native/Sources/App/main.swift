@@ -154,6 +154,11 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
 
         let coordinator = StageCoordinator(store: store, presenter: presenter, strings: strings, bus: bus,
                                            geometry: geometry, viewport: viewport, clock: clock)
+        bridge.onHandChanged = { [weak coordinator] id in coordinator?.hand.changed(id) }
+        coordinator.hand.call = { [weak bridge] request in
+            guard let bridge else { throw URLError(.notConnectedToInternet) }
+            return try await bridge.hand(request)
+        }
         coordinator.menuActions = ShellMenu.Actions(send: { [weak self] in self?.send($0) },
                                                     openBB: { [weak self] in self?.activator.activateBB() })
         self.coordinator = coordinator

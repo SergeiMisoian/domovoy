@@ -127,6 +127,12 @@ enum SelfTest {
         let decoder = JSONDecoder()
         let encoder = JSONEncoder.contract
         switch schema {
+        case "HandRequest":
+            let values = try decoder.decode([HandRequest].self, from: data)
+            return (values.count, try encoder.encode(values))
+        case "HandReply":
+            let values = try decoder.decode([HandReply].self, from: data)
+            return (values.count, try encoder.encode(values))
         case "ServerMessage":
             let values = try decoder.decode([ServerMessage.Wire].self, from: data)
             return (values.filter { if case .unknown = $0.message { return false } else { return true } }.count,

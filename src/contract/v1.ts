@@ -28,6 +28,7 @@ export const ROUTES = {
   snapshot: '/v1/snapshot',
   stream: '/v1/stream',
   intent: '/v1/intent',
+  hand: '/v1/hand',
   health: '/v1/health',
 } as const
 export const TOKEN_HEADER = 'x-bb-plugin-token'
@@ -518,7 +519,8 @@ export type Bye = z.infer<typeof Bye>
 export const Pong = z.strictObject({ type: z.literal('pong'), at: z.number().int().min(0) })
 export type Pong = z.infer<typeof Pong>
 
-export const ServerMessage = z.discriminatedUnion('type', [ServerHello, Snapshot, Patch, Transient, Bye, Pong])
+export const HandChanged = z.strictObject({ type: z.literal('handChanged'), id: z.uuid() })
+export const ServerMessage = z.discriminatedUnion('type', [ServerHello, Snapshot, Patch, Transient, Bye, Pong, HandChanged])
 export type ServerMessage = z.infer<typeof ServerMessage>
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -697,10 +699,53 @@ export const Health = z.strictObject({
 export type Health = z.infer<typeof Health>
 
 // ---------------------------------------------------------------------------------------------------------------
+// The hand uses an authenticated, non-replayed POST. Only its opaque receipt can appear on the stream.
+const key = z.string().min(1).max(256)
+const destination = { projectId: key, threadId: key.optional() }
+export const MAX_HAND_BYTES = 24 * 1024 * 1024
+export const HandRequest = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('projects') }),
+  z.strictObject({ op: z.literal('catalog'), ...destination }),
+  z.strictObject({
+    op: z.literal('start'),
+    id: z.uuid(),
+    ...destination,
+    providerId: key,
+    model: key,
+    effort: z.string().max(64),
+    instruction: z.string().trim().min(1).max(8000),
+    context: z.string().max(32000),
+    images: z.array(z.string().min(64).max(MAX_HAND_BYTES)).max(6),
+  }),
+  z.strictObject({ op: z.literal('result'), id: z.uuid() }),
+])
+
+export type HandRequest = z.infer<typeof HandRequest>
+export const MAX_HAND_PNG_BYTES = 17 * 1024 * 1024
+export const HandReply = z.strictObject({
+  ok: z.boolean(),
+  code: z.string().optional(),
+  state: z.enum(['queued', 'working', 'waiting', 'ready', 'failed', 'cancelled', 'open']).optional(),
+  threadId: key.optional(),
+  text: z.string().max(64000).optional(),
+  projects: z.array(z.strictObject({ id: key, name: z.string() })).optional(),
+  threads: z.array(z.strictObject({ id: key, title: z.string(), providerId: key, busy: z.boolean() })).optional(),
+  models: z.array(z.strictObject({
+    id: key, name: z.string(), provider: z.string(), providerId: key, efforts: z.array(z.string()),
+    defaultEffort: z.string(), isDefault: z.boolean(),
+  })).optional(),
+  preferredModel: z.string().optional(),
+  preferredProvider: z.string().optional(),
+  preferredEffort: z.string().optional(),
+})
+export type HandReply = z.infer<typeof HandReply>
+
 // Schema registry (for v1.schema.json and fixture validation)
 
 /** Every top-level schema by name; fixtures name one of these keys (see fixtures.ts). */
 export const SCHEMAS = {
+  HandRequest,
+  HandReply,
   Snapshot,
   Patch,
   Transient,

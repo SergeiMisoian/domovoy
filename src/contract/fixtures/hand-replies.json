@@ -1,0 +1,53 @@
+[
+  {
+    "ok": true,
+    "projects": [
+      {
+        "id": "inbox",
+        "name": "Входящие"
+      }
+    ]
+  },
+  {
+    "ok": true,
+    "threads": [
+      {
+        "id": "thread1",
+        "title": "Draft",
+        "providerId": "codex",
+        "busy": true
+      }
+    ],
+    "models": [
+      {
+        "id": "visual",
+        "provider": "Codex",
+        "providerId": "codex",
+        "name": "Visual",
+        "efforts": [
+          "high"
+        ],
+        "defaultEffort": "high",
+        "isDefault": true
+      }
+    ],
+    "preferredModel": "visual",
+    "preferredProvider": "codex",
+    "preferredEffort": "high"
+  },
+  {
+    "ok": true,
+    "threadId": "thread1",
+    "state": "queued"
+  },
+  {
+    "ok": true,
+    "threadId": "thread1",
+    "state": "ready",
+    "text": "Draft"
+  },
+  {
+    "ok": false,
+    "code": "disabled"
+  }
+]

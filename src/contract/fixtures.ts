@@ -796,7 +796,9 @@ export const patchMisc: Patch = {
 // ---------------------------------------------------------------------------------------------------------------
 // Other messages
 
+const handID = '8dc43125-8d42-422e-bc0c-1317b4b86e62'
 export const serverMessages: ServerMessage[] = [
+  { type: 'handChanged', id: handID },
   { type: 'hello', contract: 'domovoy.v1', plugin: '0.1.0', rev: 41 },
   { type: 'bye', reason: 'contract' },
   { type: 'bye', reason: 'shutdown' },
@@ -973,6 +975,20 @@ export interface FixtureEntry {
 }
 
 export const FIXTURES: FixtureEntry[] = [
+  { name: 'hand-requests', schema: 'HandRequest', many: true, note: 'explicit image submission and metadata', value: [
+    { op: 'projects' }, { op: 'catalog', projectId: 'inbox', threadId: 'thread1' },
+    { op: 'start', id: handID, projectId: 'inbox', providerId: 'codex', model: 'visual', effort: 'high',
+      instruction: 'Compare', context: '', images: ['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='] },
+    { op: 'result', id: handID },
+  ] },
+  { name: 'hand-replies', schema: 'HandReply', many: true, note: 'catalog, accepted, ready, denied', value: [
+    { ok: true, projects: [{ id: 'inbox', name: 'Входящие' }] },
+    { ok: true, threads: [{ id: 'thread1', title: 'Draft', providerId: 'codex', busy: true }],
+      models: [{id: 'visual', provider: 'Codex', providerId: 'codex', name: 'Visual', efforts: ['high'], defaultEffort: 'high', isDefault: true}],
+      preferredModel: 'visual', preferredProvider: 'codex', preferredEffort: 'high' },
+    { ok: true, threadId: 'thread1', state: 'queued' }, { ok: true, threadId: 'thread1', state: 'ready', text: 'Draft' },
+    { ok: false, code: 'disabled' },
+  ] },
   { name: 'snapshot-busy', schema: 'Snapshot', many: false, note: 'peak afternoon: 17 families, 9 requests of every kind', value: snapshotBusy },
   { name: 'snapshot-calm', schema: 'Snapshot', many: false, note: 'one running family, meters below the fuel line', value: snapshotCalm },
   { name: 'snapshot-empty', schema: 'Snapshot', many: false, note: 'Покой: nothing at all', value: snapshotEmpty },

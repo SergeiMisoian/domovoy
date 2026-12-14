@@ -1,5 +1,9 @@
 [
   {
+    "type": "handChanged",
+    "id": "8dc43125-8d42-422e-bc0c-1317b4b86e62"
+  },
+  {
     "type": "hello",
     "contract": "domovoy.v1",
     "plugin": "0.1.0",

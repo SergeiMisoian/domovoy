@@ -19,8 +19,10 @@ final class HandController {
     private var watchdog: Timer?
     private var probe: Task<Void, Never>?
     private var panel: HandPanel?
-    private var selection: HandPanel?
+    private var selectors: [HandPanel] = []
     private var session: HandSession?
+    private var jobs: [HandSession] = []
+    var call: HandCall = { _ in throw URLError(.notConnectedToInternet) }
     var tracking: Bool { drag != nil }
     var onArm: () -> Void = {}
     var onRelease: () -> Void = {}
@@ -30,9 +32,8 @@ final class HandController {
         self.presenter = presenter
     }
 
-    var allowed: Bool {
-        store.hasLiveSnapshot && !store.presenting && !presenter.away && !presenter.mode.isOpened
-    }
+    var connected: Bool { store.hasLiveSnapshot && !store.presenting && !presenter.away }
+    var allowed: Bool { connected && !presenter.mode.isOpened }
 
     /// Local shortcut in the existing keyboard-armed panel. No additional global hotkey registration.
     func openAtPointer() {
@@ -40,6 +41,7 @@ final class HandController {
         guard store.hasLiveSnapshot, !store.presenting, !presenter.away, presenter.mode.isOpened,
               let target = HandWindow.live(at: point), let primary = NSScreen.screens.first,
               let screen = ScreenInfo.current().first(where: { $0.frame.containsScreenPoint(point) }) else { return }
+        guard session?.phase != .sending else { return }
         dismiss()
         presenter.forceCollapse()
         guard allowed else { return }
@@ -52,7 +54,18 @@ final class HandController {
         guard allowed, !event.modifierFlags.contains(.command),
               presenter.mode.isCompact || presenter.mode == .peek,
               HandDrag.canStart(at: point, in: geometry) else { return false }
-        dismiss()
+        if session?.busy == true || session?.editing != nil || !selectors.isEmpty { return true }
+        if event.modifierFlags.contains(.option), let last = jobs.last {
+            if session?.phase == .ready { return true }
+            dismiss()
+            restore(last, focus: true)
+            return true
+        }
+        if let draft = session, draft.phase == .ready,
+           !draft.frames.isEmpty || !draft.instruction.isEmpty {
+            guard draft.canAdd else { return true }
+            panel?.orderOut(nil)
+        } else { dismiss() }
         drag = HandDrag(start: point, in: geometry)
         origin = HandDrag.origin(in: geometry)
         access = HandAccess(primaryHeight: NSScreen.screens.first?.frame.maxY ?? geometry.screen.frame.maxY)
@@ -61,9 +74,9 @@ final class HandController {
                 guard let self, self.tracking else { return false }
                 switch e.type {
                 case .keyDown:
-                    if e.keyCode == KeyRouter.Code.escape { self.dismiss(); return true }
+                    if e.keyCode == KeyRouter.Code.escape { self.abortDrag(); return true }
                 case .rightMouseDown:
-                    self.dismiss()
+                    self.abortDrag()
                     return true
                 case .leftMouseDragged, .leftMouseUp, .flagsChanged:
                     let pt = e.type == .flagsChanged ? NSEvent.mouseLocation :
@@ -79,10 +92,16 @@ final class HandController {
         // Recover if a Space change or another application swallows mouse-up.
         watchdog = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                if NSEvent.pressedMouseButtons & 1 == 0 { self?.dismiss() }
+                if NSEvent.pressedMouseButtons & 1 == 0 { self?.abortDrag() }
             }
         }
         return true
+    }
+
+    private func abortDrag() {
+        endDrag(animated: false)
+        panel?.orderFrontRegardless()
+        panel?.makeKey()
     }
 
     private func move(to point: CGPoint, shift: Bool, release: Bool) {
@@ -114,11 +133,16 @@ final class HandController {
         probe?.cancel()
         if release {
             let region = area
-            let validArea = anchor == nil || region != nil
+            let validArea = region != nil || (anchor == nil && !shift && session == nil)
             endDrag(animated: target != nil && validArea)
-            guard let target, validArea, let screen = ScreenInfo.current().first(where: { $0.frame.containsScreenPoint(point) }) else { return }
-            let clipped = region?.intersection(screen.frame)
-            drop(at: point, target: target, screen: screen, access: access, region: clipped)
+            guard let target, validArea, let screen = ScreenInfo.current().first(where: { $0.frame.containsScreenPoint(point) }),
+                  region.map({ screen.frame.contains($0) }) ?? true else { abortDrag(); return }
+            if let draft = session, let region {
+                show(draft, near: point, avoiding: region, display: screen)
+                draft.read(region, target: target, display: screen)
+            } else {
+                drop(at: point, target: target, screen: screen, access: access, region: region)
+            }
             return
         }
 
@@ -166,22 +190,71 @@ final class HandController {
         probe = Task { [weak self] in
             let hit = await access.inspect(point, window: target, read: region == nil)
             guard let self, !Task.isCancelled, self.allowed, HandWindow.live(at: point) == target else { return }
-            let model = HandSession(window: target, point: point, screen: screen, access: access, hit: hit, lang: self.store.lang)
-            model.allowed = { [weak self] in self?.allowed == true }
-            model.close = { [weak self] in self?.dismiss() }
-            model.selectArea = { [weak self] in self?.chooseArea() }
-            self.session = model
+            let model = HandSession(window: target, point: point, screen: screen, access: access, hit: hit,
+                                    lang: self.store.lang, call: self.call)
+            self.bind(model)
             let box = region ?? hit.bounds ?? CGRect(x: point.x - 18, y: point.y - 12, width: 36, height: 24)
             self.show(model, near: point, avoiding: box)
-            if let region, !model.blocked {
+            guard !model.blocked else { return }
+            model.route.reload()
+            if let region {
+                model.region = region
                 if CGPreflightScreenCaptureAccess() { model.read(region) }
-                else { model.region = region }
             }
         }
     }
 
-    private func show(_ model: HandSession, near point: CGPoint, avoiding box: CGRect) {
-        let frame = HandLayout.card(near: point, avoiding: box, visible: model.screen.visibleFrame)
+    private func bind(_ model: HandSession) {
+        model.allowed = { [weak self] in self?.allowed == true }
+        model.close = { [weak self, weak model] in
+            guard let self, let model, self.session === model else { return }
+            if model.editing != nil { model.editing = nil; return }
+            guard model.phase != .sending else { return }
+            self.dismiss()
+        }
+        model.selectArea = { [weak self] in self?.chooseArea() }
+        model.open = { [weak self] id in
+            guard let self, self.allowed else { return }
+            self.dismiss()
+            self.presenter.openInBb(id)
+        }
+        model.accepted = { [weak self, weak model] in
+            guard let self, let model, self.connected else { return }
+            self.jobs.append(model)
+            if self.jobs.count > 12 { self.jobs.removeFirst().cancel() }
+        }
+        model.finished = { [weak self, weak model] in
+            guard let self, let model, self.allowed, self.session == nil, !self.tracking,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == model.window.pid,
+                  HandWindow.live(at: model.point) == model.window else { return }
+            self.restore(model, focus: false)
+        }
+    }
+
+    func changed(_ id: String) {
+        guard connected else { return }
+        jobs.first { $0.receipt == id }?.refreshResult()
+    }
+
+    func restoreLatest() {
+        guard connected, let latest = jobs.last else { return }
+        if presenter.mode.isOpened { presenter.forceCollapse() }
+        guard allowed else { return }
+        restore(latest, focus: true)
+    }
+
+    private func restore(_ model: HandSession, focus: Bool) {
+        guard allowed, let display = ScreenInfo.current().first(where: { $0.displayID == model.screen.displayID })
+                ?? ScreenInfo.current().first else { return }
+        let box = CGRect(x: model.point.x - 18, y: model.point.y - 12, width: 36, height: 24)
+        show(model, near: model.point, avoiding: box, display: display, focus: focus)
+    }
+
+    private func show(_ model: HandSession, near point: CGPoint, avoiding box: CGRect,
+                      display: ScreenInfo? = nil, focus: Bool = true) {
+        panel?.orderOut(nil)
+        session = model
+        let frame = HandLayout.card(near: point, avoiding: box, visible: (display ?? model.screen).visibleFrame)
         let window = HandPanel(frame: frame)
         let host = NSHostingView(rootView: HandCard(model: model))
         host.sizingOptions = []
@@ -189,14 +262,16 @@ final class HandController {
         host.autoresizingMask = [.width, .height]
         window.contentView = host
         window.onCancel = model.close
+        window.onRun = { [weak model] in model?.start() }
         panel = window
         window.orderFrontRegardless()
-        window.makeKey()
+        if focus { window.makeKey() }
         if outside == nil {
             outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, let model = self.session else { return }
-                    if self.selection != nil || (!model.busy && model.phase == .ready && model.instruction.isEmpty) {
+                    if model.phase == .tracking || model.phase == .result ||
+                        (model.phase == .ready && model.frames.isEmpty && model.instruction.isEmpty && model.region == nil) {
                         self.dismiss()
                     }
                 }
@@ -205,34 +280,42 @@ final class HandController {
     }
 
     private func chooseArea() {
-        guard allowed, let model = session, !model.blocked, !model.busy, selection == nil else { return }
-        guard HandWindow.live(at: model.point) == model.window else {
-            model.notice = model.t("changed")
-            return
-        }
-        let bounds = model.screen.visibleFrame.intersection(model.window.frame)
-        guard !bounds.isEmpty else { return }
-        let selector = HandPanel(frame: bounds)
-        selector.hasShadow = false
-        let view = HandArea(frame: CGRect(origin: .zero, size: bounds.size))
-        view.hint = model.t("hint")
-        selector.contentView = view
-        selector.onCancel = { [weak view] in view?.finished(nil) }
-        view.finished = { [weak self, weak model] rect in
-            guard let self, let model, self.selection != nil else { return }
-            self.selection?.orderOut(nil)
-            self.selection = nil
-            guard self.allowed else { self.dismiss(); return }
-            guard let rect else { self.panel?.orderFrontRegardless(); self.panel?.makeKey(); return }
-            let center = CGPoint(x: rect.midX, y: rect.midY)
-            self.show(model, near: center, avoiding: rect)
-            model.read(rect)
-        }
+        guard allowed, let model = session, model.canAdd, selectors.isEmpty else { return }
         panel?.orderOut(nil)
-        selection = selector
-        selector.orderFrontRegardless()
-        selector.makeKey()
-        selector.makeFirstResponder(view)
+        for screen in ScreenInfo.current() {
+            let bounds = screen.visibleFrame
+            let selector = HandPanel(frame: bounds)
+            selector.hasShadow = false
+            let view = HandArea(frame: CGRect(origin: .zero, size: bounds.size))
+            view.hint = model.t("hint")
+            selector.contentView = view
+            selector.onCancel = { [weak view] in view?.finished(nil) }
+            view.finished = { [weak self, weak model] rect in
+                guard let self, let model, !self.selectors.isEmpty else { return }
+                self.hideSelectors()
+                guard self.allowed else { self.dismiss(); return }
+                guard let rect else { self.panel?.orderFrontRegardless(); self.panel?.makeKey(); return }
+                let center = CGPoint(x: rect.midX, y: rect.midY)
+                self.show(model, near: center, avoiding: rect, display: screen)
+                guard let target = HandWindow.live(at: center) else { model.notice = model.t("moved"); return }
+                model.read(rect, target: target, display: screen)
+            }
+            selectors.append(selector)
+            selector.orderFrontRegardless()
+            if screen.displayID == model.screen.displayID { selector.makeKey() }
+            selector.makeFirstResponder(view)
+        }
+    }
+
+    private func hideSelectors() {
+        for selector in selectors { selector.orderOut(nil) }
+        selectors = []
+    }
+
+    func reset() {
+        for job in jobs { job.cancel() }
+        jobs = []
+        dismiss()
     }
 
     func dismiss() {
@@ -240,10 +323,9 @@ final class HandController {
         probe = nil
         if let outside { NSEvent.removeMonitor(outside) }
         outside = nil
-        session?.cancel()
+        if let model = session, model.receipt == nil { model.cancel() }
         session = nil
-        selection?.orderOut(nil)
-        selection = nil
+        hideSelectors()
         panel?.orderOut(nil)
         panel = nil
         endDrag(animated: false)

@@ -46,18 +46,6 @@ final class HandSuite: SelfTestSuite {
         t.equal(region, CGRect(x: -410, y: 300, width: 310, height: 132), "reverse drag clips to the original window")
         t.check(HandLayout.area(from: point, to: point, within: box) == nil, "a click is never a screenshot")
         checkArea(t)
-        t.begin("hand.drafts")
-        t.check(HandPrompt(instruction: " ", context: "Hello") == nil, "no implicit model request")
-        guard let prompt = HandPrompt(instruction: "  Ответь  ", context: "Привет\n--help") else {
-            t.check(false, "draft accepts a visible quote"); return
-        }
-        let json = (try? JSONSerialization.jsonObject(with: prompt.data)) as? [String:String]
-        t.equal(json, ["instruction": "Ответь", "context": "Привет\n--help"], "only explicit fields enter the model")
-        t.check(!HandClaude.arguments.contains("Привет\n--help") && HandClaude.arguments.contains("--strict-mcp-config"),
-                "no message text in process arguments, no inherited MCP servers")
-        t.check(HandClaude.subscribed(Data(#"{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"team"}"#.utf8)),
-                "signed-in subscription allowed")
-        t.check(!HandClaude.subscribed(Data(#"{"loggedIn":true,"authMethod":"api_key"}"#.utf8)), "no API key fallback")
         t.begin("hand.access")
         for app in ["com.tinyspeck.slackmacgap", "com.apple.Safari", "com.unknown.Chat"] {
             t.check(!HandAccess.supportsInsertion(bundle: app, role: "AXTextArea"), "copy only in \(app)")
@@ -86,43 +74,79 @@ final class HandSuite: SelfTestSuite {
         t.check(recognized?.contains("15:00") == true, "local text recognition works without a real screenshot")
         t.begin("hand.card")
         guard let win else { return }
-        var sent = 0
+        let cover = WindowSample(pid: 3, layer: 0, bounds: CGRect(x: -480, y: 210, width: 28, height: 25),
+                                 owner: "Overlay", number: 42)
+        let crop = CGRect(x: -590, y: 645, width: 180, height: 80)
+        t.check(win.uncovered(crop, windows: [own, editor], ownPID: 1, primaryHeight: 900), "visible target only")
+        t.check(!win.uncovered(crop, windows: [cover, editor], ownPID: 1, primaryHeight: 900), "no hidden pixels")
+        let original = HandFrame(image, app: "Test")
+        let mask = HandMark(tool: .mask, start: CGPoint(x: 0.65, y: 0.95), end: CGPoint(x: 0.02, y: 0.05))
+        guard let flat = try? original.applying([mask]), let data = try? flat.png(),
+              let bitmap = NSBitmapImageRep(data: data), let pixel = bitmap.colorAt(x: 56, y: 24)?.usingColorSpace(.deviceRGB) else {
+            t.check(false, "mask PNG decodes"); return
+        }
+        t.check(pixel.redComponent == 0 && pixel.greenComponent == 0 && pixel.blueComponent == 0 && pixel.alphaComponent == 1,
+                "redaction is opaque in the actual PNG")
+        t.check(bitmap.pixelsWide == image.width && bitmap.pixelsHigh == image.height, "preserve original resolution")
+        let inbox = HandProject(id: "p", name: "Входящие"), design = HandProject(id: "d", name: "Design")
+        t.equal(HandSuggestions.project([design, inbox], for: "hello")?.id, inbox.id, "unrelated defaults to inbox")
+        t.equal(HandSuggestions.project([design, inbox], for: "my design")?.id, design.id, "local project hint")
+        let thread = HandThread(id: "t", title: "Review design", providerId: "codex", busy: false)
+        t.equal(HandSuggestions.thread([thread], for: "Review Design again")?.id, thread.id, "local thread hint")
+        t.check(HandSuggestions.thread([thread, thread], for: thread.title) == nil, "no ambiguous thread hint")
+        guard let endpoints = BridgeEndpoints(baseUrl: "http://127.0.0.1:4200/api/v1/plugins/domovoy/http") else {
+            t.check(false, "bridge base URL"); return
+        }
+        t.equal(endpoints.hand.path, "/api/v1/plugins/domovoy/http/v1/hand", "same authenticated route as BB")
+        let future = #"{"ok":true,"state":"future","projects":[{},{"id":"p","name":"Inbox"}]}"#
+        let tolerant = try? JSONDecoder().decode(HandReply.self, from: Data(future.utf8))
+        t.check(tolerant?.state == .open && tolerant?.projects?.map(\.id) == ["p"], "unknown states and corrupted rows")
+        let sonnet = HandModel(providerId: "claude-code", provider: "Claude", id: "quick", name: "Sonnet",
+                               efforts: ["medium", "high"], defaultEffort: "medium", isDefault: true)
+        let opus = HandModel(providerId: "claude-code", provider: "Claude", id: "deep", name: "Opus",
+                             efforts: ["high", "max"], defaultEffort: "high", isDefault: false)
+        let catalog = HandReply(ok: true, threads: [], models: [sonnet, opus])
+        var sent: [HandRequest] = []
         let card = HandSession(window: win, point: point, screen: g.screen, access: HandAccess(primaryHeight: 900),
-                               hit: HandHit(text: "Hello"), lang: .ru) { _ in
-            sent += 1
-            return "Привет!"
+                               hit: HandHit(), lang: .ru) { payload in
+            if payload.op == .projects { return HandReply(ok: true, projects: [inbox]) }
+            if payload.op == .catalog { return catalog }
+            sent.append(payload)
+            return HandReply(ok: true, threadId: "new", state: .working)
         }
+        card.route.reload()
+        for _ in 0..<50 where card.route.loading { await Task.yield() }
+        t.check(card.route.ready && !card.canStart, "no implicit task")
         card.instruction = "Переведи"
-        card.context = String(repeating: "👨‍👩‍👧‍👧", count: 2_000)
-        t.check(card.tooLong && !card.canGenerate, "show the encoded byte limit before submit")
-        card.context = "Hello"
-        t.equal(sent, 0, "selection and editing never call the model")
-        card.generate()
-        card.generate()
-        _ = await ClientTestKit.waitUntil(1) { card.phase == .result }
-        t.equal(sent, 1, "one submit even on double click")
-        t.equal(card.answer, "Привет!", "text returned for review")
+        card.context = String(repeating: "👨‍👩‍👧‍👧", count: 4_000)
+        t.check(card.tooLong && !card.canStart, "wire lengths match server")
+        card.context = ""
+        card.append(original)
+        card.editing = original.id
+        t.check(!card.canStart, "do not submit an unfinished edit")
+        card.save([mask])
+        card.append(HandFrame(image, app: "Calendar"))
+        t.equal(card.route.model?.id, "deep", "multi-frame model suggestion")
+        card.route.chooseModel(sonnet.key)
+        card.route.chooseEffort("high")
+        card.instruction = "Compare"
+        t.check(card.route.modelKey == sonnet.key && card.route.effort == "high", "manual choice persists")
+        card.allowed = { false }
+        card.start()
+        t.check(sent.isEmpty && card.phase == .ready, "do not send while presenting")
+        card.allowed = { true }
+        card.start()
+        card.start()
+        for _ in 0..<200 where card.phase == .sending { try? await Task.sleep(for: .milliseconds(10)) }
+        t.check(sent.count == 1 && sent.first?.images?.count == 2 && sent.first?.context == "", "one job with two images")
+        t.check(sent.first?.images?.first == data.base64EncodedString(), "only flattened data reaches BB")
+        t.check(card.frames.isEmpty && card.instruction.isEmpty && card.phase == .tracking, "clear draft after BB receipt")
         card.cancel()
-        t.check(card.answer.isEmpty && card.context.isEmpty, "discard private text on dismissal")
         let locked = HandSession(window: win, point: point, screen: g.screen, access: HandAccess(primaryHeight: 900),
-                                 hit: HandHit(text: "do not read", blocked: true, editable: true), lang: .ru)
+                                 hit: HandHit(text: "password", blocked: true, editable: true), lang: .ru)
         locked.instruction = "Переведи"
-        t.check(locked.context.isEmpty && !locked.editable && !locked.canGenerate, "protected field has no actions")
-        let task = HandSession(window: win, point: point, screen: g.screen, access: HandAccess(primaryHeight: 900),
-                               hit: HandHit(text: "hello"), lang: .en) { _ in
-            try? await Task.sleep(nanoseconds: 40_000_000)
-            return "late result"
-        }
-        task.instruction = "Translate"
-        task.allowed = { false }
-        task.generate()
-        t.check(task.phase == .ready, "recheck presentation policy before generation")
-        task.allowed = { true }
-        task.generate()
-        await Task.yield()
-        task.stop()
-        try? await Task.sleep(nanoseconds: 60_000_000)
-        t.check(task.phase == .ready && task.answer.isEmpty, "discard late result after stopping")
+        locked.append(original)
+        t.check(locked.context.isEmpty && !locked.editable && locked.frames.isEmpty && !locked.canStart, "secure controls")
     }
 
     /// Route real AppKit events within the self-test process. No system event posting or on-screen panels.

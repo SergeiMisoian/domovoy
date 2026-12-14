@@ -262,7 +262,7 @@ final class Store {
         case .patch(let p): apply(p)
         case .transient(let t): receive(t)
         case .hello(let hello): serverHello(rev: hello.rev)
-        case .bye, .pong, .unknown: break
+        case .bye, .pong, .handChanged, .unknown: break
         }
     }
 

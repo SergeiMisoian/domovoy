@@ -8,11 +8,14 @@
 // The bridge only talks to the `DomovoyModel` seam (src/contract/seams.ts). Usage meters reach the helper through the
 // model (`setUsage`), and `bb domovoy demo` may swap the model behind the seam (WP-7); the bridge does not care.
 import { timingSafeEqual } from 'node:crypto'
+import type { HandTasks } from '../hand/tasks.ts'
 import type { BbPluginApi } from '@get-bb/plugin-sdk'
 import type { DomovoyModel, Logger } from '../contract/seams.ts'
 import {
   Intent,
   MAX_INTENT_BYTES,
+  MAX_HAND_BYTES,
+  HandReply,
   ROUTES,
   TOKEN_HEADER,
   type Bye,
@@ -73,6 +76,7 @@ export interface HelperInfo {
 }
 
 export interface BridgeOptions {
+  hand?: HandTasks
   http: BbPluginApi['http']
   model: DomovoyModel
   /** The plugin's HTTP token (bb.sdk.plugins.token). */
@@ -132,6 +136,10 @@ export class Bridge {
       timers: this.timers,
       ...(options.patchIntervalMs === undefined ? {} : { patchIntervalMs: options.patchIntervalMs }),
     })
+  }
+
+  watchHand(events: BbPluginApi['events']): void {
+    this.options.hand?.connect(events, id => this.hub.handChanged(id))
   }
 
   register(): void {
@@ -209,6 +217,22 @@ export class Bridge {
       },
       { auth: 'token' },
     )
+
+    const hand = this.options.hand
+    if (hand) http.route('POST', ROUTES.hand, async (c) => {
+      if (!(await authorized(c.req.raw.headers))) return unauthorized(c)
+      const invalid = () => c.json({ ok: false, code: 'invalid' }, 400)
+      if (Number(c.req.header('content-length')) > MAX_HAND_BYTES) return invalid()
+      let body: unknown
+      try {
+        const raw = await c.req.text()
+        if (Buffer.byteLength(raw) > MAX_HAND_BYTES) return invalid()
+        body = JSON.parse(raw)
+      } catch { return invalid() }
+      c.header('Cache-Control', 'no-store')
+      const parsed = HandReply.safeParse(await hand.handle(body))
+      return c.json(parsed.success ? parsed.data : { ok: false, code: 'unavailable' })
+    }, { auth: 'token' })
 
     this.hub.register()
     this.subscribe()

@@ -20,6 +20,22 @@ struct HandWindow: Equatable, Sendable {
         guard let primary = NSScreen.screens.first else { return nil }
         return at(point, in: windows, ownPID: getpid(), primaryHeight: primary.frame.maxY)
     }
+
+    /// A window-only filter can reveal pixels behind a different window. Reject overlapping selections.
+    @MainActor static func clear(_ area: CGRect, on window: HandWindow) -> Bool {
+        guard let height = NSScreen.screens.first?.frame.maxY else { return false }
+        return window.uncovered(area, windows: WindowList.onScreen(), ownPID: getpid(), primaryHeight: height)
+    }
+
+    func uncovered(_ area: CGRect, windows: [WindowSample], ownPID: pid_t, primaryHeight: CGFloat) -> Bool {
+        guard frame.contains(area), !area.isEmpty else { return false }
+        let rect = WindowList.toCG(area, primaryHeight: primaryHeight)
+        guard let front = windows.first(where: {
+            $0.pid != ownPID && $0.layer >= 0 && $0.bounds.intersects(rect)
+        }) else { return false }
+        return front.pid == pid && front.number == number && front.layer == 0 &&
+            WindowList.toCG(front.bounds, primaryHeight: primaryHeight) == frame
+    }
 }
 
 enum HandLayout {

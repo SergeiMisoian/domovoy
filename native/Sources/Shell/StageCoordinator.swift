@@ -78,6 +78,11 @@ final class StageCoordinator {
         }
         stage.panel.onKey = { [weak hand] event in
             MainActor.assumeIsolated {
+                if event.keyCode == KeyRouter.Code.h, event.modifierFlags.intersection([.option, .shift, .command, .control]) == [.option, .shift],
+                   presenter.mode.isOpened {
+                    if !event.isARepeat { hand?.restoreLatest() }
+                    return true
+                }
                 if event.keyCode == KeyRouter.Code.h, KeyRouter.Modifiers(event.modifierFlags) == .option,
                    presenter.mode.isOpened {
                     if !event.isARepeat { hand?.openAtPointer() }
@@ -158,7 +163,7 @@ final class StageCoordinator {
         guard value != away else { return }
         away = value
         if value {
-            hand.dismiss()
+            hand.reset()
             requestedFocus = false
             viewport?.clear()
             viewport?.flushNow()
@@ -177,7 +182,7 @@ final class StageCoordinator {
     }
 
     func close() {
-        hand.dismiss()
+        hand.reset()
         mouse.setMonitoring(false)
         hotZone.hide()
         stage?.close()
@@ -186,7 +191,8 @@ final class StageCoordinator {
     /// Re-applies windows, monitors, hit-testing, key status and the viewport for the current state.
     func refresh() {
         guard let stage else { return }
-        if !hand.allowed { hand.dismiss() }
+        if !hand.connected { hand.reset() }
+        else if !hand.allowed { hand.dismiss() }
         if hand.tracking { return }
         if away {
             mouse.setMonitoring(false)

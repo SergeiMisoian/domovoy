@@ -2,6 +2,22 @@
   "contract": "domovoy.v1",
   "fixtures": [
     {
+      "name": "hand-requests",
+      "file": "hand-requests.json",
+      "schema": "HandRequest",
+      "many": true,
+      "count": 4,
+      "note": "explicit image submission and metadata"
+    },
+    {
+      "name": "hand-replies",
+      "file": "hand-replies.json",
+      "schema": "HandReply",
+      "many": true,
+      "count": 5,
+      "note": "catalog, accepted, ready, denied"
+    },
+    {
       "name": "snapshot-busy",
       "file": "snapshot-busy.json",
       "schema": "Snapshot",
@@ -102,7 +118,7 @@
       "file": "server-messages.json",
       "schema": "ServerMessage",
       "many": true,
-      "count": 5,
+      "count": 6,
       "note": "hello, bye, pong, failure with cue"
     },
     {
