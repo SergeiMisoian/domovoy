@@ -11,15 +11,16 @@
 // The grant and answer rules themselves live in WP-1's src/model/requests.ts (one source of truth with the
 // normalisation that produced the request the helper shows); this module adapts them to intent results.
 import type { AnswerValue, Decision, IntentErrorCode } from '../contract/v1.ts'
-import { approvalResolution, questionsOf, validateAnswers } from '../model/requests.ts'
+import { approvalResolution, questionForm, validateAnswers } from '../model/requests.ts'
 import type { PendingInteraction, Sdk } from '../shared/sdk-types.ts'
 
-export type Resolution = Parameters<Sdk['threads']['interactions']['resolve']>[0]['resolution']
+type Resolution = Parameters<Sdk['threads']['interactions']['resolve']>[0]['resolution']
+type FormValue = Parameters<Sdk['threads']['interactions']['respond']>[0]['value']
 
 export type Refusal = { ok: false; code: IntentErrorCode; message: string }
-export type Planned = { ok: true; resolution: Resolution }
+export type Planned = { ok: true; resolution: Resolution } | { ok: true; value: FormValue }
 
-/** What the stored interaction is, in contract terms. `form` = plugin / provider-defined (P0: open in bb). */
+/** What the stored interaction is, in contract terms. Unsupported forms open in bb. */
 export type StoredKind = 'approval' | 'plan' | 'question' | 'form'
 
 type Loose = Record<string, unknown>
@@ -28,9 +29,8 @@ const obj = (value: unknown): Loose | null =>
 
 export function storedKind(interaction: PendingInteraction): StoredKind {
   const payload = obj(interaction.payload) ?? {}
-  if (payload.kind === 'user_question') return questionsOf(payload).length > 0 ? 'question' : 'form'
   if (payload.kind === 'approval') return obj(payload.subject)?.kind === 'plan' ? 'plan' : 'approval'
-  return 'form'
+  return questionForm(interaction) === null ? 'form' : 'question'
 }
 
 /** Guard 1: still pending and not expired (SPEC §5.4 «Запрос уже решён в bb» / «Запрос истёк»). */
@@ -51,13 +51,17 @@ export function decisionResolution(interaction: PendingInteraction, decision: De
 
 /** Guard 3: answers validated against the stored questions; free text trimmed, empty free text dropped. */
 export function answerResolution(interaction: PendingInteraction, answers: Readonly<Record<string, AnswerValue>>): Planned | Refusal {
-  const payload = obj(interaction.payload) ?? {}
-  if (payload.kind !== 'user_question') return { ok: false, code: 'invalid', message: 'this request is not a question' }
-  const questions = questionsOf(payload)
-  const clean: Record<string, { selected: string[]; freeText?: string }> = {}
+  if (interaction.payload.kind === 'approval') return { ok: false, code: 'invalid', message: 'this request is not a question' }
+  const form = questionForm(interaction)
+  if (form === null) return { ok: false, code: 'unsupported', message: 'open this request in bb' }
+  const { questions } = form
+  const clean: Record<string, { selected: string[]; freeText?: string }> = Object.create(null)
   for (const [id, value] of Object.entries(answers)) {
     const selected = [...new Set(value.selected)]
     const freeText = value.freeText?.trim() ?? ''
+    if (form.source === 'codex' && selected.length > 0 && freeText !== '') {
+      return { ok: false, code: 'invalid', message: `question ${id} takes either a choice or free text` }
+    }
     clean[id] = freeText === '' ? { selected } : { selected, freeText }
   }
   const problem = validateAnswers(questions, clean)
@@ -68,5 +72,6 @@ export function answerResolution(interaction: PendingInteraction, answers: Reado
     const answer = clean[q.id]
     if (answer !== undefined && (answer.selected.length > 0 || answer.freeText !== undefined)) out[q.id] = answer
   }
+  if (form.source === 'codex') return { ok: true, value: { answers: out } }
   return { ok: true, resolution: { kind: 'user_answer', answers: out } }
 }

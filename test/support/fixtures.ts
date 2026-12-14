@@ -88,6 +88,8 @@ const base = {
 
 const grant = { fileSystem: { read: ['/repo'], write: ['/repo/src'] }, network: { enabled: true } }
 
+type PluginForm = Extract<PendingInteraction, { origin: { kind: 'plugin' } }>
+
 export const interactions = {
   command: (id = 'int_cmd', threadId = 'thr_a'): PendingInteraction =>
     ({
@@ -178,9 +180,18 @@ export const interactions = {
         ],
       },
     }) as unknown as PendingInteraction,
+  codexQuestion: (id = 'int_async', threadId = 'thr_a'): PluginForm => ({
+    ...interactions.pluginForm(id, threadId),
+    origin: { kind: 'plugin', pluginId: 'provider-codex', rendererId: 'async-question' },
+    payload: {
+      kind: 'plugin',
+      title: 'Что видно под островком?',
+      data: { questions: [{ title: 'Что видно под островком?', options: ['3 кнопки', 'Ответить', 'Ничего'] }] },
+    },
+  }),
   providerRequest: (id = 'int_other', threadId = 'thr_a'): PendingInteraction =>
     ({ ...base, id, threadId, payload: { kind: 'codex/elicitation', title: 'Fill the form', data: {} } }) as unknown as PendingInteraction,
-  pluginForm: (id = 'int_plugin', threadId = 'thr_a'): PendingInteraction =>
+  pluginForm: (id = 'int_plugin', threadId = 'thr_a'): PluginForm =>
     ({
       id,
       threadId,
@@ -193,7 +204,7 @@ export const interactions = {
       resolvedAt: null,
       origin: { kind: 'plugin', pluginId: 'forms', rendererId: 'form' },
       payload: { kind: 'plugin', title: 'Pick a date', data: {} },
-    }) as unknown as PendingInteraction,
+    }),
 }
 
 export function itemEvent(
@@ -305,6 +316,10 @@ export function fakeSdk(initial: { rows?: ListRow[]; interactions?: PendingInter
         },
         resolve: async (args: unknown) => {
           record('threads.interactions.resolve', args)
+          return {}
+        },
+        respond: async (args: unknown) => {
+          record('threads.interactions.respond', args)
           return {}
         },
       },

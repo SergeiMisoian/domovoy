@@ -700,6 +700,7 @@ All actions are typed **intents** (§10.6), sent `POST /v1/intent`. The plugin p
 | Deny | `n`, «Отклонить» | `resolve … {decision:"deny"}` | — | «Отклонено» |
 | Deny with a reason | `⇧N` → type → `↩` | `deny`, then `threads.send({threadId, mode:"auto", input:[{type:"text", text, mentions:[]}]})` [A: per provider] | — | «Отклонено, причина отправлена» |
 | Answer a question | `1`–`9`, `↩`, free text | `resolve … {kind:"user_answer", answers:{[q.id]:{selected:[value…], freeText?}}}` | 1.5 s unsend (helper-held) | «Ответ отправлен» |
+| Answer a Codex async question | Same question controls | `threads.interactions.respond({threadId, interactionId, value:{answers}})` with the provider's one-based `question-N` and `option-N` identifiers | Same 1.5 s unsend | «Ответ отправлен» |
 | Approve a plan | `y`, «Утвердить план» | `resolve … allow_once` | — | «План утверждён» |
 | Revise a plan | `⇧N`/`n` → type → `↩` | `deny` («Продолжить планирование»), then `threads.send(mode:"auto")`. The card says both happen. | — | «План отклонён, комментарий отправлен» |
 | Keep planning (no note) | `n` on a plan with an empty field, then `↩` | `deny` | — | «Продолжить планирование» |
@@ -977,7 +978,10 @@ root's.
 - **Multi-question:** dots in the header («Вопрос 2 из 3»). `↩` moves to the next question, and the last step is
   «Ответить на всё ↩». `required` questions block submission with «Нужен ответ».
 - **Footer:** «n Позже» on the left; «o Открыть в bb» on the right.
-- **Generic fallback:** a plugin-defined `kind:"plugin"` or provider `<ns>/<name>` request (including MCP forms) shows the
+- **Codex:** the `provider-codex` plugin's `async-question` renderer supplies required single-choice questions with
+  optional suggestions and a free-text alternative. Only complete, supported forms use this card and the same alert
+  rules as ordinary questions. Recheck the renderer, questions and options on the stored interaction before answering.
+- **Generic fallback:** other plugin-defined `kind:"plugin"` or provider `<ns>/<name>` requests (including MCP forms) show the
   generic card in P0.
 
 **Approval** (P0; the diff viewer is P1):
@@ -1586,7 +1590,7 @@ bb.app ─ bb server (Electron-as-node) ─ plugin "domovoy" (TS, server entry; 
 | `requests` | `bb.sdk.threads.interactions.list({threadId})` for rows with `hasPendingInteraction` at sweep time; `interaction.pending` delivers live ones; `interactions.get({threadId, interactionId})` before every resolve |
 | `detail` | `threads.events.list({threadId, order:"desc", limit:6, types:["item/started","item/completed"]})`; `threads.context({threadId})`; `threads.experimental_backgroundTasks.list({threadId})`; `threads.get({threadId})` (failedTurn) |
 | `result` | `lastAssistantText` from events; fallback `threads.output({threadId})` |
-| `actions` | `threads.interactions.resolve`, `threads.interactions.respond` (P1 forms), `threads.interactions.cancel` (P1), `threads.send`, `threads.stop`, `threads.retry({threadId, sendAt?})`, `threads.markRead`, `threads.markUnread`, `threads.archive` (→ `{ok, archivedThreadIds}`), `threads.unarchive`, `threads.experimental_listCascade({threadIds, action:"archive"})`, `threads.open({threadId, file:null})` |
+| `actions` | `threads.interactions.resolve`, `threads.interactions.respond` (Codex async questions, P1 forms), `threads.interactions.cancel` (P1), `threads.send`, `threads.stop`, `threads.retry({threadId, sendAt?})`, `threads.markRead`, `threads.markUnread`, `threads.archive` (→ `{ok, archivedThreadIds}`), `threads.unarchive`, `threads.experimental_listCascade({threadIds, action:"archive"})`, `threads.open({threadId, file:null})` |
 | `usage` | `bb.sdk.plugins.callRpc({pluginId:"provider-usage-local", method:"getUsage", input:{force:false, machineIds:null, providerIds:[], maxAgeMs:600000}, outputSchema})` |
 | `bridge` | `bb.http.route("GET", "/v1/snapshot", h, {auth:"token"})`, `bb.http.route("POST", "/v1/intent", h, {auth:"token"})`, `bb.http.route("GET", "/v1/health", h, {auth:"token"})`, `bb.http.experimental_websocket("/v1/stream", factory, {auth:"token"})`; base URL from `bb.server.loopbackBaseUrl`, read inside the service |
 | `helper` | `bb.background.service("helper", {start(signal)})`; `bb.storage.experimental_directory()`; `(await bb.sdk.plugins.token({pluginId: bb.pluginId})).token`; `bb.status.needsConfiguration(msg)` |

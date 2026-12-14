@@ -21,7 +21,7 @@ before(async () => {
       makeRow('thr_run', { title: 'feat: Notch bridge', displayStatus: 'active', updatedAt: t - 60_000, statusChangedAt: t - 120_000, latestAttentionAt: t - 60_000, lastReadAt: t }),
       makeRow('thr_ask', { title: 'Нужен ответ', hasPendingInteraction: true, updatedAt: t - 60_000, latestAttentionAt: t - 60_000, lastReadAt: t }),
     ],
-    interactions: [interactions.question('int_q', 'thr_ask')],
+    interactions: [interactions.question('int_q', 'thr_ask'), interactions.codexQuestion('int_async', 'thr_ask')],
   })
   const sdk = fake.sdk as unknown as Record<string, unknown>
   sdk.subscribe = () => () => undefined
@@ -63,6 +63,28 @@ describe('default export (real model)', () => {
     })
     const again = await post({ type: 'answer', requestId: 'int_q', answers: { q1: { selected: ['prod'] } } })
     assert.equal(!again.ok && again.code, 'already_resolved', 'no double resolve (P0-32)')
+  })
+
+  it('shows all three Codex choices and sends the clicked option to the provider exactly once', async () => {
+    const snapshot = async () => Snapshot.parse(await (await host.harness.behavior.fetchHttp('GET', '/v1/snapshot', auth)).json())
+    await until(async () => (await snapshot()).requests.some((r) => r.id === 'int_async'), 6_000, 'pending Codex question')
+    const request = (await snapshot()).requests.find((r) => r.id === 'int_async')
+    assert.equal(request?.kind, 'question')
+    const [question] = request.question.questions
+    assert.ok(question)
+    assert.equal(question.prompt, 'Что видно под островком?')
+    assert.equal(question.multiSelect, false)
+    assert.equal(question.allowFreeText, true)
+    assert.deepEqual(question.options.map((o) => o.label), ['3 кнопки', 'Ответить', 'Ничего'])
+    const answers = { [question.id]: { selected: [question.options[1]?.value] } }
+    const body = JSON.stringify({ type: 'answer', requestId: request.id, answers })
+    const click = async () => IntentResult.parse(await (await host.harness.behavior.fetchHttp('POST', '/v1/intent', { ...auth, body })).json())
+    assert.deepEqual(await click(), { ok: true, flash: 'ok.answered' })
+    const again = await click()
+    assert.equal(!again.ok && again.code, 'already_resolved')
+    assert.deepEqual(callsTo(fake.state, 'threads.interactions.respond'), [{
+      threadId: 'thr_ask', interactionId: 'int_async', value: { answers: { 'question-1': { selected: ['option-2'] } } },
+    }])
   })
 
   it('the installed entry point can show a demo and return to the primary model', async () => {

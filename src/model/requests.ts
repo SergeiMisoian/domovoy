@@ -1,6 +1,7 @@
 // Requests (attention): bb PendingInteraction → contract `Request` (SPEC §6.7, §10.4, §10.6), with danger detection
 // (§5.5, danger.ts). Also the v1-native resolution helpers the intents need (§5.4, §10.7): approval grants rebuilt from
 // the STORED interaction and answer validation against the stored questions. Pure. Owned by WP-1.
+import { z } from 'zod'
 import type { AnswerValue, Approval, CommandAction, Decision, FileChange, ProjectRef, Question, Request, Title } from '../contract/v1.ts'
 import type { PendingInteraction, Sdk } from '../shared/sdk-types.ts'
 import { commandDanger, toolDanger } from './danger.ts'
@@ -79,11 +80,8 @@ export function normaliseRequest(pi: PendingInteraction, ctx: RequestContext): R
     model: ctx.model,
   }
   const kind = str(payload.kind) ?? ''
-  if (kind === 'user_question') {
-    const questions = questionsOf(payload)
-    if (questions.length === 0) return { ...base, kind: 'form', form: { title: ctx.title.text.slice(0, 500) } }
-    return { ...base, kind: 'question', question: { questions: questions.slice(0, 20) } }
-  }
+  const form = questionForm(pi)
+  if (form !== null) return { ...base, kind: 'question', question: { questions: form.questions.slice(0, 20) } }
   if (kind === 'approval') {
     const subject = obj(payload.subject) ?? {}
     const decisions = decisionsOf(payload)
@@ -148,8 +146,40 @@ export function normaliseRequest(pi: PendingInteraction, ctx: RequestContext): R
         return { ...base, kind: 'form', form: { title: clip(ctx.title.text, 500) } }
     }
   }
-  // provider-defined "<ns>/<name>" requests and plugin forms (bb.ui.requestInput): answered in bb in P0
+  // Unknown plugin forms and provider-defined requests stay in bb.
   return { ...base, kind: 'form', form: { title: clip(oneLine(str(payload.title) ?? ctx.title.text), 500) } }
+}
+
+// Codex request_user_input_async is a plugin form. Its renderer assigns one-based ids
+// by position. Reject the entire form if it cannot be represented losslessly in v1.
+const codexQuestions = z.strictObject({
+  questions: z.array(z.strictObject({
+    title: z.string().max(64_000).regex(/\S/),
+    options: z.array(z.string().max(500).regex(/\S/)).min(1).max(50).nullish(),
+  })).min(1).max(20),
+})
+
+/** Both the snapshot and the re-read before submission must recognise the same forms. */
+export function questionForm(pi: PendingInteraction): { source: 'native' | 'codex'; questions: Question[] } | null {
+  if (pi.payload.kind === 'user_question') {
+    const questions = questionsOf(pi.payload)
+    return questions.length > 0 ? { source: 'native', questions } : null
+  }
+  const { origin, payload } = pi
+  if (payload.kind !== 'plugin' || origin?.kind !== 'plugin' ||
+      origin.pluginId !== 'provider-codex' || origin.rendererId !== 'async-question') return null
+  const parsed = codexQuestions.safeParse(payload.data)
+  if (!parsed.success) return null
+  const questions = parsed.data.questions.map(({ title, options }, i) => ({
+    id: `question-${i + 1}`,
+    prompt: title,
+    shortLabel: null,
+    multiSelect: false,
+    allowFreeText: true,
+    required: true,
+    options: (options ?? []).map((label, j) => ({ value: `option-${j + 1}`, label, description: null })),
+  }))
+  return { source: 'codex', questions }
 }
 
 export function questionsOf(payload: Loose): Question[] {

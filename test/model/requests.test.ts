@@ -110,7 +110,23 @@ describe('normaliseRequest', () => {
     if (r.kind === 'plan') assert.deepEqual(r.plan, { markdown: '# Plan\n\n1. Read\n2. Write', steps: 2, path: null })
   })
 
-  it('provider-defined and plugin requests become the generic form', () => {
+  it('keeps unrelated, malformed or oversized Codex-like forms in bb without dropping questions or options', () => {
+    const question = interactions.codexQuestion()
+    for (const origin of [{ ...question.origin, pluginId: 'other' }, { ...question.origin, rendererId: 'other' }]) {
+      assert.equal(norm({ ...question, origin }).kind, 'form')
+    }
+    const valid = { title: 'Which one?', options: ['A', 'B'] }
+    for (const questions of [
+      [], [valid, { title: ' ' }], [{ title: 'Why?', options: ['A', ''] }],
+      [{ ...valid, multiSelect: true }], Array(21).fill(valid),
+      [{ ...valid, options: Array(51).fill('A') }], [{ ...valid, options: ['A'.repeat(501)] }],
+    ]) {
+      question.payload.data = { questions }
+      assert.equal(norm(question).kind, 'form')
+    }
+  })
+
+  it('other provider-defined and plugin requests become the generic form', () => {
     const provider = norm(interactions.providerRequest())
     assert.deepEqual(provider.kind === 'form' && provider.form, { title: 'Fill the form' })
     const plugin = norm(interactions.pluginForm())

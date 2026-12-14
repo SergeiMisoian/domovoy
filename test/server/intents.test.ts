@@ -135,6 +135,57 @@ describe('guards (P0-32 answer races)', () => {
 })
 
 describe('answer', () => {
+  it('validates all Codex questions, including text-only questions, before responding', async () => {
+    const pi = interactions.codexQuestion()
+    pi.payload.data = { questions: [{ title: 'Pick', options: ['A', 'B'] }, { title: 'Why?', options: null }, { title: 'When?' }] }
+    const t = await setup({ interactions: [pi], known: [request(pi.id, pi.threadId, 'question')] })
+    const answer = (answers: Record<string, AnswerValue>) => t.run({ type: 'answer', requestId: pi.id, answers })
+    const choice = { 'question-1': { selected: ['option-1'] } }
+    const text = { 'question-2': { selected: [], freeText: '  Reason  ' }, 'question-3': { selected: [], freeText: 'Today' } }
+    for (const answers of [
+      choice, text, { ...choice, ...text, 'question-4': { selected: [] } },
+      { ...text, 'question-1': { selected: ['A'] } },
+      { ...text, 'question-1': { selected: ['option-1', 'option-2'] } },
+      { ...text, 'question-1': { selected: ['option-1'], freeText: 'B' } },
+      { ...choice, ...text, 'question-2': { selected: ['option-1'] } },
+    ]) {
+      const result = await answer(answers)
+      assert.equal(!result.ok && result.code, 'invalid')
+    }
+    assert.equal(callsTo(t.fake.state, 'threads.interactions.respond').length, 0)
+    assert.deepEqual(await answer({ ...choice, ...text }), { ok: true, flash: 'ok.answered' })
+    assert.deepEqual(callsTo(t.fake.state, 'threads.interactions.respond'), [{
+      threadId: pi.threadId, interactionId: pi.id,
+      value: { answers: { ...choice, ...text, 'question-2': { selected: [], freeText: 'Reason' } } },
+    }])
+    assert.equal(callsTo(t.fake.state, 'threads.interactions.resolve').length, 0)
+    assert.equal(callsTo(t.fake.state, 'threads.send').length, 0)
+  })
+
+  it('re-checks the stored form and refuses a different renderer even when the model saw a question', async () => {
+    const pi = interactions.codexQuestion()
+    pi.origin.rendererId = 'other'
+    const t = await setup({ interactions: [pi], known: [request(pi.id, pi.threadId, 'question')] })
+    const result = await t.run({ type: 'answer', requestId: pi.id, answers: { 'question-1': { selected: ['option-2'] } } })
+    assert.equal(!result.ok && result.code, 'unsupported')
+    assert.equal(callsTo(t.fake.state, 'threads.interactions.respond').length, 0)
+    assert.equal(callsTo(t.fake.state, 'threads.interactions.resolve').length, 0)
+  })
+
+  it('allows retry after a failed Codex submission', async () => {
+    const pi = interactions.codexQuestion()
+    const t = await setup({ interactions: [pi], known: [request(pi.id, pi.threadId, 'question')] })
+    const send = () => t.run({ type: 'answer', requestId: pi.id, answers: { 'question-1': { selected: ['option-2'] } } })
+    const { interactions: sdk } = t.fake.sdk.threads
+    const respond = sdk.respond
+    sdk.respond = async () => { throw new Error('fetch failed') }
+    const first = await send()
+    assert.equal(!first.ok && first.code, 'offline')
+    sdk.respond = respond
+    assert.deepEqual(await send(), { ok: true, flash: 'ok.answered' })
+    assert.deepEqual(t.model.seen.touched, [pi.threadId])
+  })
+
   it('validates against the stored questions and resolves user_answer', async () => {
     const t = await setup({ interactions: [interactions.question()], known: [request('int_q', 'thr_a', 'question')] })
     const bad: Array<Record<string, AnswerValue>> = [

@@ -16,7 +16,7 @@ import type { AnswerValue, FlashKey, Intent, IntentErrorCode, IntentResult } fro
 import { realTimers, withTimeout, type Timers } from '../shared/schedule.ts'
 import type { ListRow, PendingInteraction, Sdk } from '../shared/sdk-types.ts'
 import type { RequestMemory } from './requests.ts'
-import { answerResolution, checkPending, decisionResolution, storedKind, type Refusal, type Resolution } from './resolve.ts'
+import { answerResolution, checkPending, decisionResolution, storedKind, type Planned, type Refusal } from './resolve.ts'
 import { hhmm, type SessionStore } from './session.ts'
 import type { UndoLedger } from './undo.ts'
 
@@ -238,9 +238,14 @@ export class IntentExecutor {
     return { threadId: known.threadId, interaction }
   }
 
-  private async resolve(threadId: string, interactionId: string, resolution: Resolution): Promise<IntentResult | null> {
+  private async submit(threadId: string, interactionId: string, plan: Planned): Promise<IntentResult | null> {
+    const { interactions } = this.deps.sdk.threads
     try {
-      await this.call(this.deps.sdk.threads.interactions.resolve({ threadId, interactionId, resolution }), 'interactions.resolve')
+      if ('value' in plan) {
+        await this.call(interactions.respond({ threadId, interactionId, value: plan.value }), 'interactions.respond')
+      } else {
+        await this.call(interactions.resolve({ threadId, interactionId, resolution: plan.resolution }), 'interactions.resolve')
+      }
     } catch (error) {
       return sdkFailure(error, true)
     }
@@ -258,7 +263,7 @@ export class IntentExecutor {
     if (kind === 'form') return fail('unsupported', 'open this request in bb')
     const planned = decisionResolution(found.interaction, decision)
     if (!planned.ok) return refused(planned)
-    const failed = await this.resolve(found.threadId, requestId, planned.resolution)
+    const failed = await this.submit(found.threadId, requestId, planned)
     if (failed !== null) return failed
     if (kind === 'plan') return ok(decision === 'deny' ? 'ok.keepPlanning' : 'ok.planApproved')
     return ok(decision === 'allow_once' ? 'ok.allowed' : decision === 'allow_for_session' ? 'ok.session' : 'ok.denied')
@@ -272,7 +277,7 @@ export class IntentExecutor {
     if (revise && kind !== 'plan') return fail('invalid', 'this request is not a plan')
     const planned = decisionResolution(found.interaction, 'deny')
     if (!planned.ok) return refused(planned)
-    const failed = await this.resolve(found.threadId, requestId, planned.resolution)
+    const failed = await this.submit(found.threadId, requestId, planned)
     if (failed !== null) return failed
     try {
       const sent = await this.call(
@@ -293,11 +298,9 @@ export class IntentExecutor {
   private async answer(requestId: string, answers: Readonly<Record<string, AnswerValue>>): Promise<IntentResult> {
     const found = await this.stored(requestId)
     if ('ok' in found) return found
-    const kind = storedKind(found.interaction)
-    if (kind === 'form') return fail('unsupported', 'open this request in bb')
     const planned = answerResolution(found.interaction, answers)
     if (!planned.ok) return refused(planned)
-    const failed = await this.resolve(found.threadId, requestId, planned.resolution)
+    const failed = await this.submit(found.threadId, requestId, planned)
     return failed ?? ok('ok.answered')
   }
 
