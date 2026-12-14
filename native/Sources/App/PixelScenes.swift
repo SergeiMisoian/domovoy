@@ -88,6 +88,8 @@ extension Renderer {
             sample("idle", []), sample("one", [.working]), sample("two", [.working, .working]),
             sample("question", [.working, .request]), sample("failure", [.failed, .request]),
             sample("ready", [.failed, .done]), sample("three", Array(mixed.prefix(3))), sample("four", mixed),
+            sample("error", [.working, .failed]), sample("error-shake", [.working, .failed], elapsed: 0.08),
+            sample("complete", [.working, .done]), sample("complete-drawing", [.working, .done], elapsed: 0.16),
             sample("many", Array(repeating: .working, count: 60)), sample("peek", mixed, peek: true),
             sample("crouch", mixed, elapsed: 0.03), sample("jump", mixed, elapsed: 0.22),
             sample("land", mixed, elapsed: 0.4), sample("quiet", mixed, elapsed: 0.22, quiet: true),

@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// A one-point grid like PixelHero. Fixed-size art never scales with the width of a row.
-private struct PixelArt: View {
+struct PixelArt: View {
     let rows: [String]
     let ink: [Character: Color]
+    var width: CGFloat { CGFloat(rows.first?.count ?? 0) }
 
     var body: some View {
         Canvas { context, _ in
@@ -14,7 +15,7 @@ private struct PixelArt: View {
                 }
             }
         }
-        .frame(width: CGFloat(rows.first?.count ?? 0), height: CGFloat(rows.count))
+        .frame(width: width, height: CGFloat(rows.count))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

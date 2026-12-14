@@ -319,6 +319,9 @@ final class Presenter {
     private(set) var pointedID: String?
     private var alertStart: Date?
     private var resultStart: Date?
+    @ObservationIgnored private var previousBadge: ThreadStrip.Status?
+    private(set) var badgeStart: Date?
+
     var heroJump: HeroJump {
         guard motionAllowed else { return .rest }
         if let alertStart { return .repeating(alertStart) }
@@ -1033,8 +1036,23 @@ final class Presenter {
         }
     }
 
+    var badgeMotionAllowed: Bool {
+        motionAllowed && (store.settings.signals == .all || hasActiveAlert)
+    }
+
     private func noteAttention() {
         guard store.hasSnapshot else { return }
+        // One entrance per change of symbol, even when snapshots repeat or the view is remounted.
+        let badge = store.knownSignal.primaryStatus
+        if badge != previousBadge {
+            previousBadge = badge
+            switch badge {
+            case .request: badgeStart = clock.now
+            case .failed, .done: badgeStart = badgeMotionAllowed ? clock.now : nil
+            case .working, nil: badgeStart = nil
+            }
+        }
+
         // Keep the same rhythm across repeated patches, extra alerts and the handoff from yellow to red.
         // On mute or when the panel covers the hero the view drops its timeline. No loop timer is retained.
         if hasActiveAlert {

@@ -14,6 +14,7 @@ final class PixelSuite: ClientSuite {
         navigation(t, busy)
         pixels(t, busy)
         workDots(t, busy)
+        statusBadge(t, busy)
         openSurfaces(t, busy)
     }
 
@@ -148,6 +149,7 @@ final class PixelSuite: ClientSuite {
         let patch = Patch(rev: base.rev + 1, ops: question.families.map(PatchOp.family) + [.requests(question.requests)])
         let start = clock.now
         t.check(store.apply(patch) && p.heroJump == .repeating(start), "question starts on patch")
+        t.equal(p.badgeStart, start, "question starts its own rhythm")
         for cycle in [0, 1, 4, 120] {
             clock.advance(by: start.addingTimeInterval(Double(cycle) * Tokens.Pixel.jumpPeriod + 0.22).timeIntervalSince(clock.now))
             t.equal(PixelHero.Pose.sample(p.heroJump.elapsed(at: clock.now), headroom: 7).lift, 7,
@@ -156,15 +158,27 @@ final class PixelSuite: ClientSuite {
         }
         store.replace(mixed)
         t.equal(p.heroJump, .repeating(start), "additional failure joins active loop")
+        t.equal(p.badgeStart, start, "failure behind question does not restart it")
         clock.advance(2)
         var ready = Renderer.pixelScene(busy, [.failed, .done])
         store.replace(ready)
         t.equal(p.heroJump, .repeating(start), "answer leaves the failure bouncing")
+        let shake = clock.now
+        t.equal(p.badgeStart, shake, "answer reveals failure")
+        clock.advance(1)
+        store.replace(ready)
+        t.equal(p.badgeStart, shake, "same failure does not shake again")
         ready.families[0].lane = .idle
         ready.families[0].state = .idle
         store.replace(ready)
         t.check(p.heroJump == .rest && clock.pending == 0, "last alert cleared, no deferred success")
+        let drawing = clock.now
+        t.equal(p.badgeStart, drawing, "check appears independently of the hero")
+        clock.advance(1)
+        store.replace(ready)
+        t.equal(p.badgeStart, drawing, "same result does not redraw")
         store.replace(base)
+        t.equal(p.badgeStart, nil, "work restores the original dots")
         store.replace(ready)
         t.equal(p.heroJump, .rest, "previously consumed result stays silent")
         ready.families[1].since = InstantFormat.string(clock.now)
@@ -202,6 +216,7 @@ final class PixelSuite: ClientSuite {
             clock.advance(1)
             store.replace(s)
             t.equal(p.heroJump, .rest, "guard \(i) suspends animation")
+            t.check(!p.badgeMotionAllowed, "guard \(i) suspends badge motion")
             p.accessibility = StageAccessibility()
             p.setAway(false)
             p.forceCollapse()
@@ -218,13 +233,16 @@ final class PixelSuite: ClientSuite {
         silent.state.settings.signals = .off
         store.replace(silent)
         t.equal(p.heroJump, .rest, "signals off")
+        t.check(!p.badgeMotionAllowed, "signals off keeps the question still")
         var questionsOnly = Renderer.pixelScene(busy, [.failed, .done])
         questionsOnly.state.settings.signals = .questions
         store.replace(questionsOnly)
         t.equal(p.heroJump, .rest, "questions only suppresses failure and success")
+        t.check(!p.badgeMotionAllowed && p.badgeStart == nil, "questions only keeps failure still")
         questionsOnly.requests = question.requests
         store.replace(questionsOnly)
         t.equal(p.heroJump, .repeating(clock.now), "questions only includes pending questions")
+        t.check(p.badgeMotionAllowed, "questions only allows the hop")
         store.replace(base)
         var hoisted = base
         if let child = busy.requests.first(where: { $0.isHoisted }) {
@@ -371,8 +389,8 @@ final class PixelSuite: ClientSuite {
     private static func workDots(_ t: SelfTest.Run, _ busy: Snapshot) {
         t.begin("PX-03 work dots")
         let g = StageGeometry.thisMac
-        let mixed = Renderer.pixelScene(busy, [.working, .request, .failed, .done])
-        let waiting = Renderer.pixelScene(busy, [.request, .failed, .done])
+        let work = Renderer.pixelScene(busy, [.working, .working])
+        let waiting = Renderer.pixelScene(busy, [])
         for scale: CGFloat in [1, 2] {
             // The approved right pad starts 83 pt from centre. Each square is 4 pt with a 3 pt gap.
             func samples(_ snapshot: Snapshot, at seconds: TimeInterval? = nil, reduced: Bool = false) -> [Int] {
@@ -403,21 +421,70 @@ final class PixelSuite: ClientSuite {
                 }
             }
             t.equal(samples(waiting), [0, 0, 0], "no working strips, no dots")
-            t.equal(samples(mixed, at: 0.6, reduced: true), [255, 255, 255], "three steady dots with reduced motion")
+            t.equal(samples(work, at: 0.6, reduced: true), [255, 255, 255], "three steady dots with reduced motion")
             for (step, seconds) in [0.0, 0.6, 1.2, 1.8].enumerated() {
-                let values = samples(mixed, at: seconds)
+                let values = samples(work, at: seconds)
                 t.check(values.count == 3 && values[step % 3] == 255 && values.filter { (90...125).contains($0) }.count == 2,
                         "one highlight travels left to right at \(seconds)s, \(scale)×", "\(values)")
             }
         }
-        let signal = Store(snapshot: mixed).signal
+        let signal = Store(snapshot: work).signal
         for x: CGFloat in [90, 97, 104] {
             t.equal(CompactZone.hover(at: CGPoint(x: g.stageCx + x, y: 15), geometry: g, signal: signal),
                     .hero, "dots keep the original panel target")
         }
     }
 
-    /// Check that the work indicator does not introduce green or gold badges.
+    private static func statusBadge(_ t: SelfTest.Run, _ busy: Snapshot) {
+        t.begin("PX-03/04 right status")
+        let question = Renderer.pixelScene(busy, [.working, .done, .failed, .request])
+        let failure = Renderer.pixelScene(busy, [.working, .done, .failed])
+        let done = Renderer.pixelScene(busy, [.working, .done])
+        // Bounds of the neon face only, in points inside the approved pad. Exclude the strip below it.
+        func face(_ snapshot: Snapshot, _ status: ThreadStrip.Status, at seconds: TimeInterval,
+                  reduced: Bool = false, offline: Bool = false) -> CGRect {
+            let v = Renderer.Variant(slug: "badge", mode: .ears, offline: offline,
+                                     accessibility: StageAccessibility(reduceMotion: reduced), elapsed: seconds)
+            guard let image = Renderer.render(snapshot: snapshot, geometry: .thisMac, variant: v, caption: "", scale: 2)
+            else { return .zero }
+            let pixels = NSBitmapImageRep(cgImage: image)
+            var bounds = CGRect.null
+            for y in 0..<29 {
+                for x in 0..<28 {
+                    guard let c = pixels.colorAt(x: image.width / 2 + (83 + x) * 2, y: y * 2) else { continue }
+                    let (r, g, b) = (c.redComponent, c.greenComponent, c.blueComponent)
+                    switch status {
+                    case .request where r > 0.95 && g > 0.9 && b < 0.1,
+                         .failed where r > 0.95 && g < 0.45 && b < 0.4,
+                         .done where r < 0.25 && g > 0.95 && b < 0.6:
+                        bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
+                    default: continue
+                    }
+                }
+            }
+            return bounds
+        }
+        let bubble = CGRect(x: 4, y: 7, width: 20, height: 19)
+        let triangle = CGRect(x: 3, y: 6, width: 22, height: 17)
+        let check = CGRect(x: 3, y: 6, width: 21, height: 17)
+        for second in [0.26, 1.76] {
+            t.equal(face(question, .request, at: second), bubble.offsetBy(dx: 0, dy: -4), "question repeats above all other signals")
+        }
+        t.equal(face(failure, .failed, at: 0.08), triangle.offsetBy(dx: -2, dy: 0), "failure shakes ahead of done")
+        t.equal(face(failure, .failed, at: 0.28), triangle.offsetBy(dx: -1, dy: 0), "second shake is smaller")
+        t.equal(face(failure, .failed, at: 0.35), triangle.offsetBy(dx: 1, dy: 0), "second shake returns")
+        t.equal(face(failure, .failed, at: 0.4), triangle, "failure settles back to centre")
+        t.equal(face(failure, .failed, at: 1.08), triangle, "failure stays still afterwards")
+        let partial = face(done, .done, at: 0.16)
+        t.check(partial.minX == check.minX && partial.width > 0 && partial.width < check.width, "check draws from the left")
+        t.equal(face(done, .done, at: 0.35), check, "check finishes in 350 ms")
+        t.equal(face(done, .done, at: 1.16), check, "unread result stays visible ahead of work")
+        t.equal(face(question, .request, at: 0.26, reduced: true), bubble, "static question")
+        t.equal(face(failure, .failed, at: 0.08, reduced: true), triangle, "static failure")
+        t.equal(face(done, .done, at: 0, reduced: true), check, "static check is complete immediately")
+        t.equal(face(question, .request, at: 0.26, offline: true), .null, "stale status disappears")
+    }
+
     private static func openSurfaces(_ t: SelfTest.Run, _ busy: Snapshot) {
         t.begin("Right pad and toolbar")
         let snapshot = Renderer.pixelScene(busy, [.working, .request, .failed, .done])
@@ -445,9 +512,9 @@ final class PixelSuite: ClientSuite {
                     return false
                 }
                 let label = "\(g.screen.name) \(scale)×"
-                t.equal(containsGreenOrGoldPixel(g.hasNotch ? .ears : .capsule, in: pad), false, "no compact badges \(label)")
-                t.equal(containsGreenOrGoldPixel(.peek, in: pad), false, "no badges over the peek \(label)")
-                t.equal(containsGreenOrGoldPixel(.peek, in: pad, contrast: true), false, "plain high contrast peek \(label)")
+                t.equal(containsGreenOrGoldPixel(g.hasNotch ? .ears : .capsule, in: pad), g.hasNotch, "badge only at the notch \(label)")
+                t.equal(containsGreenOrGoldPixel(.peek, in: pad), g.hasNotch, "badge over the peek \(label)")
+                t.equal(containsGreenOrGoldPixel(.peek, in: pad, contrast: true), g.hasNotch, "badge over high contrast peek \(label)")
                 let toolbarTop = g.hasNotch ? g.bandHeight : ShapeSpec.detachedTop(g) + DeckMetrics.buttonLarge
                 let toolbar = CGRect(x: -100, y: toolbarTop, width: 200, height: Tokens.Geometry.toolbarHeight)
                 t.equal(containsGreenOrGoldPixel(.panel(lane: .all, selection: nil), in: toolbar), false, "only controls in the panel toolbar \(label)")

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Shared compact content for the hardware notch and the floating capsule. The fixed rectangle is the target.
-/// Only the sprite inside it jumps. StageCoordinator uses the same mapping when the hot zone owns the click.
+/// StageCoordinator uses the same mapping when the hot zone owns the click.
 struct EarsView: View {
     @Environment(Store.self) private var store
     @Environment(Presenter.self) private var presenter
@@ -35,11 +35,19 @@ struct EarsView: View {
         }
         .frame(width: width, height: height + band, alignment: .bottom)
         .overlay(alignment: .trailing) {
-            if notch && store.signal.strips.contains(where: { $0.status == .working }) {
-                WorkDots(animate: animate, previewElapsed: presenter.previewElapsed)
-                    .frame(width: Tokens.Pixel.ear)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+            if notch, let status = store.signal.primaryStatus {
+                Group {
+                    if status == .working {
+                        WorkDots(animate: animate, previewElapsed: presenter.previewElapsed)
+                    } else {
+                        StatusBadge(status: status, animate: presenter.badgeMotionAllowed,
+                                    start: presenter.badgeStart, previewElapsed: presenter.previewElapsed)
+                            .scaleEffect(min(1, height / Tokens.Pixel.ear))
+                    }
+                }
+                .frame(width: Tokens.Pixel.ear)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
         }
         .contentShape(Rectangle())

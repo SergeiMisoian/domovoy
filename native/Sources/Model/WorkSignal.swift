@@ -25,6 +25,13 @@ struct WorkSignal: Hashable, Sendable {
     static let none = WorkSignal()
     var isEmpty: Bool { strips.isEmpty }
 
+    /// The right pad summarizes all visible strips without changing their order.
+    var primaryStatus: ThreadStrip.Status? {
+        [ThreadStrip.Status.request, .failed, .done, .working].first { status in
+            strips.contains { $0.status == status }
+        }
+    }
+
     /// HelperSettings has no doneDecayMin. Use the server default only on *admission*, never evict a visible
     /// unread result on a timer. The client cannot infer individual IDs from aggregate ears/counts.
     static let freshWindow: TimeInterval = 30 * 60

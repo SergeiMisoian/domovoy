@@ -396,10 +396,25 @@ enum Tokens {
         static let dotGap: CGFloat = 3
         static let dotPeriod: TimeInterval = 1.8
         static let dotMinOpacity = 0.38
+        static let questionPeriod: TimeInterval = 1.5
+        static let questionHop: TimeInterval = 0.52
+        static let shakeStep: TimeInterval = 0.065
+        static let checkDraw: TimeInterval = 0.35
         // Keep the full Display P3 gamut for the one-point strips on the built-in screen.
         static let question = Color(.displayP3, red: 1, green: 0.97, blue: 0)
         static let failed = Color(.displayP3, red: 1, green: 0.40, blue: 0.34)
         static let done = Color(.displayP3, red: 0, green: 1, blue: 0.45)
+        static let questionInk: [Character: Color] = [
+            "#": question, "-": RGBA(hex: 0xC58200).color,
+            "+": RGBA(hex: 0xFFFDB5).color, "@": RGBA(hex: 0x241A05).color,
+        ]
+        static let failureInk: [Character: Color] = [
+            "#": failed, "-": RGBA(hex: 0xBE202C).color,
+            "+": RGBA(hex: 0xFFB79E).color, "@": RGBA(hex: 0x380A13).color,
+        ]
+        static let checkInk: [Character: Color] = [
+            "#": done, "-": RGBA(hex: 0x009746).color, "+": RGBA(hex: 0xCCFFDA).color,
+        ]
     }
 
     // MARK: - Spacing and radii (§7.5): concentric
