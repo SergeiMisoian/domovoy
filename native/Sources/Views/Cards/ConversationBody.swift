@@ -30,6 +30,11 @@ struct ConversationBody: View {
         model.store.hasLiveSnapshot && !model.store.presenting && !model.presenter.away
             && model.presenter.mode == .card(target)
     }
+    /// A visible thread in the live snapshot can already take a reply while the transcript loads.
+    private var canReply: Bool {
+        guard available, !model.offline, pending == nil, !failed else { return false }
+        return history.loaded || state != .unknown
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -188,7 +193,7 @@ struct ConversationBody: View {
 
     private var composer: some View {
         let draft = model.draft(key)
-        let enabled = history.loaded && !failed && !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let enabled = canReply && !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let active = state.isLive
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
@@ -209,7 +214,7 @@ struct ConversationBody: View {
     }
 
     private func send(steer: Bool) {
-        guard available, pending == nil, history.loaded, !failed, !model.offline else { return }
+        guard canReply else { return }
         model.reply(threadId: threadId, text: model.draft(key).text, steer: steer, card: key)
     }
 }

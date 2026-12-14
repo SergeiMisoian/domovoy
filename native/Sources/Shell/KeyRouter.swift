@@ -113,6 +113,24 @@ enum KeyRouter {
         }
     }
 
+    /// The accessory app has no Edit menu. Route its shortcuts only to the panel's current text responder.
+    @MainActor static func performEdit(_ event: NSEvent, in responder: NSResponder?) -> Bool {
+        guard event.type == .keyDown, let editor = responder as? NSTextView,
+              editor.isSelectable, !editor.hasMarkedText() else { return false }
+        switch (Modifiers(event.modifierFlags), Int(event.keyCode)) {
+        case (.command, kVK_ANSI_A): editor.selectAll(nil)
+        case (.command, kVK_ANSI_C): editor.copy(nil)
+        case _ where !editor.isEditable: return false
+        case (.command, kVK_ANSI_X): editor.cut(nil)
+        case (.command, kVK_ANSI_V), ([.command, .shift], kVK_ANSI_V),
+             ([.command, .option, .shift], kVK_ANSI_V): editor.pasteAsPlainText(nil)
+        case (.command, kVK_ANSI_Z): editor.undoManager?.undo()
+        case ([.command, .shift], kVK_ANSI_Z): editor.undoManager?.redo()
+        default: return false
+        }
+        return true
+    }
+
     /// The command for a physical key, or nil (the key is not ours). Layout-independent by construction.
     static func command(keyCode: UInt16, modifiers: Modifiers, context: KeyContext = .panel) -> KeyCommand? {
         let shift = modifiers.contains(.shift)

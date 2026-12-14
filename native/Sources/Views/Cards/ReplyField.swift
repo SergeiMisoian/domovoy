@@ -13,20 +13,40 @@ final class DeckNSTextView: NSTextView {
     var onCancel: (() -> Void)?
     var onArrow: ((_ step: Int) -> Void)?
     var multiline = true
+    // Request focus once per opening so updates preserve a selection in the transcript.
+    var wantsFocus = false {
+        didSet { if wantsFocus && !oldValue { scheduleFocus() } }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if wantsFocus { scheduleFocus() }
+    }
+
+    private func scheduleFocus() {
+        guard let window, window.firstResponder !== self else { return }
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window, self.window === window, self.wantsFocus else { return }
+            window.makeFirstResponder(self)
+        }
+    }
 
     override func keyDown(with event: NSEvent) {
         if hasMarkedText() {
             super.keyDown(with: event)
             return
         }
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         switch event.keyCode {
         case 36, 76: // return, keypad enter
-            if flags.contains(.shift) {
+            let flags = KeyRouter.Modifiers(event.modifierFlags)
+            switch flags {
+            case .shift:
                 if multiline { insertNewlineIgnoringFieldEditor(nil) }
-                return
+            case [], .command:
+                if !event.isARepeat { onSubmit?(flags == .command) }
+            default:
+                super.keyDown(with: event)
             }
-            onSubmit?(flags.contains(.command))
             return
         case 53: // esc
             onCancel?()
@@ -100,12 +120,7 @@ struct DeckTextInput: NSViewRepresentable {
         view.onSubmit = onSubmit
         view.onCancel = onCancel
         view.onArrow = onArrow
-        if focused, view.window?.firstResponder !== view {
-            DispatchQueue.main.async {
-                guard let window = view.window, window.firstResponder !== view else { return }
-                window.makeFirstResponder(view)
-            }
-        }
+        view.wantsFocus = focused
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

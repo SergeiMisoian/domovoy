@@ -13,7 +13,7 @@ final class StagePanel: NSPanel {
     /// The hover peek can cover the small hot zone. Give the same drag recognizer first refusal there.
     var onGrip: ((NSEvent) -> Bool)?
     var onEscape: (() -> Void)?
-    /// A keyDown while no text field has focus; true = handled (never reaches SwiftUI).
+    /// Panel shortcuts outside the editor, including unsend while selecting a read-only message.
     var onKey: ((NSEvent) -> Bool)?
     var onKeyRelease: ((UInt16) -> Bool)?
     /// Right-click anywhere on the stage: the ⋯ menu (§5.1).
@@ -56,12 +56,18 @@ final class StagePanel: NSPanel {
         return responder is NSTextView || responder is NSTextField
     }
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        KeyRouter.performEdit(event, in: firstResponder) || super.performKeyEquivalent(with: event)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
             if onGrip?(event) == true { return }
-        case .keyDown where !textInputFocused:
-            if onKey?(event) == true { return }
+        case .keyDown:
+            let undoWhileSelecting = event.keyCode == KeyRouter.Code.z && KeyRouter.Modifiers(event.modifierFlags) == .command
+                && (firstResponder as? NSTextView)?.isEditable == false
+            if !textInputFocused || undoWhileSelecting, onKey?(event) == true { return }
         case .keyUp:
             if onKeyRelease?(event.keyCode) == true { return }
         case .rightMouseDown:
@@ -171,6 +177,7 @@ final class StageWindowController {
     /// making it key (the helper was never the active app, so focus returns where it was).
     func relinquishKey() {
         guard panel.isKeyWindow else { return }
+        if panel.textInputFocused { panel.makeFirstResponder(nil) }
         panel.orderOut(nil)
         if isShown { panel.orderFrontRegardless() }
     }

@@ -36,18 +36,7 @@ final class HandPanel: NSPanel {
             if !event.isARepeat { onRun() }
             return true
         }
-        if flags == .command, let editor = firstResponder as? NSTextView {
-            switch event.keyCode {
-            case 0: editor.selectAll(nil)
-            case 6: editor.undoManager?.undo()
-            case 7: editor.cut(nil)
-            case 8: editor.copy(nil)
-            case 9: editor.pasteAsPlainText(nil)
-            default: return super.performKeyEquivalent(with: event)
-            }
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
+        return KeyRouter.performEdit(event, in: firstResponder) || super.performKeyEquivalent(with: event)
     }
 }
 

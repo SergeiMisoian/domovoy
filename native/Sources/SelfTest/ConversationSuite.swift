@@ -1,4 +1,18 @@
-import Foundation
+import AppKit
+
+/// Exercise the panel's real edit commands without reading or replacing the user's clipboard.
+private final class ConversationTestEditor: NSTextView {
+    let board = NSPasteboard.withUniqueName()
+
+    override func copy(_ sender: Any?) {
+        board.clearContents()
+        _ = writeSelection(to: board, types: writablePasteboardTypes)
+    }
+
+    override func pasteAsPlainText(_ sender: Any?) {
+        _ = readSelection(from: board, type: .string)
+    }
+}
 
 final class ConversationSuite: SelfTestSuite {
     override class var name: String { "conversation" }
@@ -6,6 +20,7 @@ final class ConversationSuite: SelfTestSuite {
     override class var summary: String { "Peek routes, scoped pages, overlapping updates and draft delivery" }
 
     override class func run(_ t: SelfTest.Run, _ env: SelfTest.Env) async {
+        await checkInput(t)
         t.begin("conversation.pages")
         guard let latest = SelfTest.load(ConversationPage.self, env.fixturesDir, "conversation-page"),
               let first = latest.messages.first, let older = latest.older,
@@ -73,5 +88,68 @@ final class ConversationSuite: SelfTestSuite {
         store.socket(up: true)
         _ = model.handle(.escape)
         t.equal(presenter.mode, .panel(lane: .all, selection: running.id), "return to selection")
+    }
+
+    private class func checkInput(_ t: SelfTest.Run) async {
+        t.begin("conversation.input")
+        let panel = StagePanel(frame: CGRect(x: -1500, y: 0, width: 300, height: 60))
+        let content = NSView(frame: CGRect(origin: .zero, size: panel.frame.size))
+        panel.contentView = content
+        let editor = ConversationTestEditor()
+        defer { editor.board.releaseGlobally() }
+        editor.isRichText = false
+        editor.string = "текст"
+        content.addSubview(editor)
+        t.check(panel.makeFirstResponder(editor) && panel.textInputFocused, "editor owns the keyboard")
+        func key(_ code: UInt16, _ ch: String, _ flags: NSEvent.ModifierFlags = .command, repeatKey: Bool = false) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                             windowNumber: panel.windowNumber, context: nil, characters: ch,
+                             charactersIgnoringModifiers: ch, isARepeat: repeatKey, keyCode: code)!
+        }
+        t.check(panel.performKeyEquivalent(with: key(0, "ф")) && editor.selectedRange().length == 5, "⌘A in Russian")
+        editor.selectAll(nil)
+        t.check(panel.performKeyEquivalent(with: key(8, "с")) && editor.board.string(forType: .string) == "текст", "⌘C")
+        editor.board.clearContents()
+        editor.board.setString("диктовка", forType: .string)
+        t.check(panel.performKeyEquivalent(with: key(9, "м")) && editor.string == "диктовка", "⌘V replaces selection")
+        t.check(!panel.performKeyEquivalent(with: key(9, "v", [.command, .control])), "leave other shortcuts alone")
+        editor.isEditable = false
+        editor.selectAll(nil)
+        editor.board.clearContents()
+        t.check(panel.performKeyEquivalent(with: key(8, "c")) && editor.board.string(forType: .string) == "диктовка",
+                "copy selected transcript text")
+        t.check(!panel.performKeyEquivalent(with: key(9, "v")), "do not paste into a message")
+
+        let field = DeckNSTextView()
+        var submissions: [Bool] = []
+        field.onSubmit = { submissions.append($0) }
+        field.wantsFocus = true
+        content.addSubview(field)
+        t.check(await ClientTestKit.waitUntil(1) { panel.firstResponder === field }, "new reply field takes focus")
+        panel.sendEvent(key(36, "\r", .shift))
+        t.equal(field.string, "\n", "⇧Return inserts a line")
+        panel.sendEvent(key(36, "\r", []))
+        panel.sendEvent(key(36, "\r", [], repeatKey: true))
+        panel.sendEvent(key(36, "\r"))
+        panel.sendEvent(key(76, "\u{03}", []))
+        panel.sendEvent(key(36, "\r", .option))
+        panel.sendEvent(key(36, "\r", [.command, .control]))
+        t.equal(submissions, [false, true, false], "Return, steer and keypad Enter submit once each")
+
+        panel.makeFirstResponder(editor)
+        editor.selectAll(nil)
+        field.wantsFocus = true
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        t.check(panel.firstResponder === editor && editor.selectedRange().length > 0,
+                "refresh does not steal the transcript selection")
+        var undo = false
+        panel.onKey = { event in
+            undo = KeyRouter.command(keyCode: event.keyCode, modifiers: .init(event.modifierFlags)) == .undo
+            return undo
+        }
+        panel.sendEvent(key(KeyRouter.Code.z, "я"))
+        t.check(undo, "⌘Z can still cancel a pending reply while selecting a message")
     }
 }
