@@ -441,7 +441,7 @@ final class PixelSuite: ClientSuite {
         let question = Renderer.pixelScene(busy, [.working, .done, .failed, .request])
         let failure = Renderer.pixelScene(busy, [.working, .done, .failed])
         let done = Renderer.pixelScene(busy, [.working, .done])
-        // Bounds of the neon face only, in points inside the approved pad. Exclude the strip below it.
+        // Measure the entire symbol, including its shine and shadow, and check its neon face.
         func face(_ snapshot: Snapshot, _ status: ThreadStrip.Status, at seconds: TimeInterval,
                   reduced: Bool = false, offline: Bool = false) -> CGRect {
             let v = Renderer.Variant(slug: "badge", mode: .ears, offline: offline,
@@ -450,39 +450,40 @@ final class PixelSuite: ClientSuite {
             else { return .zero }
             let pixels = NSBitmapImageRep(cgImage: image)
             var bounds = CGRect.null
-            for y in 0..<29 {
-                for x in 0..<28 {
-                    guard let c = pixels.colorAt(x: image.width / 2 + (83 + x) * 2, y: y * 2) else { continue }
+            var hasFace = false
+            for y in 0..<58 {
+                for x in 0..<56 {
+                    guard let c = pixels.colorAt(x: image.width / 2 + 166 + x, y: y) else { continue }
                     let (r, g, b) = (c.redComponent, c.greenComponent, c.blueComponent)
+                    guard max(r, g, b) > 0.42 else { continue }
+                    bounds = bounds.union(CGRect(x: CGFloat(x) / 2, y: CGFloat(y) / 2, width: 0.5, height: 0.5))
                     switch status {
                     case .request where r > 0.95 && g > 0.9 && b < 0.1,
                          .failed where r > 0.95 && g < 0.45 && b < 0.4,
                          .done where r < 0.25 && g > 0.95 && b < 0.6:
-                        bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
+                        hasFace = true
                     default: continue
                     }
                 }
             }
-            return bounds
+            return hasFace ? bounds : .null
         }
-        let bubble = CGRect(x: 4, y: 7, width: 20, height: 19)
-        let triangle = CGRect(x: 3, y: 6, width: 22, height: 17)
-        let check = CGRect(x: 3, y: 6, width: 21, height: 17)
+        let resting = CGRect(x: 7, y: 6, width: 15, height: 20)
         for second in [0.26, 1.76] {
-            t.equal(face(question, .request, at: second), bubble.offsetBy(dx: 0, dy: -4), "question repeats above all other signals")
+            t.equal(face(question, .request, at: second), resting.offsetBy(dx: 0, dy: -4), "question repeats above all other signals")
         }
-        t.equal(face(failure, .failed, at: 0.08), triangle.offsetBy(dx: -2, dy: 0), "failure shakes ahead of done")
-        t.equal(face(failure, .failed, at: 0.28), triangle.offsetBy(dx: -1, dy: 0), "second shake is smaller")
-        t.equal(face(failure, .failed, at: 0.35), triangle.offsetBy(dx: 1, dy: 0), "second shake returns")
-        t.equal(face(failure, .failed, at: 0.4), triangle, "failure settles back to centre")
-        t.equal(face(failure, .failed, at: 1.08), triangle, "failure stays still afterwards")
+        t.equal(face(failure, .failed, at: 0.08), resting.offsetBy(dx: -2, dy: 0), "failure shakes ahead of done")
+        t.equal(face(failure, .failed, at: 0.28), resting.offsetBy(dx: -1, dy: 0), "second shake is smaller")
+        t.equal(face(failure, .failed, at: 0.35), resting.offsetBy(dx: 1, dy: 0), "second shake returns")
+        t.equal(face(failure, .failed, at: 0.4), resting, "failure settles back to centre")
+        t.equal(face(failure, .failed, at: 1.08), resting, "failure stays still afterwards")
         let partial = face(done, .done, at: 0.16)
-        t.check(partial.minX == check.minX && partial.width > 0 && partial.width < check.width, "check draws from the left")
-        t.equal(face(done, .done, at: 0.35), check, "check finishes in 350 ms")
-        t.equal(face(done, .done, at: 1.16), check, "unread result stays visible ahead of work")
-        t.equal(face(question, .request, at: 0.26, reduced: true), bubble, "static question")
-        t.equal(face(failure, .failed, at: 0.08, reduced: true), triangle, "static failure")
-        t.equal(face(done, .done, at: 0, reduced: true), check, "static check is complete immediately")
+        t.check(partial.minX == resting.minX && partial.width > 0 && partial.width < resting.width, "check draws from the left")
+        t.equal(face(done, .done, at: 0.35), resting, "check finishes in 350 ms")
+        t.equal(face(done, .done, at: 1.16), resting, "unread result stays visible ahead of work")
+        t.equal(face(question, .request, at: 0.26, reduced: true), resting, "static question")
+        t.equal(face(failure, .failed, at: 0.08, reduced: true), resting, "static failure")
+        t.equal(face(done, .done, at: 0, reduced: true), resting, "static check is complete immediately")
         t.equal(face(question, .request, at: 0.26, offline: true), .null, "stale status disappears")
     }
 
@@ -554,9 +555,8 @@ final class PixelSuite: ClientSuite {
         let landing = bounds(at: 0.4)
         t.check(takeoff.size == apex.size && takeoff.minY > apex.minY && landing.maxY == standing.maxY,
                 "full glove at takeoff and boots return to the same baseline")
-        t.check(standing.height == 51 && abs(standing.midX - 28) <= 0.5, "centred full-size standing pose", "\(standing)")
-        t.check(apex.minX == 0 && apex.maxX == 56 && apex.height == standing.height,
-                "airborne pose uses the entire pad at the same scale", "\(apex)")
+        t.equal(standing, CGRect(x: 12, y: 12, width: 30, height: 40), "original standing pose at 2×")
+        t.equal(apex, CGRect(x: 4, y: 2, width: 44, height: 40), "original airborne pose and 5 pt lift at 2×")
         t.check(apex.minY >= 1 && apex.maxY < standing.maxY && standing.maxY <= 58,
                 "glove clears the bezel and boots stay above the line", "\(standing), \(apex)")
     }

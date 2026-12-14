@@ -382,9 +382,8 @@ enum Tokens {
     enum Pixel {
         static let ear: CGFloat = 28
         static let heroWidth: CGFloat = 24
-        static let heroBottomInset: CGFloat = 1
-        static let heroTopInset: CGFloat = 0.5
-        static let minimumLift: CGFloat = 3
+        // Mirror the standing sprite's half-point shift and align the bottom edges.
+        static let badgeOffset = CGSize(width: 0.5, height: 1)
         static let capsuleWidth: CGFloat = 150
         static let capsuleBand: CGFloat = 4
         static let capsuleThickness: CGFloat = 3

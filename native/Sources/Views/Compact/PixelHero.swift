@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Two pixel poses drawn from the supplied reference. Both share a scale, centre and ground line.
+/// Two pixel poses drawn from the supplied reference. Both share a fixed origin and the same ground line.
 struct PixelHero: View {
     private static let standing = [
         "........hhrrrdd........",
@@ -73,7 +73,6 @@ struct PixelHero: View {
     var jump: HeroJump
     var previewElapsed: TimeInterval?
     var availableHeight: CGFloat
-    var hasNotch: Bool
 
     var body: some View {
         Group {
@@ -87,40 +86,30 @@ struct PixelHero: View {
                 }
             }
         }
-        .frame(width: hasNotch ? Tokens.Pixel.ear : Tokens.Pixel.heroWidth, height: availableHeight)
+        .frame(width: Tokens.Pixel.heroWidth, height: availableHeight)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
     private func sprite(elapsed: TimeInterval) -> some View {
         Canvas { context, size in
-            // The last column of the flying pose is transparent. Fit the 22 visible columns
-            // and leave space for a 3 pt rise and a Retina pixel above the raised glove.
-            let flightWidth: CGFloat = 22
-            let room = size.height - Tokens.Pixel.minimumLift
-            let height = hasNotch ? Self.standing.count : min(Self.standing.count, Int(room))
-            let unit = hasNotch ? min(size.width / flightWidth, (room - Tokens.Pixel.heroTopInset) / CGFloat(height)) : 1
-            guard unit > 0 else { return }
-            let headroom = Int(size.height - CGFloat(height) * unit - Tokens.Pixel.heroTopInset)
-            let pose = Pose.sample(elapsed, headroom: max(0, headroom))
+            // Leave room for lift even in the 22 pt capsule and on shallow notches.
+            let height = min(Self.standing.count, Int(size.height) - 3)
+            let baseline = min(Int(size.height), height + (Int(size.height) - height + 5) / 2)
+            let pose = Pose.sample(elapsed, headroom: max(0, baseline - height - 1))
             let rows = pose.lift > 0 ? Self.flying : Self.standing
             let drawn = height - pose.squash
             guard drawn > 1 else { return }
             // Fold the knees and torso first. Uniform scaling loses the eyes, cap badge and buttons.
             let folds = [17, 12, 16, 0, 8, 11, 6, 3, 10].prefix(rows.count - drawn)
-            let columns = pose.lift > 0 ? flightWidth : CGFloat(Self.standing[0].count)
-            let left = hasNotch ? (size.width - columns * unit) / 2 : 0
-            let top = size.height - CGFloat(drawn) * unit - CGFloat(pose.lift)
-            context.translateBy(x: left, y: top)
-            context.scaleBy(x: unit, y: unit)
-            var y = 0
+            var top = baseline - drawn - pose.lift
             for (index, row) in rows.enumerated() where !folds.contains(index) {
                 for (x, pixel) in row.enumerated() {
                     guard let color = Self.ink[pixel] else { continue }
-                    context.fill(Path(CGRect(x: x, y: y, width: 1, height: 1)), with: .color(color),
+                    context.fill(Path(CGRect(x: x, y: top, width: 1, height: 1)), with: .color(color),
                                  style: FillStyle(antialiased: false))
                 }
-                y += 1
+                top += 1
             }
         }
     }
