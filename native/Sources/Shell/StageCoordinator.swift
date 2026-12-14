@@ -267,7 +267,7 @@ final class StageCoordinator {
                          cardRequestId: id, resultFamilyId: nil)
         case .card(.result(let id)):
             v = Viewport(surface: .card, familyIds: [id], expanded: nil, cardRequestId: nil, resultFamilyId: id)
-        case .card(.failure(let id)):
+        case .card(.conversation(let id, _)), .card(.failure(let id)):
             v = Viewport(surface: .card, familyIds: [id], expanded: nil, cardRequestId: nil, resultFamilyId: nil)
         case .peek:
             let ids = store.snap.requests.map(\.familyId) + store.snap.families.filter { $0.lane != .idle }.map(\.id)

@@ -2,6 +2,22 @@
   "contract": "domovoy.v1",
   "fixtures": [
     {
+      "name": "conversation-request",
+      "file": "conversation-request.json",
+      "schema": "ConversationRequest",
+      "many": false,
+      "count": 1,
+      "note": "earlier messages"
+    },
+    {
+      "name": "conversation-page",
+      "file": "conversation-page.json",
+      "schema": "ConversationPage",
+      "many": false,
+      "count": 1,
+      "note": "messages with an earlier page"
+    },
+    {
       "name": "hand-requests",
       "file": "hand-requests.json",
       "schema": "HandRequest",

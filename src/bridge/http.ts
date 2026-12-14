@@ -15,6 +15,8 @@ import {
   Intent,
   MAX_INTENT_BYTES,
   MAX_HAND_BYTES,
+  ConversationRequest,
+  ConversationPage,
   HandReply,
   ROUTES,
   TOKEN_HEADER,
@@ -77,6 +79,7 @@ export interface HelperInfo {
 
 export interface BridgeOptions {
   hand?: HandTasks
+  conversation?: (request: ConversationRequest, signal: AbortSignal) => Promise<ConversationPage>
   http: BbPluginApi['http']
   model: DomovoyModel
   /** The plugin's HTTP token (bb.sdk.plugins.token). */
@@ -218,21 +221,35 @@ export class Bridge {
       { auth: 'token' },
     )
 
+    // Explicit private reads/submissions share auth, size checks and a no-store policy. No body in errors.
+    const privateRoute = (path: string, limit: number, run: (body: unknown, signal: AbortSignal) => Promise<object | null>) => {
+      http.route('POST', path, async (c) => {
+        if (!(await authorized(c.req.raw.headers))) return unauthorized(c)
+        c.header('Cache-Control', 'no-store')
+        const invalid = () => c.json({ ok: false, code: 'invalid' }, 400)
+        if (Number(c.req.header('content-length')) > limit) return invalid()
+        let body: unknown
+        try {
+          const raw = await c.req.text()
+          if (Buffer.byteLength(raw) > limit) return invalid()
+          body = JSON.parse(raw)
+        } catch { return invalid() }
+        const reply = await run(body, c.req.raw.signal)
+        return reply ? c.json(reply) : invalid()
+      }, { auth: 'token' })
+    }
+    const conversation = this.options.conversation
+    if (conversation) privateRoute(ROUTES.conversation, 8192, async (body, signal) => {
+      const request = ConversationRequest.safeParse(body)
+      if (!request.success) return null
+      const page = ConversationPage.safeParse(await conversation(request.data, signal))
+      return page.success ? page.data : { ok: false, messages: [], threadId: request.data.threadId }
+    })
     const hand = this.options.hand
-    if (hand) http.route('POST', ROUTES.hand, async (c) => {
-      if (!(await authorized(c.req.raw.headers))) return unauthorized(c)
-      const invalid = () => c.json({ ok: false, code: 'invalid' }, 400)
-      if (Number(c.req.header('content-length')) > MAX_HAND_BYTES) return invalid()
-      let body: unknown
-      try {
-        const raw = await c.req.text()
-        if (Buffer.byteLength(raw) > MAX_HAND_BYTES) return invalid()
-        body = JSON.parse(raw)
-      } catch { return invalid() }
-      c.header('Cache-Control', 'no-store')
+    if (hand) privateRoute(ROUTES.hand, MAX_HAND_BYTES, async body => {
       const parsed = HandReply.safeParse(await hand.handle(body))
-      return c.json(parsed.success ? parsed.data : { ok: false, code: 'unavailable' })
-    }, { auth: 'token' })
+      return parsed.success ? parsed.data : { ok: false, code: 'unavailable' }
+    })
 
     this.hub.register()
     this.subscribe()

@@ -219,6 +219,7 @@ final class DeckModel {
     static func key(_ target: CardTarget) -> String {
         switch target {
         case .request(let id): return "req:\(id)"
+        case .conversation(_, let id): return "chat:\(id)"
         case .result(let id): return "res:\(id)"
         case .failure(let id): return "fail:\(id)"
         }
@@ -349,7 +350,7 @@ final class DeckModel {
         sendingReply = true
         if let card { update(card) { $0.field = nil; $0.error = nil } }
         else { replyThread = nil }
-        send(.reply(threadId: threadId, text: trimmed, steer: steer), hold: IntentBus.replyHold) { result in
+        send(.reply(threadId: threadId, text: trimmed, steer: steer), hold: bus.replyHold) { result in
             self.sendingReply = false
             if case .ok(let success) = result, success.flash != .cancelled {
                 if let card, self.draft(card).text == text { self.update(card) { $0.text = "" } }

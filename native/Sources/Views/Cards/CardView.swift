@@ -53,7 +53,7 @@ struct CardView: View {
     private func familyIds(_ model: DeckModel) -> [String] {
         switch target {
         case .request(let id): return model.request(id).map { [$0.familyId] } ?? []
-        case .result(let id), .failure(let id): return [id]
+        case .conversation(let id, _), .result(let id), .failure(let id): return [id]
         }
     }
 }
@@ -101,7 +101,7 @@ struct CardFrame: View {
             switch target {
             case .request(let id):
                 if let thread = model.request(id)?.threadId { model.openInBb(thread) }
-            case .result(let id), .failure(let id): model.openInBb(id)
+            case .conversation(_, let id), .result(let id), .failure(let id): model.openInBb(id)
             }
         })
         .padding(.horizontal, Tokens.Space.panelInset)
@@ -134,6 +134,9 @@ struct CardFrame: View {
                     .font(Tokens.Typography.cardPrompt.font)
                     .foregroundStyle(text.ink.secondary)
             }
+        case .conversation(let familyId, let threadId):
+            ConversationBody(familyId: familyId, threadId: threadId, model: model, text: text, bodyMax: bodyMax)
+                .id(threadId)
         case .result(let id):
             if let family = model.store.family(id) {
                 ResultCard(family: family, draft: draft, model: model, text: text, bodyMax: bodyMax)
@@ -153,17 +156,33 @@ struct CardHeader: View {
     let text: DeckText
     let confirmed: Bool
 
-    private var request: Request? { target.requestId.flatMap { model.request($0) } }
+    private var request: Request? {
+        if case .conversation(_, let thread) = target {
+            return model.pendingRequests.first { $0.threadId == thread }
+        }
+        return target.requestId.flatMap { model.request($0) }
+    }
+
+    private var inConversation: Bool {
+        if case .conversation = target { return true }
+        return false
+    }
     private var family: Family? {
         switch target {
         case .request(let id): return model.request(id).flatMap { model.store.family($0.familyId) }
-        case .result(let id), .failure(let id): return model.store.family(id)
+        case .conversation(let id, _), .result(let id), .failure(let id): return model.store.family(id)
         }
+    }
+
+    private var conversationState: FamilyState {
+        guard case .conversation(_, let thread) = target else { return .unknown }
+        return request == nil ? family?.conversationState(thread) ?? .unknown : .needs
     }
 
     private var style: Tokens.StateStyle {
         if confirmed { return Tokens.State.done }
         switch target {
+        case .conversation: return Tokens.State.family(conversationState)
         case .request: return Tokens.State.request(request?.kind ?? .form)
         case .result: return Tokens.State.done
         case .failure: return Tokens.State.failed
@@ -171,13 +190,18 @@ struct CardHeader: View {
     }
 
     var body: some View {
-        let project = request?.project ?? family?.project
+        let member = family?.members.first(where: { $0.id == threadId })
+        let project = request?.project ?? member?.project ?? family?.project
         let title = request.map { text.title($0.title, project: $0.project) }
+            ?? member.map { text.title($0.title, project: project) }
             ?? family.map { text.title($0.title, project: $0.project) } ?? ""
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                if model.presenter.cardFromPanel {
-                    Button { model.leaveCard() } label: {
+                if model.presenter.cardFromPanel || inConversation {
+                    Button {
+                        if model.presenter.cardFromPanel { model.leaveCard() }
+                        else { model.presenter.open(.panel(lane: .all, selection: family?.id), source: .click) }
+                    } label: {
                         HStack(spacing: 4) {
                             Image(systemName: Tokens.Symbol.back).font(.system(size: 10.5, weight: .semibold))
                             Text(verbatim: text.t("card.back")).font(Tokens.Typography.lanePill.font)
@@ -194,7 +218,7 @@ struct CardHeader: View {
                     .foregroundStyle(style.color.color)
                     .contentTransition(.symbolEffect(.replace))
                     .accessibilityHidden(true)
-                Text(verbatim: text.t(kindKey))
+                Text(verbatim: text.t(kindKey, ["n": 1]))
                     .font(Tokens.Typography.bandLabel.font)
                     .foregroundStyle(style.color.color)
                     .fixedSize()
@@ -206,6 +230,19 @@ struct CardHeader: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 pager
                 if let thread = threadId {
+                    if !inConversation, !text.presenting {
+                        Button {
+                            model.openCard(.conversation(familyId: request?.familyId ?? thread, threadId: thread))
+                        } label: {
+                            Image(systemName: Tokens.Conversation.symbol)
+                                .foregroundStyle(text.ink.secondary)
+                                .frame(width: 22, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(text.t("chat.title"))
+                        .accessibilityLabel(Text(verbatim: text.t("chat.title")))
+                    }
                     Button { model.openInBb(thread) } label: {
                         Image(systemName: Tokens.Symbol.openInBb)
                             .font(.system(size: 12.5))
@@ -243,13 +280,20 @@ struct CardHeader: View {
 
     private var kindKey: String {
         if confirmed { return "kind.done" }
+        if inConversation, request == nil {
+            switch conversationState {
+            case .running: return "strip.working"
+            case .queued: return "strip.queued"
+            default: break
+            }
+        }
         return style.key
     }
 
     private var threadId: String? {
         switch target {
         case .request: return request?.threadId
-        case .result(let id), .failure(let id): return id
+        case .conversation(_, let id), .result(let id), .failure(let id): return id
         }
     }
 
@@ -293,7 +337,7 @@ struct CardHeader: View {
         switch target {
         case .request:
             if let request { parts.append(text.waiting(since: request.createdAt)) }
-        case .result(let id), .failure(let id):
+        case .conversation(let id, _), .result(let id), .failure(let id):
             if let family = model.store.family(id) { parts.append(text.ago(since: family.since)) }
         }
         return parts.joined(separator: " · ")

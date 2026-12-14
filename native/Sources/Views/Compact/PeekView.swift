@@ -5,10 +5,7 @@ import SwiftUI
 // The title shares its baseline with the age; the second line is reserved for the status.
 // Footer while the fuel line is lit: «Лимит Codex: неделя 91 % · сброс 17 дек.» (plus «Тишина до 09:00» in quiet).
 // The strip under the pointer always gets a named row, even outside the first three or the ranked root window.
-// The peek never opens bb, never marks read, never takes focus; clicks: a request / failure / done row → its card,
-// a running row or the background → the panel with that row selected; ⌘-click → open in bb. The shell reports the
-// peek's viewport (StageCoordinator).
-
+// Hover never marks read or takes focus. Click a thread for its conversation, ⌘-click for bb.
 struct PeekView: View {
     @Environment(Store.self) private var store
     @Environment(Presenter.self) private var presenter
@@ -49,7 +46,9 @@ struct PeekView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .onTapGesture { presenter.open(.panel(lane: .all, selection: nil), source: .click) }
+        .onTapGesture {
+            if presenter.mode == .peek { presenter.open(.panel(lane: .all, selection: nil), source: .click) }
+        }
         .onChange(of: peek.rows, initial: true) { _, rows in
             viewport?.report(surface: .peek, familyIds: rows.map { row in
                 switch row {
@@ -91,15 +90,13 @@ struct PeekView: View {
             }
             return
         }
+        presenter.open(.card(Self.conversation(row)), source: .click)
+    }
+
+    static func conversation(_ row: PeekRow) -> CardTarget {
         switch row {
-        case .request(let r):
-            presenter.open(.card(.request(r.id)), source: .click)
-        case .family(let f) where f.state == .failed:
-            presenter.open(.card(.failure(f.id)), source: .click)
-        case .family(let f) where f.lane == .done:
-            presenter.open(.card(.result(f.id)), source: .click)
-        case .family(let f):
-            presenter.open(.panel(lane: .all, selection: f.id), source: .click)
+        case .request(let r): return .conversation(familyId: r.familyId, threadId: r.threadId)
+        case .family(let f): return .conversation(familyId: f.id, threadId: f.id)
         }
     }
 

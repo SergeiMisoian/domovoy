@@ -125,6 +125,11 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
         bridge.helperHash = HelperMain.buildHash
         let bus = IntentBus(store: store, transport: bridge)
         self.bus = bus
+        bus.allowReply = { [weak self] in
+            guard let self else { return false }
+            return !self.away && self.store.hasLiveSnapshot
+        }
+        bridge.onState = { [weak bus] state in if !state.isConnected { bus?.cancelHeldReplies() } }
         let viewport = ViewportReporter { [weak bridge] in bridge?.send(.viewport($0)) }
         self.viewport = viewport
         let presence = PresenceReporter(wakeDelay: .zero) { [weak bridge] in bridge?.send(.presence($0)) }
@@ -154,6 +159,10 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
 
         let coordinator = StageCoordinator(store: store, presenter: presenter, strings: strings, bus: bus,
                                            geometry: geometry, viewport: viewport, clock: clock)
+        presenter.loadConversation = { [weak bridge] request in
+            guard let bridge else { throw URLError(.notConnectedToInternet) }
+            return try await bridge.conversation(request)
+        }
         bridge.onHandChanged = { [weak coordinator] id in coordinator?.hand.changed(id) }
         coordinator.hand.call = { [weak bridge] request in
             guard let bridge else { throw URLError(.notConnectedToInternet) }
@@ -195,6 +204,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func factsChanged() {
+        if store.presenting { bus?.cancelHeldReplies() }
         presenter.factsChanged()
         if strings.lang != store.lang { strings.lang = store.lang }
         if store.settings.hotkey != hotkeyChord { registerHotKey(store.settings.hotkey) }
@@ -233,6 +243,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
         wakeTimer = nil
         if value {
             away = true
+            bus?.cancelHeldReplies()
             coordinator?.setAway(true)
             audio.stop()
             sendPresence()

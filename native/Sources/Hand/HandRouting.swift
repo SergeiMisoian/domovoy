@@ -15,8 +15,6 @@ final class HandRouting {
     private(set) var failed = false
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private let call: HandCall
-    @ObservationIgnored private var instruction = ""
-    @ObservationIgnored private var count = 0
 
     init(call: @escaping HandCall) { self.call = call }
 
@@ -29,15 +27,9 @@ final class HandRouting {
         return model.efforts.isEmpty ? effort.isEmpty : model.efforts.contains(effort)
     }
 
-    func update(_ text: String, images: Int) {
-        instruction = text
-        count = images
-        suggest()
-    }
-
     func suggest(override: Bool = false) {
         guard override || !manual, let catalog,
-              let choice = HandSuggestions.choose(catalog, existing: threadId != nil, task: instruction, count: count) else { return }
+              let choice = HandSuggestions.choose(catalog) else { return }
         manual = false
         modelKey = choice.0.key
         effort = choice.1
@@ -107,7 +99,6 @@ final class HandRouting {
     func clear() {
         task?.cancel()
         task = nil
-        instruction = ""
         projects = []
         threads = []
         catalog = nil

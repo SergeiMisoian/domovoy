@@ -10,7 +10,7 @@ const job = {
   id: '8dc43125-8d42-422e-bc0c-1317b4b86e62',
   projectId: 'inbox',
   providerId: 'codex',
-  model: 'visual',
+  model: 'gpt-6.2-sol',
   effort: 'high',
   instruction: 'Compare',
   context: 'quote',
@@ -33,7 +33,7 @@ function fixture() {
   const sdk = {
     projects: {
       list: async () => [project],
-      newThreadExecution: async () => ({ providerId: 'codex', model: 'visual' }),
+      newThreadExecution: async () => ({ providerId: 'codex', model: 'gpt-6.2-sol' }),
       attachments: {
         upload: async (p: any) => {
           calls.push('upload')
@@ -50,9 +50,9 @@ function fixture() {
           providerId === 'codex'
             ? [
                 {
-                  id: 'visual',
-                  model: 'visual',
-                  displayName: 'Visual',
+                  id: 'gpt-6.2-sol',
+                  model: 'gpt-6.2-sol',
+                  displayName: 'GPT-6.2-Sol',
                   supportedReasoningEfforts: [{ reasoningEffort: 'high' }],
                   defaultReasoningEffort: 'high',
                   isDefault: true,
@@ -294,4 +294,19 @@ test('dispatch may precede turn start, only cancellation of the exact row ends t
       assert.equal((await poll()).state, 'open')
     } else assert.equal((await poll()).state, 'cancelled')
   }
+})
+
+test('only Sol, Astra and Opus are offered in that order, rechecked against the actual thread provider',async()=>{
+  const f=fixture()
+  f.sdk.providers.list=async()=>[{id:'claude-code',displayName:'Claude Code',available:true},{id:'codex',displayName:'Codex',available:true}]
+  f.sdk.providers.models=async({providerId})=>({models:(providerId==='codex'?
+    ['gpt-6.3-astra','unrelated','gpt-6.2-sol','claude-opus-5-5']:['claude-sonnet-5-5','claude-opus-5-5']).map(id=>({
+    id,model:id,displayName:id,supportedReasoningEfforts:[{reasoningEffort:'high'}],defaultReasoningEffort:'high',isDefault:id==='unrelated'
+  }))})
+  const base={op:'catalog',projectId:'inbox'}
+  assert.deepEqual((await f.api.handle(base)).models?.map(m=>m.id),['gpt-6.2-sol','gpt-6.3-astra','claude-opus-5-5'])
+  f.thread.providerId='claude-code'
+  assert.deepEqual((await f.api.handle({...base,threadId:'thread1'})).models?.map(m=>m.id),['claude-opus-5-5'])
+  assert.equal((await f.api.handle({...job,model:'unrelated'})).code,'model')
+  assert.deepEqual(f.calls,[])
 })

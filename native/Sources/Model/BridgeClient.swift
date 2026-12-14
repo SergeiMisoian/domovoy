@@ -18,6 +18,7 @@ import Foundation
 struct BridgeEndpoints: Equatable, Sendable {
     var stream: URL
     var intent: URL
+    var conversation: URL
     var hand: URL
     var snapshot: URL
     var health: URL
@@ -27,6 +28,7 @@ struct BridgeEndpoints: Equatable, Sendable {
         while base.hasSuffix("/") { base.removeLast() }
         guard var ws = URLComponents(string: base + Contract.Route.stream),
               let intent = URL(string: base + Contract.Route.intent),
+              let conversation = URL(string: base + Contract.Route.conversation),
               let hand = URL(string: base + Contract.Route.hand),
               let snapshot = URL(string: base + Contract.Route.snapshot),
               let health = URL(string: base + Contract.Route.health) else { return nil }
@@ -38,6 +40,7 @@ struct BridgeEndpoints: Equatable, Sendable {
         guard let stream = ws.url else { return nil }
         self.stream = stream
         self.intent = intent
+        self.conversation = conversation
         self.hand = hand
         self.snapshot = snapshot
         self.health = health
@@ -412,7 +415,17 @@ final class BridgeClient: IntentTransport {
 
     /// Images travel only on explicit submission, outside the replayable snapshot and intent logs.
     func hand(_ payload: HandRequest) async throws -> HandReply {
-        var request = URLRequest(url: endpoints.hand, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+        try await privatePost(payload, to: endpoints.hand, timeout: 60)
+    }
+
+    func conversation(_ payload: ConversationRequest) async throws -> ConversationPage {
+        try await privatePost(payload, to: endpoints.conversation, timeout: 10)
+    }
+
+    private func privatePost<Body: Encodable & Sendable, Reply: Decodable>(
+        _ payload: Body, to endpoint: URL, timeout: TimeInterval
+    ) async throws -> Reply {
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue(token, forHTTPHeaderField: Contract.tokenHeader)
         request.setValue("application/json", forHTTPHeaderField: "content-type")
@@ -426,7 +439,7 @@ final class BridgeClient: IntentTransport {
         let status = (response as? HTTPURLResponse)?.statusCode
         if status == 401 { markUnauthorized() }
         guard status == 200 else { throw URLError(.badServerResponse) }
-        return try JSONDecoder().decode(HandReply.self, from: data)
+        return try JSONDecoder().decode(Reply.self, from: data)
     }
 
     /// POST /v1/intent. Never throws: transport errors become `offline`, server refusals their code.

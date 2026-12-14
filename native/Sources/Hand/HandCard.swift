@@ -69,7 +69,7 @@ struct HandCard: View {
                 Spacer()
                 if model.phase == .ready && !model.blocked && model.editing == nil {
                     Button {
-                        if let area = model.region { model.read(area) } else { model.selectArea() }
+                        if let region = model.region { model.read(region.area) } else { model.selectArea() }
                     } label: {
                         Label(model.t(model.region == nil ? "area" : "readArea"), systemImage: "viewfinder")
                     }.font(Style.action).buttonStyle(.plain).foregroundStyle(ice)
@@ -128,18 +128,15 @@ struct HandCard: View {
     @ViewBuilder private var compose: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Style.gap) {
+                if !model.trusted {
+                    Button(model.t("access"), action: model.requestAccess).help(model.t("accessHelp"))
+                        .buttonStyle(.plain).foregroundStyle(ice).font(Style.label)
+                }
                 if model.region != nil {
-                    Text(model.t("permission")).foregroundStyle(Style.caption.color)
+                    if model.notice == nil { Text(model.t("permission")).foregroundStyle(Style.caption.color) }
                     Button(model.t("manual")) { model.region = nil; model.notice = nil }
                 } else if model.frames.isEmpty {
-                    HStack {
-                        Text(model.t("fragment"))
-                        Spacer()
-                        if !model.trusted {
-                            Button(model.t("access"), action: model.requestAccess).help(model.t("accessHelp"))
-                                .buttonStyle(.plain).foregroundStyle(ice)
-                        }
-                    }.font(Style.label)
+                    Text(model.t("fragment")).font(Style.label)
                     editor($model.context, model.t("placeholder"), field: .context).frame(height: Style.fragmentHeight)
                 } else {
                     thumbnails

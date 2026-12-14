@@ -28,6 +28,7 @@ enum Lane: String, CaseIterable, Hashable, Sendable {
 
 /// What a card shows (D7).
 enum CardTarget: Hashable, Sendable {
+    case conversation(familyId: String, threadId: String)
     /// A pending request (question, approval, plan, form) by request id.
     case request(String)
     /// A done family's Итог by family id.
@@ -106,6 +107,7 @@ enum Presentation: Hashable, Sendable {
         case .peek: return "peek"
         case .panel(let lane, _): return "panel:\(lane.rawValue)"
         case .card(.request(let id)): return "card:request:\(id)"
+        case .card(.conversation(_, let id)): return "card:chat:\(id)"
         case .card(.result(let id)): return "card:result:\(id)"
         case .card(.failure(let id)): return "card:failure:\(id)"
         case .dormant, .ears, .nod, .capsule: return ""
@@ -351,6 +353,9 @@ final class Presenter {
     private(set) var animation: Animation = .default
 
     @ObservationIgnored var clock: ShellClock
+    @ObservationIgnored var loadConversation: @MainActor (ConversationRequest) async throws -> ConversationPage = { _ in
+        throw URLError(.notConnectedToInternet)
+    }
     @ObservationIgnored var actions = ShellActions()
     /// Every mode change (the shell updates windows, monitors, key status, viewport).
     @ObservationIgnored var onTransition: ((Presentation, Presentation) -> Void)?
@@ -1208,7 +1213,7 @@ final class Presenter {
     var focusedThreadId: String? {
         switch mode {
         case .card(.request(let id)): return store.request(id)?.threadId
-        case .card(.result(let id)), .card(.failure(let id)): return id
+        case .card(.conversation(_, let id)), .card(.result(let id)), .card(.failure(let id)): return id
         case .panel(_, let selection?):
             return store.request(selection)?.threadId ?? store.family(selection)?.id
         case .alert(let ids, let index):

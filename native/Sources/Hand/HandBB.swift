@@ -109,23 +109,16 @@ enum HandSuggestions {
             $0.name.count >= 4 && source.contains($0.name.lowercased())
         }
         if matches.count == 1 { return matches[0] }
-        return projects.first { ["входящие", "inbox"].contains($0.name.lowercased()) }
+        return projects.first { $0.name.lowercased() == "входящие" }
+            ?? projects.first { $0.name.lowercased() == "inbox" }
             ?? projects.first { $0.id == "proj_personal" }
     }
 
-    static func choose(_ catalog: HandReply, existing: Bool, task: String, count: Int) -> (HandModel, String)? {
-        let options = catalog.models ?? []
-        let text = task.lowercased()
-        let code = ["код", "сбой", "ошиб", "баг", "code", "debug", "error"].contains(where: text.contains)
-        let complex = count > 1 || ["сравн", "сверь", "анализ", "compare", "analys"].contains(where: text.contains)
-        let preferred = options.first { $0.id == catalog.preferredModel && $0.providerId == catalog.preferredProvider }
-        let suggested = options.first { model in
-            if code { return model.providerId == "codex" && model.isDefault }
-            return model.name.lowercased().contains(complex ? "opus" : "sonnet")
+    /// Server orders compatible choices Sol → Astra → Opus. Only offer models BB actually returned.
+    static func choose(_ catalog: HandReply) -> (HandModel, String)? {
+        guard let models = catalog.models, let model = models.first(where: \.isDefault) ?? models.first else {
+            return nil
         }
-        guard let model = (existing ? preferred : suggested) ?? preferred ?? options.first(where: \.isDefault)
-                ?? options.first else { return nil }
-        let target = existing ? catalog.preferredEffort : (complex || code ? "high" : "medium")
-        return (model, model.efforts.first { $0 == target } ?? model.defaultEffort)
+        return (model, model.defaultEffort)
     }
 }

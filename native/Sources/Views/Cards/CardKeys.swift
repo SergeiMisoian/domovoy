@@ -10,7 +10,10 @@ extension DeckModel {
         let key = Self.key(target)
         switch command {
         case .escape:
-            if draft(key).field != nil {
+            // The conversation always shows its composer, even after restoring a cancelled reply.
+            if case .conversation = target {
+                leaveCard()
+            } else if draft(key).field != nil {
                 update(key) { $0.field = nil }
             } else {
                 leaveCard()
@@ -41,6 +44,12 @@ extension DeckModel {
                 case .form, .unknown:
                     if command == .no { later(request) }
                 }
+            }
+        case .conversation(_, let id):
+            switch command {
+            case .openInBb: openInBb(id)
+            case .markRead: markRead([id])
+            default: break
             }
         case .result(let id):
             guard let family = store.family(id) else { return true }

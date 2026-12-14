@@ -19,6 +19,8 @@
 //   WS   /v1/stream   → server: hello, snapshot, patch, transient, bye, pong · client: hello, viewport, presence,
 //                        resync, log, ping
 //   POST /v1/intent   → IntentResult   (body: Intent, ≤ 128 KB)
+//   POST /v1/conversation → ConversationPage (body: ConversationRequest, ≤ 8 KB)
+//   POST /v1/hand → HandReply (body: HandRequest)
 //   GET  /v1/health   → Health
 import { z } from 'zod'
 
@@ -29,6 +31,7 @@ export const ROUTES = {
   stream: '/v1/stream',
   intent: '/v1/intent',
   hand: '/v1/hand',
+  conversation: '/v1/conversation',
   health: '/v1/health',
 } as const
 export const TOKEN_HEADER = 'x-bb-plugin-token'
@@ -292,6 +295,8 @@ export const Family = z.strictObject({
   /** position in the rank order (SPEC §6.2), 0 = first */
   rank: Count,
   state: FamilyState,
+  /** Own state when descendants change the family's status. */
+  rootState: FamilyState.optional(),
   lane: Lane,
   title: Title,
   project: ProjectRef,
@@ -740,10 +745,28 @@ export const HandReply = z.strictObject({
 })
 export type HandReply = z.infer<typeof HandReply>
 
+// Private, on-demand pages only. Never include conversation history in the snapshot or socket stream.
+const ConversationCursor = z.strictObject({ anchorId: Id, anchorSeq: Count })
+export const ConversationRequest = z.strictObject({ threadId: Id, cursor: ConversationCursor.optional() })
+export type ConversationRequest = z.infer<typeof ConversationRequest>
+export const CONVERSATION_TEXT_LIMIT = 16_000
+export const ConversationPage = z.strictObject({
+  ok: z.boolean(),
+  threadId: Id,
+  messages: z.array(z.strictObject({
+    id: Id, role: z.enum(['user', 'assistant']), createdAt: Instant,
+    text: z.string().max(CONVERSATION_TEXT_LIMIT), truncated: z.boolean(), files: Count,
+  })),
+  older: ConversationCursor.optional(),
+})
+export type ConversationPage = z.infer<typeof ConversationPage>
+
 // Schema registry (for v1.schema.json and fixture validation)
 
 /** Every top-level schema by name; fixtures name one of these keys (see fixtures.ts). */
 export const SCHEMAS = {
+  ConversationRequest,
+  ConversationPage,
   HandRequest,
   HandReply,
   Snapshot,

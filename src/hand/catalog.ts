@@ -1,7 +1,12 @@
 import type { Sdk, ThreadResponse } from '../shared/sdk-types.ts'
 
 // Both providers expose image inputs in the installed BB. Keep their catalogs live and scoped to the target.
-const imageProviders = new Set(['codex', 'claude-code'])
+const choices = [
+  { providerId: 'codex', id: 'gpt-6.2-sol' },
+  { providerId: 'codex', id: 'gpt-6.3-astra' },
+  { providerId: 'claude-code', id: 'claude-opus-5-5' },
+]
+const imageProviders = new Set(choices.map(choice => choice.providerId))
 
 export async function projects(sdk: Sdk) {
   return (await sdk.projects.list({ includePersonal: true })).map(({ id, name }) => ({ id, name }))
@@ -58,5 +63,9 @@ export async function models(sdk: Sdk, projectId: string, thread?: ThreadRespons
       }
     }),
   )
-  return catalogs.flat()
+  const available = catalogs.flat()
+  return choices.flatMap(({ providerId, id }) => {
+    const item = available.find(m => m.providerId === providerId && m.id === id)
+    return item ? [{ ...item, isDefault: id === choices[0]!.id }] : []
+  })
 }

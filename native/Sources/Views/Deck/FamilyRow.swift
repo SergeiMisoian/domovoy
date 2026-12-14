@@ -140,6 +140,8 @@ extension DeckModel {
             openCard(target)
         } else if !family.members.isEmpty {
             toggleExpanded(family.id)
+        } else {
+            openCard(.conversation(familyId: family.id, threadId: family.id))
         }
     }
 

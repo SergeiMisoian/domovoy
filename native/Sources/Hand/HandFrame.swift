@@ -8,11 +8,13 @@ struct HandFrame: Identifiable, Sendable {
     let id: UUID
     let app: String
     let image: CGImage
+    let manual: Bool
 
-    init(_ image: CGImage, app: String, id: UUID = UUID()) {
+    init(_ image: CGImage, app: String, manual: Bool = true, id: UUID = UUID()) {
         self.id = id
         self.image = image
         self.app = app
+        self.manual = manual
     }
 
     func png() throws -> Data {
@@ -36,7 +38,7 @@ struct HandFrame: Identifiable, Sendable {
         ctx.draw(image, in: bounds)
         for mark in marks { mark.draw(in: ctx, size: bounds.size) }
         guard let result = ctx.makeImage() else { throw HandOCR.Failure.unavailable }
-        return Self(result, app: app, id: id)
+        return Self(result, app: app, manual: manual, id: id)
     }
 }
 

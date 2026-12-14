@@ -198,6 +198,17 @@ enum Tokens {
 
     // MARK: - Iconography (§7.6)
 
+    enum Conversation {
+        static let symbol = "bubble.left.and.bubble.right"
+        static let maxTranscriptHeight: CGFloat = 312
+        static let messageInset: CGFloat = 10
+        static let gutter: CGFloat = 46
+        static let messageGap: CGFloat = 12
+        static let lineSpacing: CGFloat = 3
+        static let authorFill = Palette.fillControl
+        static let agentFill = Palette.fillOption
+    }
+
     enum Symbol {
         static let openInBb = "arrow.up.forward.square"
         static let reply = "arrowshape.turn.up.left"

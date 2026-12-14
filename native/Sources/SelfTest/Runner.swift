@@ -103,7 +103,7 @@ extension SelfTest {
             FixturesSuite.self, ToleranceSuite.self, OutgoingSuite.self, ContractSuite.self, GeometrySuite.self,
             ShapeSuite.self, KeysSuite.self, HotkeySuite.self, StringsSuite.self, TokensSuite.self, StoreSuite.self,
             PresenterSuite.self, AudioSuite.self, RenderSuite.self, BridgeSuite.self, AcceptanceSuite.self,
-            EmitSuite.self, DeckSuite.self, HandSuite.self, HandOverlaySuite.self
+            EmitSuite.self, DeckSuite.self, ConversationSuite.self, HandSuite.self, HandOverlaySuite.self
         ]
         let packages = ClientSelfTests.suites + ShellFixtures.suites
         var entries = core.map { Suite(name: $0.name, order: $0.order, summary: $0.summary, run: $0.run) }

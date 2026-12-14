@@ -118,6 +118,8 @@ enum SelfTest {
         case "Patch": return try one(Patch.self) { $0.ops.count }
         case "Transient": return try one(Transient.self) { _ in 1 }
         case "Handshake": return try one(Handshake.self) { _ in 1 }
+        case "ConversationRequest": return try one(ConversationRequest.self) { _ in 1 }
+        case "ConversationPage": return try one(ConversationPage.self) { _ in 1 }
         case "Health": return try one(Health.self) { _ in 1 }
         default: return nil
         }

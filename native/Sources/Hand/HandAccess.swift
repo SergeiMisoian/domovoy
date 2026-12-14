@@ -3,7 +3,6 @@ import ApplicationServices
 
 struct HandHit: Sendable {
     var bounds: CGRect?
-    var text = ""
     var blocked = false
     var editable = false
 }
@@ -82,28 +81,22 @@ actor HandAccess {
         return false
     }
 
-    /// Inspect only geometry / roles during drag. Read the text once, at release, after checking for secure controls.
-    func inspect(_ p: CGPoint, window: HandWindow, read: Bool) -> HandHit {
+    /// Capture uses only geometry and secure-field metadata. Never request AX text, titles or placeholders.
+    func inspect(_ p: CGPoint, window: HandWindow, prepareInsert: Bool = false) -> HandHit {
         guard !Task.isCancelled, let el = element(at: p, in: window) else { return HandHit() }
         if protected(el) { return HandHit(blocked: true) }
         guard let bounds = frame(el), bounds.contains(p), window.frame.intersects(bounds),
               let role = value(el, kAXRoleAttribute) as? String,
               ![kAXWindowRole, kAXApplicationRole, kAXScrollAreaRole, "AXWebArea"].contains(role) else { return HandHit() }
         let box = bounds.intersection(window.frame)
-        guard read, !Task.isCancelled else { return HandHit(bounds: box) }
-        let text = value(el, kAXValueAttribute) as? String
-        let canWrite = Self.supportsInsertion(bundle: NSRunningApplication(processIdentifier: window.pid)?.bundleIdentifier,
-                                               role: role) &&
-            Self.canFill(role: role, subrole: value(el, kAXSubroleAttribute) as? String, value: text, writable: writable(el))
-        if canWrite {
-            field = el
-            originalBounds = bounds
-        }
-        let label = [text, value(el, kAXTitleAttribute) as? String, value(el, kAXDescriptionAttribute) as? String,
-                     value(el, kAXPlaceholderValueAttribute) as? String]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty && $0.count <= HandRequest.contextLimit } ?? ""
-        return HandHit(bounds: box, text: label, editable: canWrite)
+        guard prepareInsert, !Task.isCancelled,
+              Self.supportsInsertion(bundle: NSRunningApplication(processIdentifier: window.pid)?.bundleIdentifier,
+                                     role: role),
+              let count = value(el, kAXNumberOfCharactersAttribute) as? NSNumber, count.intValue == 0,
+              writable(el) else { return HandHit(bounds: box) }
+        field = el
+        originalBounds = bounds
+        return HandHit(bounds: box, editable: true)
     }
 
     func insert(_ text: String, at p: CGPoint, window: HandWindow) -> Bool {

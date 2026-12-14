@@ -1,6 +1,12 @@
 import AppKit
 import Observation
 
+/// Preserve how the pending crop was chosen across the Screen Recording prompt and a possible retry.
+struct HandRegion {
+    let area: CGRect
+    let automatic: HandHit?
+}
+
 /// The editable draft and its BB receipt live only in the helper. No images in snapshots, logs or preferences.
 @MainActor @Observable
 final class HandSession {
@@ -23,11 +29,11 @@ final class HandSession {
     private(set) var recognized = ""
     var editing: UUID?
     var context: String
-    var instruction = "" { didSet { route.update(instruction, images: frames.count) } }
+    var instruction = ""
     var answer = ""
     var notice: String?
     var trusted = AXIsProcessTrusted()
-    var region: CGRect?
+    var region: HandRegion?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var recognition: Task<Void, Never>?
     @ObservationIgnored private let call: HandCall
@@ -48,7 +54,7 @@ final class HandSession {
         self.call = call
         self.route = HandRouting(call: call)
         self.blocked = hit.blocked
-        self.context = hit.blocked ? "" : hit.text
+        self.context = ""
         self.editable = hit.editable && !hit.blocked
     }
 
@@ -84,6 +90,7 @@ final class HandSession {
     func read(_ area: CGRect, target: HandWindow? = nil, display: ScreenInfo? = nil) {
         guard allowed(), canAdd else { return }
         let source = target ?? window, display = display ?? screen
+        let automatic = target == nil ? region?.automatic : nil
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
             notice = t("accessNeeded")
             return
@@ -97,10 +104,19 @@ final class HandSession {
         notice = nil
         work = Task {
             do {
+                if let automatic {
+                    let hit = await access.inspect(point, window: source)
+                    try Task.checkCancellation()
+                    guard !hit.blocked, hit.bounds == automatic.bounds else {
+                        phase = .ready
+                        notice = t(hit.blocked ? "protected" : "moved")
+                        return
+                    }
+                }
                 let checks = [center, CGPoint(x: area.minX, y: area.minY), CGPoint(x: area.minX, y: area.maxY - 1),
                               CGPoint(x: area.maxX - 1, y: area.minY), CGPoint(x: area.maxX - 1, y: area.maxY - 1)]
                 for point in checks {
-                    let hit = await access.inspect(point, window: source, read: false)
+                    let hit = await access.inspect(point, window: source)
                     try Task.checkCancellation()
                     guard !hit.blocked else { phase = .ready; notice = t("protected"); return }
                 }
@@ -110,7 +126,7 @@ final class HandSession {
                 guard allowed(), HandWindow.clear(area, on: source) else { throw HandOCR.Failure.moved }
                 phase = .ready
                 region = nil
-                append(HandFrame(image, app: source.app))
+                append(HandFrame(image, app: source.app, manual: automatic == nil))
             } catch {
                 guard !Task.isCancelled else { return }
                 notice = t("captureFailed")
@@ -122,7 +138,7 @@ final class HandSession {
     func append(_ frame: HandFrame) {
         guard canAdd else { return }
         if frames.isEmpty { context = "" }
-        editable = false
+        if frame.manual || !frames.isEmpty { editable = false }
         frames.append(frame)
         changedImages()
     }
@@ -145,10 +161,10 @@ final class HandSession {
 
     private func changedImages() {
         notice = nil
-        route.update(instruction, images: frames.count)
         recognition?.cancel()
         recognized = ""
-        guard let image = frames.last?.image else { return }
+        guard let latest = frames.last, latest.manual else { return }
+        let image = latest.image
         // Only a local project hint. Never attach OCR alongside a masked image.
         recognition = Task { [weak self] in
             let text = await Task.detached(priority: .utility) { try? HandOCR.recognize(image) }.value

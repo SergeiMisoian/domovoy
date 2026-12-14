@@ -72,7 +72,7 @@ describe('registrations', () => {
     const { httpRoutes, websocketRoutes, services: registered, cli } = host.harness.inspection.registrations
     assert.deepEqual(
       httpRoutes.map((route) => `${route.method} ${route.path} ${route.auth}`).sort(),
-      ['GET /v1/health token', 'GET /v1/snapshot token', 'POST /v1/hand token', 'POST /v1/intent token'],
+      ['GET /v1/health token', 'GET /v1/snapshot token', 'POST /v1/conversation token', 'POST /v1/hand token', 'POST /v1/intent token'],
     )
     assert.deepEqual(websocketRoutes.map((route) => `${route.path} ${route.auth}`), ['/v1/stream token'])
     assert.deepEqual(registered.map((service) => service.name).sort(), ['helper', 'model', 'usage'])
@@ -105,6 +105,20 @@ describe('token routes', () => {
     const intent = await host.harness.behavior.fetchHttp('POST', '/v1/intent', { body: JSON.stringify({ type: 'open', threadId: 'thr_a' }) })
     assert.equal(intent.status, 401)
     assert.equal((await host.harness.behavior.fetchHttp('POST', '/v1/hand', { body: '{}' })).status, 401)
+    assert.equal((await host.harness.behavior.fetchHttp('POST', '/v1/conversation', { body: '{}' })).status, 401)
+  })
+
+  it('protects the conversation route when disconnected, without echoing or caching content', async () => {
+    const post = (body: string) => host.harness.behavior.fetchHttp('POST', '/v1/conversation', { ...auth, body })
+    assert.equal((await post('{}')).status, 400)
+    assert.equal((await post(' '.repeat(8193) + '{"threadId":"t"}')).status, 400)
+    const disabled = await post('{"threadId":"t"}')
+    assert.equal(disabled.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await disabled.json(), { ok: false, threadId: 't', messages: [] })
+    const reply = await host.harness.behavior.fetchHttp('POST', '/v1/intent', {
+      ...auth, body: JSON.stringify({ type: 'reply', threadId: 't', text: 'private', steer: false }),
+    })
+    assert.deepEqual(await reply.json(), { ok: false, code: 'offline' })
   })
 
   it('protects the hand independently of snapshot traffic and rejects invalid input without echoing it', async () => {

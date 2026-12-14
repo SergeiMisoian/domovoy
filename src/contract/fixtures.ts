@@ -354,6 +354,7 @@ const FAM_JUDGE: Family = {
   ...base('thr_judge', title('research', 'Judge eval harness'), P.alpina, ago(41.2)),
   rank: 0,
   state: 'needs',
+  rootState: 'running',
   lane: 'working',
   now: { verb: 'waitChildren', n: 3 },
   rollup: { total: 24, done: 18, live: 2, needs: 1, failed: 1, queued: 2 },
@@ -975,6 +976,13 @@ export interface FixtureEntry {
 }
 
 export const FIXTURES: FixtureEntry[] = [
+  { name: 'conversation-request', schema: 'ConversationRequest', many: false, note: 'earlier messages',
+    value: { threadId: 'thread1', cursor: { anchorId: 'item', anchorSeq: 42 } } },
+  { name: 'conversation-page', schema: 'ConversationPage', many: false, note: 'messages with an earlier page',
+    value: { ok: true, threadId: 'thread1', older: { anchorId: 'old', anchorSeq: 10 }, messages: [
+      { id: 'q', role: 'user', text: 'Что изменилось?', files: 1, truncated: false, createdAt: '2026-12-11T17:01:00.000Z' },
+      { id: 'a', role: 'assistant', text: 'Добавлен просмотр переписки.', files: 0, truncated: false, createdAt: '2026-12-11T17:02:00.000Z' },
+    ] } },
   { name: 'hand-requests', schema: 'HandRequest', many: true, note: 'explicit image submission and metadata', value: [
     { op: 'projects' }, { op: 'catalog', projectId: 'inbox', threadId: 'thread1' },
     { op: 'start', id: handID, projectId: 'inbox', providerId: 'codex', model: 'visual', effort: 'high',

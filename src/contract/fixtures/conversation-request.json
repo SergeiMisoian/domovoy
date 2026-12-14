@@ -1,0 +1,7 @@
+{
+  "threadId": "thread1",
+  "cursor": {
+    "anchorId": "item",
+    "anchorSeq": 42
+  }
+}

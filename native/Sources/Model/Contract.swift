@@ -26,6 +26,7 @@ enum Contract {
         static let snapshot = "/v1/snapshot"
         static let stream = "/v1/stream"
         static let intent = "/v1/intent"
+        static let conversation = "/v1/conversation"
         static let hand = "/v1/hand"
         static let health = "/v1/health"
     }
@@ -831,6 +832,7 @@ struct Family: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var rank: Int
     var state: FamilyState
+    var rootState: FamilyState?
     var lane: FamilyLane
     var title: Title
     var project: ProjectRef
@@ -854,7 +856,7 @@ struct Family: Codable, Hashable, Sendable, Identifiable {
     var requestIds: [String]
 
     enum CodingKeys: String, CodingKey {
-        case id, rank, state, lane, title, project, provider, providerName, model, since, unread, pinned, now, result
+        case id, rank, state, rootState, lane, title, project, provider, providerName, model, since, unread, pinned, now, result
         case error, rollup, ladder, members, more, context, queued, background, requestIds
     }
 
@@ -863,6 +865,7 @@ struct Family: Codable, Hashable, Sendable, Identifiable {
         id = try c.id(.id)
         rank = c.integer(.rank)
         state = c.value(.state, or: .unknown)
+        rootState = c.optional(.rootState)
         lane = c.value(.lane, or: .unknown)
         title = c.value(.title, or: Title(text: ""))
         project = c.value(.project, or: ProjectRef(id: "", name: "", mark: 0))

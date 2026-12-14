@@ -184,6 +184,8 @@ final class IntentBus: IntentSending {
     private(set) var inFlight: Set<String> = []
 
     /// Hold lengths (the selftest shortens them).
+    /// The live app also gates replies on presence and an uninterrupted live snapshot.
+    @ObservationIgnored var allowReply: () -> Bool = { true }
     @ObservationIgnored var replyHold: Duration = IntentBus.replyHold
     @ObservationIgnored var answerHold: Duration = IntentBus.answerHold
     @ObservationIgnored var stopWindow: TimeInterval = Tokens.Timing.stopConfirm
@@ -286,7 +288,9 @@ final class IntentBus: IntentSending {
     }
 
     private func refuse(_ intent: Intent, holdConfirmed: Bool) -> IntentResult? {
-        let verdict = IntentSafety.check(intent, snapshot: store.hasSnapshot ? store.snap : nil, canAct: store.canAct,
+        var canAct = store.canAct
+        if case .reply = intent { canAct = canAct && !store.presenting && allowReply() }
+        let verdict = IntentSafety.check(intent, snapshot: store.hasSnapshot ? store.snap : nil, canAct: canAct,
                                          holdConfirmed: holdConfirmed, now: now())
         guard case .refuse(let code, let flash, let args) = verdict else { return nil }
         let result = IntentResult.failed(code: code, message: args["reason"])
@@ -366,10 +370,21 @@ final class IntentBus: IntentSending {
     @discardableResult
     func undoHeld() -> Bool {
         guard let entry = heldQueue.last else { return false }
-        cancelled.insert(entry.id)
-        heldQueue.removeLast()
-        holdTasks[entry.id]?.cancel()
+        cancel(entry)
         return true
+    }
+
+    /// Losing the screen or the live connection cancels a pending reply even on a quick reconnect.
+    func cancelHeldReplies() {
+        for entry in heldQueue {
+            if case .reply = entry.intent { cancel(entry) }
+        }
+    }
+
+    private func cancel(_ entry: HeldIntent) {
+        cancelled.insert(entry.id)
+        heldQueue.removeAll { $0.id == entry.id }
+        holdTasks[entry.id]?.cancel()
     }
 
     // MARK: Results

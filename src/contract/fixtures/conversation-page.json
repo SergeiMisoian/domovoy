@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "threadId": "thread1",
+  "older": {
+    "anchorId": "old",
+    "anchorSeq": 10
+  },
+  "messages": [
+    {
+      "id": "q",
+      "role": "user",
+      "text": "Что изменилось?",
+      "files": 1,
+      "truncated": false,
+      "createdAt": "2026-12-11T17:01:00.000Z"
+    },
+    {
+      "id": "a",
+      "role": "assistant",
+      "text": "Добавлен просмотр переписки.",
+      "files": 0,
+      "truncated": false,
+      "createdAt": "2026-12-11T17:02:00.000Z"
+    }
+  ]
+}

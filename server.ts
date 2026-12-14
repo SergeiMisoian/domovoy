@@ -20,6 +20,7 @@ import { UndoLedger } from './src/actions/undo.ts'
 import { demoWiring } from './src/demo/wiring.ts'
 import { Bridge } from './src/bridge/http.ts'
 import { HandTasks } from './src/hand/tasks.ts'
+import { conversation } from './src/bridge/conversation.ts'
 import { cliText, createCli, type DemoControl } from './src/cli.ts'
 import type { CreateModel, DomovoyModel, Logger, ModelConfig, SessionInputs } from './src/contract/seams.ts'
 import { CONTRACT, type Intent, type IntentResult } from './src/contract/v1.ts'
@@ -156,15 +157,22 @@ export function createDomovoyPlugin(options: DomovoyPluginOptions = {}) {
     const filesDir = bb.storage.experimental_directory()
     const files = helperFiles(filesDir)
 
+    const interactive = (): boolean => {
+      const { sockets, presence } = bridge.stats()
+      return current.enabled && sockets > 0 && !presence?.away && !session.get().presenting && !demo?.current()
+    }
     const bridge: Bridge = new Bridge({
-      hand: new HandTasks(bb.sdk, () => {
-        const { sockets, presence } = bridge.stats()
-        return current.enabled && sockets > 0 && !presence?.away && !session.get().presenting && !demo?.current()
-      }, primary.budget),
+      hand: new HandTasks(bb.sdk, interactive, primary.budget),
+      conversation: conversation(bb.sdk, primary.budget, interactive),
       http: bb.http,
       model,
       getToken,
-      executeIntent: (intent) => demo?.execute(intent) ?? intents.execute(intent),
+      executeIntent: async (intent) => {
+        const simulated = demo?.execute(intent)
+        if (simulated) return simulated
+        if (intent.type === 'reply' && !interactive()) return { ok: false, code: 'offline' }
+        return intents.execute(intent)
+      },
       pluginVersion: version,
       helperInfo: () => ({
         pid: helperState.pid,

@@ -88,7 +88,11 @@ final class HandSuite: SelfTestSuite {
         t.check(pixel.redComponent == 0 && pixel.greenComponent == 0 && pixel.blueComponent == 0 && pixel.alphaComponent == 1,
                 "redaction is opaque in the actual PNG")
         t.check(bitmap.pixelsWide == image.width && bitmap.pixelsHigh == image.height, "preserve original resolution")
+        let automatic = HandFrame(image, app: "Calendar", manual: false)
+        t.check((try? automatic.applying([mask]).manual) == false, "annotation never enables OCR for automatic crops")
         let inbox = HandProject(id: "p", name: "Входящие"), design = HandProject(id: "d", name: "Design")
+        let english = HandProject(id: "en", name: "Inbox")
+        t.equal(HandSuggestions.project([english, inbox], for: "")?.id, inbox.id, "prefer the Russian inbox")
         t.equal(HandSuggestions.project([design, inbox], for: "hello")?.id, inbox.id, "unrelated defaults to inbox")
         t.equal(HandSuggestions.project([design, inbox], for: "my design")?.id, design.id, "local project hint")
         let thread = HandThread(id: "t", title: "Review design", providerId: "codex", busy: false)
@@ -101,11 +105,11 @@ final class HandSuite: SelfTestSuite {
         let future = #"{"ok":true,"state":"future","projects":[{},{"id":"p","name":"Inbox"}]}"#
         let tolerant = try? JSONDecoder().decode(HandReply.self, from: Data(future.utf8))
         t.check(tolerant?.state == .open && tolerant?.projects?.map(\.id) == ["p"], "unknown states and corrupted rows")
-        let sonnet = HandModel(providerId: "claude-code", provider: "Claude", id: "quick", name: "Sonnet",
+        let sol = HandModel(providerId: "codex", provider: "Codex", id: "gpt-6.2-sol", name: "Sol",
                                efforts: ["medium", "high"], defaultEffort: "medium", isDefault: true)
-        let opus = HandModel(providerId: "claude-code", provider: "Claude", id: "deep", name: "Opus",
+        let opus = HandModel(providerId: "claude-code", provider: "Claude", id: "claude-opus-5-5", name: "Opus",
                              efforts: ["high", "max"], defaultEffort: "high", isDefault: false)
-        let catalog = HandReply(ok: true, threads: [], models: [sonnet, opus])
+        let catalog = HandReply(ok: true, threads: [], models: [opus, sol])
         var sent: [HandRequest] = []
         let card = HandSession(window: win, point: point, screen: g.screen, access: HandAccess(primaryHeight: 900),
                                hit: HandHit(), lang: .ru) { payload in
@@ -126,11 +130,11 @@ final class HandSuite: SelfTestSuite {
         t.check(!card.canStart, "do not submit an unfinished edit")
         card.save([mask])
         card.append(HandFrame(image, app: "Calendar"))
-        t.equal(card.route.model?.id, "deep", "multi-frame model suggestion")
-        card.route.chooseModel(sonnet.key)
+        t.equal(card.route.model?.id, sol.id, "Sol stays selected for multiple frames")
+        card.route.chooseModel(opus.key)
         card.route.chooseEffort("high")
         card.instruction = "Compare"
-        t.check(card.route.modelKey == sonnet.key && card.route.effort == "high", "manual choice persists")
+        t.check(card.route.modelKey == opus.key && card.route.effort == "high", "manual choice persists")
         card.allowed = { false }
         card.start()
         t.check(sent.isEmpty && card.phase == .ready, "do not send while presenting")
@@ -143,7 +147,7 @@ final class HandSuite: SelfTestSuite {
         t.check(card.frames.isEmpty && card.instruction.isEmpty && card.phase == .tracking, "clear draft after BB receipt")
         card.cancel()
         let locked = HandSession(window: win, point: point, screen: g.screen, access: HandAccess(primaryHeight: 900),
-                                 hit: HandHit(text: "password", blocked: true, editable: true), lang: .ru)
+                                 hit: HandHit(blocked: true, editable: true), lang: .ru)
         locked.instruction = "Переведи"
         locked.append(original)
         t.check(locked.context.isEmpty && !locked.editable && locked.frames.isEmpty && !locked.canStart, "secure controls")

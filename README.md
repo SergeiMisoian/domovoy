@@ -1,6 +1,6 @@
 # bb-plugin-domovoy — «Домовой» (Domovoy)
 
-Setup → Домовой. [Утверждённые размеры и замеры](docs/GEOMETRY.md) · [Герой, полосы и демо](docs/PIXEL.md) · [Рука Домового и задачи BB](docs/HAND.md) · [Архив отдельного BB Island](docs/ISLAND-ARCHIVE.md).
+Setup → Домовой. [Утверждённые размеры и замеры](docs/GEOMETRY.md) · [Герой, полосы и демо](docs/PIXEL.md) · [Рука Домового, задачи BB и переписка](docs/HAND.md) · [Архив отдельного BB Island](docs/ISLAND-ARCHIVE.md).
 
 A native macOS notch companion for bb. The plugin server (TypeScript, this package) keeps a live model of your bb
 threads — families, requests, ears — and serves it on contract `domovoy.v1` to a native helper app (Swift,
@@ -17,6 +17,8 @@ bb server
      │                                               → families → ears → patches + transients  (WP-1)
      ├─ usage service     src/usage/meters.ts        provider-usage-local getUsage (force:false), 5 / 15 min → model.setUsage
      ├─ bridge            src/bridge/http.ts         GET /v1/snapshot · POST /v1/intent · GET /v1/health (token)
+     │                    src/bridge/conversation.ts  POST /v1/conversation (token, no-store)
+     │                    src/hand/tasks.ts           POST /v1/hand (token, no-store)
      │                    src/bridge/stream.ts       WS /v1/stream: hello + contract check, client messages
      │                    src/bridge/outbox.ts       per-connection ≤ 4 Hz pacing, merged patches, transient order
      ├─ actions           src/actions/intents.ts     intents → SDK (guarded resolve, deny + send, reply modes, …)

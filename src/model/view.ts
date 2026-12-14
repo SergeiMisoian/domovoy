@@ -310,6 +310,7 @@ export function derive(input: DeriveInput): Derived {
       id: rootId,
       rank: 0,
       state,
+      ...(rootState !== state && { rootState }),
       lane,
       title: titleOf(root),
       project: projectRef(root.projectId, store.projects),
