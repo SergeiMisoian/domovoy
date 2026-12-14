@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { conversation } from '../src/bridge/conversation.ts'
+import { ConversationPage, ConversationRequest } from '../src/contract/v1.ts'
 import { ReadBudget } from '../src/detail/budget.ts'
 import type { Sdk } from '../src/shared/sdk-types.ts'
 
-const cursor = { anchorId: 'a', anchorSeq: 52 }
+const cursor = { anchorId: 'cursor'.repeat(240), anchorSeq: 52 }
 const user = { threadId: 'a', id: 'q', createdAt: 123, kind: 'conversation', role: 'user', initiator: 'user', systemMessageKind: 'unlabeled', text: 'Hi' }
 function mock(rows: unknown[], hidden = false) {
   const calls: Record<string, unknown>[] = []
@@ -30,8 +31,9 @@ it('pages the selected conversation and sends only message content, timestamps a
     { id: 'q', role: 'user', text: '', createdAt: '1970-01-01T00:00:00.123Z', files: 1, truncated: false },
     { id: 'answer', role: 'assistant', text: 'Ok', createdAt: '1970-01-01T00:00:00.123Z', files: 0, truncated: false },
   ] })
-  await read({ threadId: 'a', cursor })
-  assert.equal(calls[1]?.beforeAnchorId, 'a')
+  const decoded = ConversationPage.parse(page)
+  await read(ConversationRequest.parse({ threadId: 'a', cursor: decoded.older }))
+  assert.equal(calls[1]?.beforeAnchorId, cursor.anchorId)
   assert.equal(calls[1]?.beforeAnchorSeq, 52)
   assert.equal(calls[1]?.includeNestedRows, false)
   assert.ok(calls[1]?.signal instanceof AbortSignal)

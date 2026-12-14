@@ -17,7 +17,7 @@
             "anchorId": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200
+              "maxLength": 4096
             },
             "anchorSeq": {
               "type": "integer",
@@ -100,7 +100,7 @@
             "anchorId": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200
+              "maxLength": 4096
             },
             "anchorSeq": {
               "type": "integer",

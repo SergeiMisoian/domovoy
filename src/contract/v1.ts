@@ -746,7 +746,8 @@ export const HandReply = z.strictObject({
 export type HandReply = z.infer<typeof HandReply>
 
 // Private, on-demand pages only. Never include conversation history in the snapshot or socket stream.
-const ConversationCursor = z.strictObject({ anchorId: Id, anchorSeq: Count })
+// BB returns an opaque paging token here, often longer than a thread id. Preserve it byte for byte.
+const ConversationCursor = z.strictObject({ anchorId: z.string().min(1).max(4096), anchorSeq: Count })
 export const ConversationRequest = z.strictObject({ threadId: Id, cursor: ConversationCursor.optional() })
 export type ConversationRequest = z.infer<typeof ConversationRequest>
 export const CONVERSATION_TEXT_LIMIT = 16_000

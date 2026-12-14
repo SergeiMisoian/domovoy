@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { CONVERSATION_TEXT_LIMIT, type ConversationPage, type ConversationRequest } from '../contract/v1.ts'
 import { ReadBudget } from '../detail/budget.ts'
 import type { Sdk } from '../shared/sdk-types.ts'
@@ -15,7 +16,9 @@ export function conversation(sdk: Sdk, budget: ReadBudget = new ReadBudget(), al
     if (!visible() || thread?.id !== threadId || thread.visibility !== 'visible' || thread.deletedAt || thread.archivedAt) {
       return unavailable
     }
-    const key = JSON.stringify(['conversation', threadId, cursor?.anchorId, cursor?.anchorSeq])
+    // Budget keys can appear in debug logs. Keep the opaque cursor out of them.
+    const pageKey = cursor ? createHash('sha256').update(JSON.stringify(cursor)).digest('hex') : 'latest'
+    const key = 'conversation:page:' + threadId + ':' + pageKey
     const page = await budget.run(key, 1, async signal => {
       if (!visible()) return undefined
       return sdk.threads.timeline({
