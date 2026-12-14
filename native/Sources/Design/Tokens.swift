@@ -390,7 +390,7 @@ enum Tokens {
         static let jumpDuration: TimeInterval = 0.48
         static let jumpPeriod: TimeInterval = 0.56
         static let workPeriod: TimeInterval = 4
-        static let workMinOpacity = 0.94
+        static let workSilver = RGBA(hex: 0xB8E7FF)
         // Keep the full Display P3 gamut for the one-point strips on the built-in screen.
         static let question = Color(.displayP3, red: 1, green: 0.97, blue: 0)
         static let failed = Color(.displayP3, red: 1, green: 0.40, blue: 0.34)

@@ -99,9 +99,15 @@ final class PixelSuite: ClientSuite {
                 }, "equal widths, gaps and hits × \(n)")
             }
         }
-        let peak = ThreadLine.white(at: 0), trough = ThreadLine.white(at: 2)
-        t.check(peak == 1 && trough >= 0.94 && trough < peak && ThreadLine.white(at: 4) == peak,
-                "working stays bright throughout the four-second pulse")
+        let silver = Tokens.RGBA(hex: 0xB8E7FF)
+        t.equal(ThreadLine.working(at: 0), silver, "work starts at ice silver")
+        t.equal(ThreadLine.working(at: 2), .white(1), "work reaches white at two seconds")
+        t.equal(ThreadLine.working(at: 4), silver, "work returns to silver after four seconds")
+        for second in [1.0, 3.0] {
+            let mid = ThreadLine.working(at: second)
+            t.check(abs(mid.r * 255 - 219.5) < 0.01 && abs(mid.g * 255 - 243) < 0.01 && mid.b == 1 && mid.a == 1,
+                    "opaque silver-white midpoint at \(second)s")
+        }
     }
 
     private static func reactions(_ t: SelfTest.Run, _ busy: Snapshot) {
@@ -440,7 +446,7 @@ final class PixelSuite: ClientSuite {
                     // sRGB components for P3 colours. Clip those channels without applying a second
                     // transfer function via NSBitmapImageRep's generic RGB profile.
                     func clipped(_ value: CGFloat) -> CGFloat { min(1, max(0, value)) }
-                    let palette: [Tokens.RGBA] = [.white(1), .init(hex: 0xFFF700), .init(hex: 0xFF574D), .init(hex: 0x00FF5D)]
+                    let palette: [Tokens.RGBA] = [.init(hex: 0xB8E7FF), .init(hex: 0xFFF700), .init(hex: 0xFF574D), .init(hex: 0x00FF5D)]
                     for (i, expected) in palette.enumerated() {
                         let x = image.width / 2 + Int((left + (CGFloat(i) + 0.5) * width / 4) * scale)
                         guard let color = rep.colorAt(x: x, y: Int(y * scale)) else {
@@ -466,11 +472,11 @@ final class PixelSuite: ClientSuite {
                     var lit = false
                     // Include both rounding directions for a centred odd-width tangent on a 1× screen.
                     for x in (start - 2)..<(start + Int(width * scale) + 2) {
-                        let c = row.colorAt(x: x, y: Int(y * scale))?.usingColorSpace(.sRGB)
-                        let white = (c?.redComponent ?? 0) > 0.7
-                        if white && !lit { runs.append(0) }
-                        if white { runs[runs.count - 1] += 1 }
-                        lit = white
+                        let c = row.colorAt(x: x, y: Int(y * scale))
+                        let silver = (c?.blueComponent ?? 0) > 0.9
+                        if silver && !lit { runs.append(0) }
+                        if silver { runs[runs.count - 1] += 1 }
+                        lit = silver
                     }
                     let gap = StripLayout(width: width, count: n, scale: scale).gap
                     let covered = runs.reduce(0, +) + Int(gap * scale) * (n - 1)

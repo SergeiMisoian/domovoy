@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A single row. The white shimmer is global, so a change of state does not reset adjacent workers.
+/// One shared silver-to-white pulse keeps adjacent workers in sync across state changes.
 struct ThreadLine: View {
     let strips: [ThreadStrip]
     let animate: Bool
@@ -10,28 +10,28 @@ struct ThreadLine: View {
         Group {
             if animate && strips.contains(where: { $0.status == .working }) {
                 TimelineView(.periodic(from: .now, by: 0.125)) { tick in
-                    line(opacity: Self.white(at: tick.date.timeIntervalSinceReferenceDate))
+                    line(workColor: Self.working(at: tick.date.timeIntervalSinceReferenceDate).color)
                 }
             } else {
-                line(opacity: 1)
+                line(workColor: Tokens.Pixel.workSilver.color)
             }
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
 
-    static func white(at seconds: TimeInterval) -> Double {
+    static func working(at seconds: TimeInterval) -> Tokens.RGBA {
         let phase = seconds * 2 * .pi / Tokens.Pixel.workPeriod
-        return 1 - (1 - Tokens.Pixel.workMinOpacity) * (1 - cos(phase)) / 2
+        return Tokens.RGBA.white((1 - cos(phase)) / 2).over(Tokens.Pixel.workSilver)
     }
 
-    private func line(opacity: Double) -> some View {
+    private func line(workColor: Color) -> some View {
         Canvas { context, size in
             let layout = StripLayout(width: size.width, count: strips.count, scale: scale)
             for (index, strip) in strips.enumerated() {
                 let color: Color
                 switch strip.status {
-                case .working: color = .white.opacity(opacity)
+                case .working: color = workColor
                 case .request: color = Tokens.Pixel.question
                 case .failed: color = Tokens.Pixel.failed
                 case .done: color = Tokens.Pixel.done
