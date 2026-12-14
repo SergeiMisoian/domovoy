@@ -4,7 +4,10 @@ import Observation
 /// Preserve how the pending crop was chosen across the Screen Recording prompt and a possible retry.
 struct HandRegion {
     let area: CGRect
-    let automatic: HandHit?
+    let window: HandWindow
+    let screen: ScreenInfo
+    /// The pointer on release. Only a manually drawn region has no automatic target.
+    let automaticPoint: CGPoint?
 }
 
 /// The editable draft and its BB receipt live only in the helper. No images in snapshots, logs or preferences.
@@ -87,12 +90,19 @@ final class HandSession {
         notice = t("repeat")
     }
 
-    func read(_ area: CGRect, target: HandWindow? = nil, display: ScreenInfo? = nil) {
+    func rejectProtected() {
+        region = nil
+        notice = t("protected")
+    }
+
+    func read(_ selection: HandRegion, promptForAccess: Bool = true) {
         guard allowed(), canAdd else { return }
-        let source = target ?? window, display = display ?? screen
-        let automatic = target == nil ? region?.automatic : nil
-        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-            notice = t("accessNeeded")
+        let source = selection.window, display = selection.screen, area = selection.area
+        // Retry always refers to the newest selection. Keep existing thumbnails visible on a failed addition.
+        region = frames.isEmpty ? selection : nil
+        notice = nil
+        guard CGPreflightScreenCaptureAccess() || (promptForAccess && CGRequestScreenCaptureAccess()) else {
+            if promptForAccess || region == nil { notice = t("accessNeeded") }
             return
         }
         let center = CGPoint(x: area.midX, y: area.midY)
@@ -101,24 +111,17 @@ final class HandSession {
             return
         }
         phase = .reading
-        notice = nil
         work = Task {
             do {
-                if let automatic {
-                    let hit = await access.inspect(point, window: source)
-                    try Task.checkCancellation()
-                    guard !hit.blocked, hit.bounds == automatic.bounds else {
-                        phase = .ready
-                        notice = t(hit.blocked ? "protected" : "moved")
-                        return
-                    }
-                }
-                let checks = [center, CGPoint(x: area.minX, y: area.minY), CGPoint(x: area.minX, y: area.maxY - 1),
-                              CGPoint(x: area.maxX - 1, y: area.minY), CGPoint(x: area.maxX - 1, y: area.maxY - 1)]
+                // Re-check protection at the pointer and across the frozen crop, even after a permission prompt.
+                let right = max(area.minX, area.maxX - 1), top = max(area.minY, area.maxY - 1)
+                var checks = [center, area.origin, CGPoint(x: area.minX, y: top),
+                              CGPoint(x: right, y: area.minY), CGPoint(x: right, y: top)]
+                if let pointer = selection.automaticPoint { checks.insert(pointer, at: 0) }
                 for point in checks {
                     let hit = await access.inspect(point, window: source)
                     try Task.checkCancellation()
-                    guard !hit.blocked else { phase = .ready; notice = t("protected"); return }
+                    guard !hit.blocked else { phase = .ready; rejectProtected(); return }
                 }
                 guard allowed() else { throw HandOCR.Failure.unavailable }
                 let image = try await HandOCR.capture(area: area, from: source, screen: display)
@@ -126,7 +129,8 @@ final class HandSession {
                 guard allowed(), HandWindow.clear(area, on: source) else { throw HandOCR.Failure.moved }
                 phase = .ready
                 region = nil
-                append(HandFrame(image, app: source.app, manual: automatic == nil))
+                if source != window || selection.automaticPoint != point { editable = false }
+                append(HandFrame(image, app: source.app, manual: selection.automaticPoint == nil))
             } catch {
                 guard !Task.isCancelled else { return }
                 notice = t("captureFailed")

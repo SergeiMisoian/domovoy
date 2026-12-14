@@ -45,6 +45,16 @@ final class HandSuite: SelfTestSuite {
         let region = HandLayout.area(from: CGPoint(x: -55, y: 432), to: CGPoint(x: -410, y: 300), within: box)
         t.equal(region, CGRect(x: -410, y: 300, width: 310, height: 132), "reverse drag clips to the original window")
         t.check(HandLayout.area(from: point, to: point, within: box) == nil, "a click is never a screenshot")
+        let outline = HandHit(bounds: CGRect(x: -601, y: 698, width: 8, height: 9))
+        let resized = HandHit(bounds: CGRect(x: -605, y: 692, width: 19, height: 22), editable: true)
+        let frozen = resized.preservingOutline(outline)
+        t.equal(frozen.bounds, outline.bounds, "capture the highlighted icon even if the control expands on release")
+        t.check(!frozen.editable, "a changed control cannot be an insertion target")
+        t.equal(HandHit().preservingOutline(outline).bounds, outline.bounds, "never expand a lost element to its window")
+        t.equal(resized.preservingOutline(nil).bounds, resized.bounds, "a quick release uses the final element")
+        let password = HandHit(blocked: true)
+        t.check(password.preservingOutline(outline).blocked && outline.preservingOutline(password).blocked,
+                "a protected field at either stage prevents capture")
         checkArea(t)
         t.begin("hand.access")
         for app in ["com.tinyspeck.slackmacgap", "com.apple.Safari", "com.unknown.Chat"] {
@@ -74,6 +84,18 @@ final class HandSuite: SelfTestSuite {
         t.check(recognized?.contains("15:00") == true, "local text recognition works without a real screenshot")
         t.begin("hand.card")
         guard let win else { return }
+        var left = g.screen
+        left.visibleFrame = CGRect(x: -1200, y: 0, width: 800, height: 900)
+        var right = left
+        right.displayID += 1
+        right.visibleFrame = CGRect(x: -400, y: 0, width: 800, height: 900)
+        let across = HandHit(bounds: CGRect(x: -460, y: 640, width: 120, height: 80))
+        let shown = HandOutline(window: win, screen: left, hit: across)
+        t.equal(shown.area, CGRect(x: -460, y: 640, width: 60, height: 80), "clip highlight to one display")
+        let markedPoint = CGPoint(x: -430, y: 680)
+        t.check(shown.contains(markedPoint, window: win, screen: left), "accept the visible half")
+        t.check(!shown.contains(CGPoint(x: -370, y: 680), window: win, screen: right),
+                "the other half was never shown on that display")
         let cover = WindowSample(pid: 3, layer: 0, bounds: CGRect(x: -480, y: 210, width: 28, height: 25),
                                  owner: "Overlay", number: 42)
         let crop = CGRect(x: -590, y: 645, width: 180, height: 80)
@@ -122,6 +144,14 @@ final class HandSuite: SelfTestSuite {
         for _ in 0..<50 where card.route.loading { await Task.yield() }
         t.check(card.route.ready && !card.canStart, "no implicit task")
         card.instruction = "Переведи"
+        // Both crops are outside the test display, so neither can reach the screen capture service.
+        card.read(HandRegion(area: crop, window: win, screen: g.screen, automaticPoint: nil), promptForAccess: false)
+        card.read(HandRegion(area: shown.area, window: win, screen: g.screen, automaticPoint: markedPoint), promptForAccess: false)
+        t.check(card.region?.area == shown.area && card.region?.automaticPoint == markedPoint && !card.canStart,
+                "a failed automatic capture replaces the previous manual retry")
+        card.rejectProtected()
+        t.check(card.region == nil && card.frames.isEmpty && card.instruction == "Переведи",
+                "a protected target clears the retry and preserves the instruction")
         card.context = String(repeating: "👨‍👩‍👧‍👧", count: 4_000)
         t.check(card.tooLong && !card.canStart, "wire lengths match server")
         card.context = ""

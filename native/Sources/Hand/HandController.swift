@@ -13,8 +13,7 @@ final class HandController {
     private var windows: [WindowSample] = []
     private var anchor: (CGPoint, HandWindow)?
     private var area: CGRect?
-    private var outlinedWindow: HandWindow?
-    private var highlight: (window: HandWindow, hit: HandHit)?
+    private var outline: HandOutline?
     private var access: HandAccess?
     private var local: Any?
     private var outside: Any?
@@ -126,15 +125,14 @@ final class HandController {
         }
         let onGrip = HandDrag.canStart(at: point, in: gesture.geometry)
         let target = onGrip ? nil : HandWindow.live(at: point, windows: windows)
-        // A mouse-up can arrive after the pointed window moved, or before a final mouse-dragged.
-        // Never silently widen a visible element outline to its parent window.
-        if release, anchor == nil, !shift,
-           target != outlinedWindow || highlight?.hit.bounds?.contains(point) == false {
+        let screen = ScreenInfo.current().first { $0.frame.containsScreenPoint(point) }
+        // Mouse-up can arrive before the last drag event. Only accept the part actually shown.
+        let inside = outline?.contains(point, window: target, screen: screen) == true
+        if release, anchor == nil, !shift, !inside {
             abortDrag()
             return
         }
-        outlinedWindow = target
-        if shift || target != highlight?.window || highlight?.hit.bounds?.contains(point) == false { highlight = nil }
+        let marked = inside && !shift ? outline?.hit : nil
         if !shift && !release { anchor = nil }
         if shift, anchor == nil, let target { anchor = (point, target) }
         area = nil
@@ -144,17 +142,11 @@ final class HandController {
         probe?.cancel()
         if release {
             let region = area
-            let marked = highlight?.hit
-            let validArea = region != nil || (anchor == nil && !shift && session == nil)
+            let validArea = region != nil || (anchor == nil && !shift)
             endDrag(animated: target != nil && validArea)
-            guard let target, validArea, let screen = ScreenInfo.current().first(where: { $0.frame.containsScreenPoint(point) }),
+            guard let target, validArea, let screen,
                   region.map({ screen.frame.contains($0) }) ?? true else { abortDrag(); return }
-            if let draft = session, let region {
-                show(draft, near: point, avoiding: region, display: screen)
-                draft.read(region, target: target, display: screen)
-            } else {
-                drop(at: point, target: target, screen: screen, access: access, region: region, marked: marked)
-            }
+            drop(at: point, target: target, screen: screen, access: access, region: region, marked: marked)
             return
         }
 
@@ -162,31 +154,25 @@ final class HandController {
         let label = target.map { window in
             area == nil ? Strings.text("hand.refine", lang: store.lang) + " · " + window.app : window.app
         }
-        let screen = ScreenInfo.current().first { $0.frame.containsScreenPoint(point) }
-        let fallback = target.map { $0.frame.intersection(screen?.visibleFrame ?? $0.frame) }
-        let outline = area ?? highlight?.hit.bounds.map { $0.intersection(screen?.visibleFrame ?? $0) }
-        overlay.update(origin: origin, pointer: point, target: outline ?? fallback, label: label,
-                       precise: outline != nil, reduceMotion: reduced)
-        guard anchor == nil, let target, AXIsProcessTrusted() else { return }
+        if let target, let screen { outline = HandOutline(window: target, screen: screen, hit: marked) }
+        else { outline = nil }
+        overlay.update(origin: origin, pointer: point, target: area ?? outline?.area, label: label,
+                       precise: area != nil || marked?.bounds != nil, reduceMotion: reduced)
+        guard anchor == nil, let target, outline != nil, AXIsProcessTrusted() else { return }
         // Avoid sending accessibility messages for every pixel crossed.
         probe = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: 85_000_000) } catch { return }
             let hit = await access.inspect(point, window: target)
             guard !Task.isCancelled, let self, self.tracking, self.allowed else { return }
-            self.highlight = (target, hit)
+            self.outline?.hit = hit
             if hit.blocked {
                 self.overlay.update(origin: self.origin, pointer: point, target: target.frame,
                                     label: "⊘ " + Strings.text("hand.protected", lang: self.store.lang),
                                     precise: false, reduceMotion: reduced)
                 return
             }
-            guard let rect = hit.bounds, let screen else {
-                self.overlay.update(origin: self.origin, pointer: point, target: fallback, label: label,
-                                    precise: false, reduceMotion: reduced)
-                return
-            }
-            self.overlay.update(origin: self.origin, pointer: point, target: rect.intersection(screen.visibleFrame), label: target.app,
-                                precise: true, reduceMotion: reduced)
+            self.overlay.update(origin: self.origin, pointer: point, target: self.outline?.area,
+                                label: hit.bounds == nil ? label : target.app, precise: hit.bounds != nil, reduceMotion: reduced)
         }
     }
 
@@ -196,8 +182,7 @@ final class HandController {
         watchdog?.invalidate()
         watchdog = nil
         anchor = nil
-        highlight = nil
-        outlinedWindow = nil
+        outline = nil
         access = nil
         area = nil
         windows = []
@@ -210,29 +195,34 @@ final class HandController {
 
     private func drop(at point: CGPoint, target: HandWindow, screen: ScreenInfo, access: HandAccess, region: CGRect?, marked: HandHit? = nil) {
         probe = Task { [weak self] in
-            let hit = await access.inspect(point, window: target, prepareInsert: region == nil)
-            guard let self, !Task.isCancelled, self.allowed, HandWindow.live(at: point) == target else { return }
-            let model = HandSession(window: target, point: point, screen: screen, access: access, hit: hit,
-                                    lang: self.store.lang, call: self.call)
-            self.bind(model)
-            let box = region ?? (marked?.bounds ?? hit.bounds ?? target.frame).intersection(screen.visibleFrame)
+            let current = await access.inspect(point, window: target, prepareInsert: region == nil && self?.session == nil)
+            guard let self, !Task.isCancelled, self.allowed else { return }
+            guard HandWindow.live(at: point) == target else { self.abortDrag(); return }
+            let hit = current.preservingOutline(marked)
+            let box = region ?? HandOutline(window: target, screen: screen, hit: hit).area
             // A quick release can beat the debounced probe. Confirm the final, narrower outline before capture.
-            if region == nil, marked == nil, hit.bounds != nil, !hit.blocked {
+            if region == nil, marked?.bounds == nil, hit.bounds != nil, !hit.blocked {
                 self.overlay.update(origin: self.origin, pointer: point, target: box, label: target.app,
                                     precise: true, reduceMotion: self.presenter.reduceMotion)
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                 self.overlay.hide(animated: true)
-                guard self.allowed, HandWindow.live(at: point) == target else { return }
+                guard self.allowed else { return }
+                guard HandWindow.live(at: point) == target else { self.abortDrag(); return }
             }
+            let selection = HandRegion(area: box, window: target, screen: screen, automaticPoint: region == nil ? point : nil)
+            if let draft = self.session {
+                self.show(draft, near: point, avoiding: box, display: screen)
+                guard !hit.blocked else { draft.rejectProtected(); return }
+                draft.read(selection)
+                return
+            }
+            let model = HandSession(window: target, point: point, screen: screen, access: access, hit: hit,
+                                    lang: self.store.lang, call: self.call)
+            self.bind(model)
             self.show(model, near: point, avoiding: box)
             guard !model.blocked else { return }
             model.route.reload()
-            guard region != nil || (marked?.blocked != true && (marked == nil || marked?.bounds == hit.bounds)) else {
-                model.notice = model.t("moved")
-                return
-            }
-            model.region = HandRegion(area: box, automatic: region == nil ? hit : nil)
-            if CGPreflightScreenCaptureAccess() { model.read(box) }
+            model.read(selection, promptForAccess: false)
         }
     }
 
@@ -330,7 +320,7 @@ final class HandController {
                 let center = CGPoint(x: rect.midX, y: rect.midY)
                 self.show(model, near: center, avoiding: rect, display: screen)
                 guard let target = HandWindow.live(at: center) else { model.notice = model.t("moved"); return }
-                model.read(rect, target: target, display: screen)
+                model.read(HandRegion(area: rect, window: target, screen: screen, automaticPoint: nil))
             }
             selectors.append(selector)
             selector.orderFrontRegardless()

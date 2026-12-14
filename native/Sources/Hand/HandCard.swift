@@ -58,7 +58,7 @@ struct HandCard: View {
                 Spacer()
                 if model.phase == .ready && !model.blocked && model.editing == nil {
                     Button {
-                        if let region = model.region { model.read(region.area) } else { model.selectArea() }
+                        if let region = model.region { model.read(region) } else { model.selectArea() }
                     } label: {
                         Label(model.t(model.region == nil ? "area" : "readArea"), systemImage: "viewfinder")
                     }.font(Style.action).buttonStyle(.plain).foregroundStyle(ice)

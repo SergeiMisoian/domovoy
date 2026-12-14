@@ -9,7 +9,8 @@ enum HandOCR {
     static func capture(area: CGRect, from window: HandWindow, screen: ScreenInfo) async throws -> CGImage {
         try Task.checkCancellation()
         let rect = area.intersection(window.frame).intersection(screen.frame)
-        guard rect.width >= 12, rect.height >= 10 else { throw Failure.unavailable }
+        // The drag threshold is enforced for manual selections. An outlined icon may be smaller.
+        guard !rect.isEmpty else { throw Failure.unavailable }
         let available = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         guard let display = available.displays.first(where: { $0.displayID == screen.displayID }),
               let target = available.windows.first(where: {

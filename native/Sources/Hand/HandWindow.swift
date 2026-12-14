@@ -38,6 +38,19 @@ struct HandWindow: Equatable, Sendable {
     }
 }
 
+/// The outline on one display. A single accessibility element can span more than one screen.
+struct HandOutline {
+    let window: HandWindow
+    let screen: ScreenInfo
+    var hit: HandHit?
+
+    var area: CGRect { (hit?.bounds ?? window.frame).intersection(screen.visibleFrame) }
+
+    func contains(_ point: CGPoint, window: HandWindow?, screen: ScreenInfo?) -> Bool {
+        self.window == window && self.screen == screen && area.contains(point)
+    }
+}
+
 enum HandLayout {
     /// Prefer the nearest gap below or above the selection. On small displays fall back to a clamped frame.
     static func card(near p: CGPoint, avoiding target: CGRect, visible: CGRect) -> CGRect {

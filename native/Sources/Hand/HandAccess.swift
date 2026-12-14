@@ -5,6 +5,13 @@ struct HandHit: Sendable {
     var bounds: CGRect?
     var blocked = false
     var editable = false
+
+    /// Hover can expand a control or expose a different child. Keep the outline the user saw.
+    func preservingOutline(_ marked: HandHit?) -> HandHit {
+        guard !blocked, marked?.blocked != true else { return HandHit(blocked: true) }
+        guard let outline = marked?.bounds else { return self }
+        return HandHit(bounds: outline, editable: editable && bounds == outline)
+    }
 }
 
 /// One actor per gesture. AX messaging can stall in other applications. Never perform it on the UI thread.
