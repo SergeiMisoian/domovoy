@@ -2,8 +2,8 @@ import AppKit
 import QuartzCore
 
 // «Рука Домового», the drawing (docs/HAND.md). While the user drags from the hero at the notch to a window, a
-// transparent, click-through layer shows one pixel glove on a thin thread. It points while searching, then holds the
-// top left of the target. Only a protected field gets a caption. The frame is hollow and monochrome.
+// transparent, click-through layer shows one pixel glove on a thin thread. It stays by the pointer and can settle
+// on a nearby corner without leaving the cursor behind. Only a protected field gets a caption. The frame is hollow and monochrome.
 // On release the thread snaps back into the hero (a short fade under Reduce Motion). Input is global AppKit
 // coordinates (y up). One panel per screen the drawing touches, at the
 // level of the system drag image; panels never take the mouse, key or main status and are ordered out when hidden.
@@ -26,10 +26,9 @@ final class HandOverlay {
     private var panels: [CGDirectDisplayID: HandOverlayPanel] = [:]
     private var pointer = CGPoint.zero
     private var live = HandOverlayFrame()
-    private var landing: (start: CFTimeInterval, from: CGPoint, target: HandOverlayFrame)?
+    private var grip = HandOverlayGlide()
     private var reduceMotion = false
     private var scale: CGFloat = 2
-    private var flip = HandOverlayGeometry.Flip()
     /// The thread's belly chases the cuff; its lag bends the thread, never the glove.
     private var spring = HandOverlaySpring(position: .zero)
     private var leaving: Leaving?
@@ -45,47 +44,37 @@ final class HandOverlay {
     func update(origin: CGPoint, pointer: CGPoint, target: CGRect?, warning: String? = nil,
                 precise: Bool, reduceMotion: Bool, following: Bool = false) {
         guard origin.x.isFinite, origin.y.isFinite, pointer.x.isFinite, pointer.y.isFinite else { return }
-        let appearing = phase == .hidden
         self.pointer = pointer
         self.reduceMotion = reduceMotion
-        flip = HandOverlayGeometry.flip(pointer: pointer, origin: origin, previous: appearing ? nil : flip)
         let screens = NSScreen.screens
         let display = Self.screen(at: pointer, in: screens)
         scale = display?.backingScaleFactor ?? scale
-        let next = HandOverlayFrame.live(origin: origin, pointer: pointer, target: target, warning: warning,
-                                         precise: precise, flip: flip, scale: scale, screen: display?.frame,
-                                         following: following)
-        let now = CACurrentMediaTime()
-        if phase == .live, !reduceMotion, !following, next.outline != nil,
-           case .pointing = live.pose, let from = live.thread?.last {
-            landing = (now, from, next)
-        } else if reduceMotion || landing?.target != next {
-            landing = nil
-        }
-        live = next
-        advanceGrip(at: now)
+        let previous = phase == .live ? live : nil
+        live = .live(origin: origin, pointer: pointer, target: target, warning: warning,
+                     precise: precise, scale: scale, screen: display?.frame,
+                     following: following || reduceMotion, previous: previous)
+        grip.aim(at: live, from: previous, reduceMotion: reduceMotion)
+        leaving = nil
+        drawLive(screens: screens)
+    }
+
+    private func drawLive(screens: [NSScreen], dt: CGFloat = 0) {
+        if dt > 0 { grip.step(dt: dt) }
+        live.place(at: grip.current, scale: scale, displays: screens.count > 1 ? screens.map(\.frame) : [])
         guard let cuff = live.thread?.last else { return }
         // A new drag, one resumed while the thread was leaving, or Reduce Motion: no swing to catch up on.
         if phase != .live || reduceMotion { spring = HandOverlaySpring(position: cuff) }
+        else if dt > 0 { spring.step(toward: cuff, dt: dt) }
         phase = .live
-        leaving = nil
         let rest = spring.settle(at: cuff)
         if !rest { live.bend(toward: spring.position) }
-        present(live, screens: screens, appearing: appearing)
-        if rest && landing == nil { stopLink() } else { startLink(screens) }
-    }
-
-    private func advanceGrip(at now: CFTimeInterval) {
-        guard let landing else { return }
-        let t = CGFloat((now - landing.start) / Tokens.Hand.gripDuration)
-        live = landing.target.approaching(from: landing.from, progress: t, scale: scale)
-        if t >= 1 { self.landing = nil }
+        present(live, screens: screens)
+        if rest && grip.settled { stopLink() } else { startLink(screens) }
     }
 
     /// Release or cancel. Animated: the thread snaps back into the hero (a fade under Reduce Motion); otherwise every
     /// panel is ordered out at once.
     func hide(animated: Bool) {
-        landing = nil
         guard phase != .hidden else { return }
         guard animated else { return finish() }
         guard phase == .live else { return }
@@ -105,7 +94,7 @@ final class HandOverlay {
                 self.finish()
             }
         }
-        present(leavingFrame(leaving, 0), screens: screens, appearing: false)
+        present(leavingFrame(leaving, 0), screens: screens)
         startLink(screens)
     }
 
@@ -118,18 +107,12 @@ final class HandOverlay {
         case .hidden:
             stopLink()
         case .live:
-            advanceGrip(at: now)
-            guard let cuff = live.thread?.last else { return finish() }
-            spring.step(toward: cuff, dt: CGFloat(dt))
-            let rest = spring.settle(at: cuff)
-            live.bend(toward: spring.position)
-            present(live, screens: screens, appearing: false)
-            if rest && landing == nil { stopLink() }
+            drawLive(screens: screens, dt: CGFloat(dt))
         case .retracting, .fading:
             guard let leaving else { return finish() }
             let t = CGFloat((now - leaving.start) / leaving.duration)
             guard t < 1 else { return finish() }
-            present(leavingFrame(leaving, max(0, t)), screens: screens, appearing: false)
+            present(leavingFrame(leaving, max(0, t)), screens: screens)
         }
     }
 
@@ -154,7 +137,6 @@ final class HandOverlay {
 
     private func finish() {
         stopLink()
-        landing = nil
         leaving = nil
         phase = .hidden
         CATransaction.begin()
@@ -168,7 +150,7 @@ final class HandOverlay {
 
     /// Draws the frame on every screen it touches (each panel draws the same global scene shifted by its screen's
     /// origin, so a thread crossing displays lines up), orders out the rest and forgets unplugged screens.
-    private func present(_ frame: HandOverlayFrame, screens: [NSScreen], appearing: Bool) {
+    private func present(_ frame: HandOverlayFrame, screens: [NSScreen]) {
         let area = frame.bounds
         var attached = Set<CGDirectDisplayID>()
         CATransaction.begin()
@@ -189,7 +171,6 @@ final class HandOverlay {
             let fresh = !panel.isVisible
             panel.layers.apply(frame, offset: screen.frame.origin, scale: screen.backingScaleFactor)
             if fresh {
-                if appearing { panel.layers.appear() }
                 panel.orderFrontRegardless()
             }
         }
@@ -301,19 +282,17 @@ struct HandOverlayFrame: Equatable {
         var frame: CGRect
     }
 
-    // The pose survives retraction, even once the selection border has disappeared.
-    enum Pose: Hashable {
-        case pointing(HandOverlayGeometry.Flip)
-        case grip
-        case sideGrip(HandOverlayGeometry.Flip)
-    }
-
     /// Cubic control points from the hero to the cuff.
     var thread: [CGPoint]?
     var threadAlpha: CGFloat = 1
     /// The sprite's origin is on the device pixel grid.
     var glove: CGRect?
-    var pose = Pose.pointing(.init())
+    fileprivate private(set) var home = CGPoint.zero
+    fileprivate private(set) var screen: CGRect?
+    fileprivate private(set) var pointer = CGPoint.zero
+    private enum Placement { case cursor, beside, corner }
+    private var placement = Placement.cursor
+    private(set) var offset = CGVector.zero
     var gloveAlpha: CGFloat = 1
     var outline: Outline?
     var caption: Caption?
@@ -329,45 +308,50 @@ struct HandOverlayFrame: Equatable {
         return area
     }
 
-    /// While moving, follow the pointer even over a known target. Only a resting hand grips its corner.
     @MainActor
     static func live(origin: CGPoint, pointer: CGPoint, target: CGRect?, warning: String? = nil, precise: Bool,
-                     flip: HandOverlayGeometry.Flip, scale: CGFloat, screen: CGRect?, following: Bool = false) -> HandOverlayFrame {
+                     scale: CGFloat, screen: CGRect?, following: Bool = false, previous: Self? = nil) -> HandOverlayFrame {
         var frame = HandOverlayFrame()
-        let cuff: CGPoint
+        frame.screen = screen
+        frame.pointer = pointer
         let area = target.flatMap(HandOverlayGeometry.usable)
         frame.outline = area.map { HandOverlayGeometry.outline($0, precise: precise, screen: screen) }
-        if !following, let area, let outline = frame.outline {
-            let grip = HandOverlayGrip(on: outline.rect, avoiding: CGPoint(x: area.midX, y: area.midY), screen: screen)
-            frame.pose = grip.pose
-            frame.glove = grip.frame
-            cuff = grip.cuff
-        } else {
-            let glove = HandOverlayGeometry.gloveFrame(tip: pointer, flip: flip, scale: scale)
-            frame.pose = .pointing(flip)
-            frame.glove = glove
-            cuff = HandOverlayGeometry.place(HandOverlayGeometry.cuffAnchor, in: glove, flip: flip)
-            if let text = warning.flatMap(HandOverlayGeometry.caption) {
-                let size = HandOverlayArt.captionSize(text)
-                let at = HandOverlayGeometry.captionFrame(size: size, glove: glove, right: flip.x, within: screen, scale: scale)
-                frame.caption = Caption(text: text, frame: at)
-            }
+        let free = HandOverlayGrip.free(at: pointer, screen: screen, scale: scale)
+        frame.home = free.origin
+        var desired = HandOverlayGrip.clearPointer(pointer, free: free, beside: previous?.placement == .beside)
+        if desired != free { frame.placement = .beside }
+        if !following, precise, let area, let outline = frame.outline {
+            let center = CGPoint(x: area.midX, y: area.midY)
+            let holding = previous?.placement == .corner && previous?.outline == outline
+            let grip = HandOverlayGrip.resting(near: desired, on: outline.rect, avoiding: center, pointer: pointer,
+                                               screen: screen, holding: holding)
+            if grip != desired { frame.placement = .corner }
+            desired = grip
         }
-        frame.thread = HandOverlayGeometry.thread(from: origin, to: cuff, lag: .zero)
+        frame.offset = CGVector(dx: desired.minX - free.minX, dy: desired.minY - free.minY)
+        frame.place(at: frame.offset, scale: scale, origin: origin)
+        if let text = warning.flatMap(HandOverlayGeometry.caption) {
+            let size = HandOverlayArt.captionSize(text)
+            let at = HandOverlayGeometry.captionFrame(size: size, glove: desired, right: pointer.x >= origin.x,
+                                                      within: screen, scale: scale)
+            frame.caption = Caption(text: text, frame: at)
+        }
         return frame
     }
 
-    /// Move the glove and its thread attachment together. Leave the highlighted pixels unchanged.
-    func approaching(from start: CGPoint, progress: CGFloat, scale: CGFloat) -> Self {
-        guard progress < 1, let glove, let origin = thread?.first, let cuff = thread?.last else { return self }
-        let weight = 1 - HandOverlayGeometry.smooth(progress, 0, 1)
-        let dx = HandOverlayGeometry.snap((start.x - cuff.x) * weight, scale: scale)
-        let dy = HandOverlayGeometry.snap((start.y - cuff.y) * weight, scale: scale)
-        var frame = self
-        frame.glove = glove.offsetBy(dx: dx, dy: dy)
-        let end = CGPoint(x: cuff.x + dx, y: cuff.y + dy)
-        frame.thread = HandOverlayGeometry.thread(from: origin, to: end, lag: .zero)
-        return frame
+    /// Keep one sprite and move its thread attachment with it. The capture outline is independent.
+    mutating func place(at offset: CGVector, scale: CGFloat, origin: CGPoint? = nil, displays: [CGRect] = []) {
+        guard let origin = origin ?? thread?.first else { return }
+        let x = HandOverlayGeometry.snap(home.x + offset.dx, scale: scale)
+        let y = HandOverlayGeometry.snap(home.y + offset.dy, scale: scale)
+        let size = HandOverlayGrip.size
+        var box = CGRect(origin: CGPoint(x: x, y: y), size: size)
+        if let screen, !screen.contains(box) {
+            box.origin = HandOverlayGeometry.visibleOrigin(box, screen: screen, displays: displays)
+        }
+        glove = box
+        let end = CGPoint(x: box.minX + HandOverlayGrip.cuff.x, y: box.minY + HandOverlayGrip.cuff.y)
+        thread = HandOverlayGeometry.thread(from: origin, to: end, lag: .zero)
     }
 
     /// Only the two control points change, never the thread's attachment to the cuff.
@@ -380,19 +364,37 @@ struct HandOverlayFrame: Equatable {
 
 /// Pure geometry in global AppKit coordinates (y up); the self-test checks it without windows.
 enum HandOverlayGeometry {
-    struct Flip: Hashable, Sendable {
-        /// Mirrored: the finger on the right, leading toward a pointer right of the hero.
-        var x = false
-        /// Pointing up: the pointer is clearly above the hero (a display arranged above).
-        var y = false
+    /// At the end of a shared edge the visible desktop is L-shaped. Slide around the
+    /// inside corner instead of snapping the whole hand onto the pointer's display.
+    static func visibleOrigin(_ box: CGRect, screen: CGRect, displays: [CGRect]) -> CGPoint {
+        func fit(_ rect: CGRect) -> CGPoint {
+            CGPoint(x: min(max(box.minX, rect.minX), rect.maxX - box.width),
+                    y: min(max(box.minY, rect.minY), rect.maxY - box.height))
+        }
+        let here = fit(screen)
+        for other in displays where other != screen {
+            let side = (screen.maxX == other.minX || other.maxX == screen.minX)
+                && min(screen.maxY, other.maxY) - max(screen.minY, other.minY) >= box.height
+            let stacked = (screen.maxY == other.minY || other.maxY == screen.minY)
+                && min(screen.maxX, other.maxX) - max(screen.minX, other.minX) >= box.width
+            guard side || stacked else { continue }
+            let outer = fit(screen.union(other))
+            let there = fit(other)
+            // In a missing corner, the x limit comes from one display and y from the
+            // other. Clear the gap on the shorter axis. Slide toward the corner on
+            // the other axis only where the two edges are competing for the hand.
+            var result = outer
+            for (dx, dy) in [(here.x - outer.x, there.y - outer.y), (there.x - outer.x, here.y - outer.y)] {
+                guard dx != 0 && dy != 0 else { continue }
+                let distance = min(abs(dx), abs(dy))
+                let slide = max(0, distance - abs(abs(dx) - abs(dy)))
+                result.x += copysign(abs(dx) <= abs(dy) ? distance : slide, dx)
+                result.y += copysign(abs(dy) <= abs(dx) ? distance : slide, dy)
+            }
+            if result != here { return result }
+        }
+        return here
     }
-
-    /// The glove sprite in pt: one art pixel per point, like the hero.
-    static let glove = CGSize(width: 15, height: 20)
-    /// As authored (pointing down, finger on the left; x from the left, y down from the top): the bottom centre of the
-    /// fingertip, which lands exactly on the pointer, and the point inside the cuff where the thread enters.
-    static let tipAnchor = CGPoint(x: 5.5, y: 20)
-    static let cuffAnchor = CGPoint(x: 9, y: 2)
 
     /// A finite, non-empty rectangle, or nil (a vanished or degenerate target draws nothing).
     static func usable(_ rect: CGRect) -> CGRect? {
@@ -413,31 +415,10 @@ enum HandOverlayGeometry {
         return line.isEmpty ? nil : line
     }
 
-    /// Which way the glove faces. Bands around the hero keep it from flickering at the start of a drag.
-    static func flip(pointer: CGPoint, origin: CGPoint, previous: Flip?) -> Flip {
-        let dx = pointer.x - origin.x, dy = pointer.y - origin.y
-        var flip = previous ?? Flip(x: dx >= 0, y: dy > 24)
-        if dx > 6 { flip.x = true } else if dx < -6 { flip.x = false }
-        if dy > 24 { flip.y = true } else if dy < -24 { flip.y = false }
-        return flip
-    }
-
     /// On the device pixel grid of `scale` (Retina keeps half points).
     static func snap(_ value: CGFloat, scale: CGFloat) -> CGFloat {
         let s = max(scale.rounded(), 1)
         return (value * s).rounded() / s
-    }
-
-    /// Where an authored sprite point lands in a placed frame, mirrored as `flip` says.
-    static func place(_ point: CGPoint, in frame: CGRect, flip: Flip) -> CGPoint {
-        CGPoint(x: frame.minX + (flip.x ? glove.width - point.x : point.x),
-                y: frame.minY + (flip.y ? point.y : glove.height - point.y))
-    }
-
-    /// The sprite frame whose fingertip is on `tip`, its origin on the device pixel grid so the art stays crisp.
-    static func gloveFrame(tip: CGPoint, flip: Flip, scale: CGFloat) -> CGRect {
-        let at = place(tipAnchor, in: CGRect(origin: .zero, size: glove), flip: flip)
-        return CGRect(origin: CGPoint(x: snap(tip.x - at.x, scale: scale), y: snap(tip.y - at.y, scale: scale)), size: glove)
     }
 
     /// Cubic control points from the hero to the cuff: the thread leaves the hero toward the hand, enters the cuff
@@ -488,8 +469,7 @@ enum HandOverlayGeometry {
         return HandOverlayFrame.Outline(rect: rect, radius: radius, precise: precise)
     }
 
-    /// Beside the glove on the side the finger leads to, level with the palm, so it never covers the fingertip or
-    /// what it points at; switches sides at a screen edge and stays on the screen.
+    /// Prefer the space beside the glove and switch sides at a screen edge.
     static func captionFrame(size: CGSize, glove: CGRect, right: Bool, within screen: CGRect?, scale: CGFloat) -> CGRect {
         let gap: CGFloat = 6, margin: CGFloat = 4
         var x = right ? glove.maxX + gap : glove.minX - gap - size.width
@@ -501,6 +481,53 @@ enum HandOverlayGeometry {
             y = min(max(y, screen.minY + margin), screen.maxY - margin - size.height)
         }
         return CGRect(x: snap(x, scale: scale), y: snap(y, scale: scale), width: size.width, height: size.height)
+    }
+}
+
+/// Only ease the small displacement relative to the pointer. Pointer motion itself has no lag.
+/// Changing direction halfway through a transition starts from the last visible displacement.
+struct HandOverlayGlide {
+    private(set) var current = CGVector.zero
+    private var velocity = CGVector.zero
+    var target = CGVector.zero
+    var settled: Bool { current == target && velocity == .zero }
+
+    init(at offset: CGVector = .zero) {
+        current = offset
+        target = offset
+    }
+
+    mutating func aim(at frame: HandOverlayFrame, from old: HandOverlayFrame?, reduceMotion: Bool) {
+        guard let old, !reduceMotion else {
+            self = HandOverlayGlide(at: frame.offset)
+            return
+        }
+        if old.screen != frame.screen {
+            rebase(from: old.home, to: frame.home, oldPointer: old.pointer, pointer: frame.pointer)
+        }
+        target = frame.offset
+    }
+
+    mutating func rebase(from oldHome: CGPoint, to home: CGPoint, oldPointer: CGPoint, pointer: CGPoint) {
+        current.dx += (oldHome.x - oldPointer.x) - (home.x - pointer.x)
+        current.dy += (oldHome.y - oldPointer.y) - (home.y - pointer.y)
+    }
+
+    /// Exact critically damped response. Only the display link advances time, so event frequency
+    /// cannot accelerate the hand or rewind a frame rendered for the next display timestamp.
+    mutating func step(dt: CGFloat) {
+        guard !settled else { return }
+        let time = min(max(dt, 0), 1.0 / 30)
+        let omega = Tokens.Hand.gripResponse, decay = exp(-omega * time)
+        let dx = current.dx - target.dx, dy = current.dy - target.dy
+        let jx = velocity.dx + omega * dx, jy = velocity.dy + omega * dy
+        current = CGVector(dx: target.dx + (dx + jx * time) * decay, dy: target.dy + (dy + jy * time) * decay)
+        velocity = CGVector(dx: (velocity.dx - omega * jx * time) * decay,
+                            dy: (velocity.dy - omega * jy * time) * decay)
+        if hypot(current.dx - target.dx, current.dy - target.dy) < 0.25 && hypot(velocity.dx, velocity.dy) < 8 {
+            current = target
+            velocity = .zero
+        }
     }
 }
 
@@ -539,7 +566,7 @@ struct HandOverlaySpring: Equatable {
 // MARK: - Art
 
 /// A hand over the front of the frame. Sprite coordinates start at the top left and count down.
-struct HandOverlayGrip {
+enum HandOverlayGrip {
     static let rows = [
         "...kkkkkk.............",
         "..kkwwwwwk............",
@@ -559,125 +586,79 @@ struct HandOverlayGrip {
         "...kccccck............",
         "...kkkkkk.............",
     ]
-    /// At a display edge a downward grip can hide a small button. These fingers wrap its left side.
-    static let sideRows = [
-        ".....kkkkkkkk.",
-        "....kwwwwwwwwk",
-        ".kkkwwwwwwccck",
-        "kwwkwwwwkkkkk.",
-        "kwwkwwwwwwwwck",
-        "kwwkwwwwwccck.",
-        "kcckwwwwkkkk..",
-        ".kkkwwwwwwwk..",
-        "....kccccck...",
-        ".....kkkkk....",
-    ]
-    private static let corner = CGPoint(x: 7, y: 8)
-    private static let sleeve = CGPoint(x: 5.5, y: 1.5)
-    private static let size = CGSize(width: CGFloat(rows[0].count) * Tokens.Hand.gripPixel,
-                                     height: CGFloat(rows.count) * Tokens.Hand.gripPixel)
-    let pose: HandOverlayFrame.Pose
-    let frame: CGRect
-    let cuff: CGPoint
+    private static let pixel = Tokens.Hand.gripPixel
+    static let size = CGSize(width: CGFloat(rows[0].count) * pixel, height: CGFloat(rows.count) * pixel)
+    static let cuff = CGPoint(x: 5.5 * pixel, y: size.height - 1.5 * pixel)
+    private static let contactX: CGFloat = 7 * pixel
 
-    init(on rect: CGRect, avoiding center: CGPoint, screen: CGRect?) {
-        let pixel = Tokens.Hand.gripPixel
-        let size = Self.size
-        let reach = size.height - Self.corner.y * pixel
-        // A short control only gets the fingertips. Keep its centre visible.
-        let overlap = min(reach, max(1, floor(rect.height / 3)))
-        var x = rect.minX - Self.corner.x * pixel
-        var y = rect.maxY - overlap
+    /// One fixed hand. Keep the fingertips just above the cursor. When approaching the menu bar,
+    /// slide beside it before running out of headroom. Neither axis ever flips the bitmap.
+    static func free(at point: CGPoint, screen: CGRect?, scale: CGFloat) -> CGRect {
+        let gap = Tokens.Hand.cursorGap
+        var x = point.x - size.width - gap
+        var y = point.y + gap
         if let screen {
+            // Ease out both margins. A hard clamp would freeze the first part of a vertical
+            // drag from the notch and the last part of a horizontal sweep to the left.
+            let margin = size.width + gap
+            x += margin * (1 - HandOverlayGeometry.smooth(point.x - screen.minX, 0, 2 * margin))
+            let above = size.height + gap
+            y -= above * (1 - HandOverlayGeometry.smooth(screen.maxY - point.y, 0, 2 * above))
+            x = min(max(x, screen.minX), screen.maxX - size.width)
             y = min(max(y, screen.minY), screen.maxY - size.height)
-            x = max(x, screen.minX)
-            let cramped = x + size.width > screen.maxX || (x == screen.minX && rect.width < 10)
-            if cramped || (y <= center.y && x + size.width >= center.x) {
-                self = Self(sideOf: rect, avoiding: center, screen: screen)
-                return
-            }
         }
-        pose = .grip
-        frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
-        cuff = CGPoint(x: frame.minX + Self.sleeve.x * pixel, y: frame.maxY - Self.sleeve.y * pixel)
+        return CGRect(origin: CGPoint(x: HandOverlayGeometry.snap(x, scale: scale),
+                                      y: HandOverlayGeometry.snap(y, scale: scale)), size: size)
     }
 
-    private init(sideOf rect: CGRect, avoiding center: CGPoint, screen: CGRect) {
-        let columns = CGFloat(Self.sideRows[0].count), rows = CGFloat(Self.sideRows.count)
-        let left = floor(center.x - screen.minX), above = ceil(screen.maxY - center.y) - 1
-        // At the physical corner even the small sprite may need to approach from the other side.
-        let room = max(left / columns, above / rows)
-        let nearLeft = rect.minX - screen.minX < columns
-        let mirrored = room < 0.5 || (nearLeft && center.x - rect.minX < 6)
-        let limit: CGFloat = nearLeft ? 1 : Tokens.Hand.gripPixel
-        let unit = mirrored ? 1 : min(limit, room >= 1 ? floor(room) : room)
-        let w = floor(columns * unit), h = floor(rows * unit)
-        let finger = max(1, floor(2 * unit))
-        let reach = min(finger, max(1, floor(center.x - rect.minX)))
-        let x = mirrored ? floor(center.x) + 1 : max(screen.minX, rect.minX + reach - w)
-        let top = min(screen.maxY, rect.maxY + finger)
-        let y = !mirrored && x + w > center.x ? max(top - h, floor(center.y) + 1) : top - h
-        frame = CGRect(x: x, y: max(y, screen.minY), width: w, height: h)
-        pose = .sideGrip(.init(x: mirrored, y: rect.maxY < frame.midY))
-        cuff = CGPoint(x: mirrored ? frame.maxX - finger : frame.minX + finger, y: frame.midY)
+    /// No room above or to the left. Let the same glide carry the hand to the right, with an
+    /// extra margin before returning so a small tremor cannot keep switching sides.
+    static func clearPointer(_ point: CGPoint, free: CGRect, beside: Bool) -> CGRect {
+        let margin = beside ? Tokens.Hand.cursorGap - 1 : 1
+        guard free.insetBy(dx: -margin, dy: -margin).contains(point) else { return free }
+        return CGRect(x: point.x + Tokens.Hand.cursorGap, y: free.minY, width: size.width, height: size.height)
+    }
+
+    /// A large rectangle must not pull the glove across the display. Do not trade a corner
+    /// for a change in silhouette or obscure the centre of a tiny button.
+    static func resting(near free: CGRect, on outline: CGRect, avoiding center: CGPoint, pointer: CGPoint,
+                        screen: CGRect?, holding: Bool) -> CGRect {
+        let overlap = min(9 * pixel, max(1, floor(outline.height / 3)))
+        var x = outline.minX - contactX, y = outline.maxY - overlap
+        let gap = Tokens.Hand.cursorGap
+        if pointer.x < x + size.width + gap {
+            y = max(y, min(outline.maxY - 1, ceil(pointer.y + gap)))
+        }
+        if let screen {
+            x = max(x, screen.minX)
+            y = min(y, screen.maxY - size.height)
+        }
+        let grip = CGRect(origin: CGPoint(x: x, y: y), size: size)
+        let clear = grip.insetBy(dx: 1 - gap, dy: 1 - gap)
+        let reach = holding ? Tokens.Hand.gripRetention : Tokens.Hand.gripReach
+        guard screen?.contains(grip) != false, !clear.contains(center), !clear.contains(pointer),
+              hypot(x - free.minX, y - free.minY) <= reach else { return free }
+        return grip
     }
 }
 
 /// Pixel art and caption bitmaps, cached.
 @MainActor
 enum HandOverlayArt {
-    /// The glove as authored: pointing down, thumb and finger on the left, cuff on top where the thread enters. Inks
-    /// are the hero's glove white `w`, its cool shade `c` and its darkest ink `k` as the outline, so it reads on white.
-    static let rows = [
-        ".....kkkkkkkk..",
-        "....kwwwwwwwwk.",
-        "....kwwwwwwwck.",
-        "....kcccccccck.",
-        "...kkkkkkkkkkkk",
-        "...kwwwwwwwwwck",
-        ".kkkwwwwwwwwwck",
-        "kwwcwwwwwwwwwck",
-        "kwwcwwwwwwwwwck",
-        "kwwcwwwwwwwwcck",
-        ".kwcwwwkwwcwwck",
-        ".kkkwwwkwwcwwck",
-        "...kwwwkkkkkkk.",
-        "...kwwck.......",
-        "...kwwck.......",
-        "...kwwck.......",
-        "...kwwck.......",
-        "...kwwck.......",
-        "...kwwck.......",
-        "....kkk........",
-    ]
     static let inks: [Character: UInt32] = ["w": 0xFFFFFF, "c": 0xBDCDE3, "k": 0x291822]
     static let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
-    private static var gloves: [HandOverlayFrame.Pose: CGImage] = [:]
     private static var measured: (text: String, size: CGSize)?
 
-    /// One bitmap per pose. Scale only at the layer, with nearest-neighbour sampling.
-    static func glove(_ pose: HandOverlayFrame.Pose) -> CGImage? {
-        if let image = gloves[pose] { return image }
-        let grid: [[Character]]
-        let flip: HandOverlayGeometry.Flip
-        switch pose {
-        case .pointing(let direction):
-            grid = rows.map(Array.init)
-            flip = direction
-        case .grip:
-            grid = HandOverlayGrip.rows.map(Array.init)
-            flip = .init()
-        case .sideGrip(let direction):
-            grid = HandOverlayGrip.sideRows.map(Array.init)
-            flip = direction
-        }
+    /// A single bitmap throughout the gesture. Target detection only affects geometry.
+    static let glove: CGImage? = {
+        let grid = HandOverlayGrip.rows.map(Array.init)
         let width = grid.first?.count ?? 0, height = grid.count
         guard width > 0, grid.allSatisfy({ $0.count == width }) else { return nil }
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         for y in 0..<height {
-            let row = grid[flip.y ? height - 1 - y : y]
+            let row = grid[y]
             for x in 0..<width {
-                guard let color = inks[row[flip.x ? width - 1 - x : x]] else { continue }
+                guard let color = inks[row[x]] else { continue }
                 let i = (y * width + x) * 4
                 bytes[i] = UInt8(color >> 16 & 0xFF)
                 bytes[i + 1] = UInt8(color >> 8 & 0xFF)
@@ -692,9 +673,8 @@ enum HandOverlayArt {
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return nil }
-        gloves[pose] = image
         return image
-    }
+    }()
 
     /// Pill size for a warning: one line of at most 180 pt of text, height from the font.
     static func captionSize(_ text: String) -> CGSize {
@@ -773,14 +753,14 @@ final class HandOverlayLayers {
         thread.lineCap = .round
         thread.lineWidth = Tokens.Hand.threadWidth
         thread.strokeColor = Tokens.Hand.thread.nsColor.cgColor
+        glove.contents = HandOverlayArt.glove
         glove.magnificationFilter = .nearest
         glove.minificationFilter = .nearest
         root.addSublayer(glove)
         root.addSublayer(caption)
     }
 
-    /// The outline and fingers move in one transaction. Animating just the border would detach the grip
-    /// and show a different rectangle than the one a fast mouse-up captures.
+    /// Only the glove eases. The border always matches the current capture area.
     func apply(_ frame: HandOverlayFrame, offset: CGPoint, scale: CGFloat) {
         if scale != self.scale {
             self.scale = scale
@@ -792,7 +772,6 @@ final class HandOverlayLayers {
         }
         setThread(frame.thread, alpha: frame.threadAlpha)
         if let rect = frame.glove {
-            glove.contents = HandOverlayArt.glove(frame.pose)
             glove.frame = local(rect)
             glove.opacity = Float(frame.gloveAlpha)
         }
@@ -815,15 +794,6 @@ final class HandOverlayLayers {
         thread.path = nil
         glove.isHidden = true
         caption.isHidden = true
-    }
-
-    func appear() {
-        let animation = CABasicAnimation(keyPath: "opacity")
-        animation.fromValue = Float(0)
-        animation.toValue = Float(1)
-        animation.duration = Tokens.Hand.appearDuration
-        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        root.add(animation, forKey: "appear")
     }
 
     private func local(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x - origin.x, y: point.y - origin.y) }

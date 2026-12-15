@@ -8,12 +8,12 @@ final class HandOverlaySuite: SelfTestSuite {
     override class var order: Int { 425 }
     override class var summary: String { "pointer, corner grip, spring, neutral selection, warning, offscreen render" }
 
-    private typealias Flip = HandOverlayGeometry.Flip
-    private static let flips = [Flip(), Flip(x: true), Flip(y: true), Flip(x: true, y: true)]
-
     override class func run(_ t: SelfTest.Run, _ env: SelfTest.Env) async {
         art(t)
         glove(t)
+        continuity(t)
+        glide(t)
+        displays(t)
         thread(t)
         spring(t)
         target(t)
@@ -25,64 +25,154 @@ final class HandOverlaySuite: SelfTestSuite {
 
     private static func art(_ t: SelfTest.Run) {
         t.begin("hand.overlay art")
-        let size = HandOverlayGeometry.glove
-        let grid = HandOverlayArt.rows.map(Array.init)
-        func ink(_ x: CGFloat, _ y: CGFloat) -> Character? {
-            let row = Int(y), column = Int(x)
-            guard row >= 0, row < grid.count, column >= 0, column < grid[row].count else { return nil }
-            return grid[row][column]
-        }
-        t.equal(grid.count, Int(size.height), "sprite height")
-        t.check(grid.allSatisfy { $0.count == Int(size.width) }, "every row has the sprite width")
+        let grid = HandOverlayGrip.rows.map(Array.init)
+        t.equal(grid.count, 17, "one full-size grip")
+        t.check(grid.allSatisfy { $0.count == 22 }, "every row has the sprite width")
         t.check(grid.joined().allSatisfy { $0 == "." || HandOverlayArt.inks[$0] != nil }, "only the hero's inks")
-        let tip = HandOverlayGeometry.tipAnchor
-        t.equal(ink(tip.x, tip.y - 1), "k", "the fingertip ends in one outline pixel")
-        t.check(ink(tip.x, tip.y - 2).map { "wc".contains($0) } == true, "glove right above the fingertip")
-        t.check(ink(tip.x - 2, tip.y - 1) == "." && ink(tip.x + 2, tip.y - 1) == ".", "a rounded, narrow tip")
-        let cuff = HandOverlayGeometry.cuffAnchor
-        t.check(ink(cuff.x, cuff.y).map { "wc".contains($0) } == true, "the thread enters the cuff")
-        for flip in flips {
-            let image = HandOverlayArt.glove(.pointing(flip))
-            t.check(image?.width == Int(size.width) && image?.height == Int(size.height),
-                    "pointing bitmap \(flip)")
-        }
-        for (pose, grip) in [(HandOverlayFrame.Pose.grip, HandOverlayGrip.rows), (.sideGrip(Flip()), HandOverlayGrip.sideRows)] {
-            t.check(grip.joined().allSatisfy { $0 == "." || HandOverlayArt.inks[$0] != nil },
-                    "the grip uses only the hero's glove palette")
-            let bitmap = HandOverlayArt.glove(pose)
-            t.check(bitmap?.height == grip.count && bitmap?.width == grip.first?.count,
-                    "the grip renders as a rectangular pixel grid")
-        }
+        t.check(HandOverlayArt.glove?.width == 22 && HandOverlayArt.glove?.height == 17,
+                "the original 22 × 17 bitmap is cached for the whole gesture")
+        let cuff = HandOverlayGrip.cuff
+        let x = Int(cuff.x / Tokens.Hand.gripPixel), y = Int((HandOverlayGrip.size.height - cuff.y) / Tokens.Hand.gripPixel)
+        t.check(grid.indices.contains(y) && grid[y].indices.contains(x) && "wc".contains(grid[y][x]),
+                "thread enters the white cuff")
     }
 
     private static func glove(_ t: SelfTest.Run) {
         t.begin("hand.overlay glove")
-        let pointers = [CGPoint(x: 400, y: 300), CGPoint(x: 400.5, y: 299.5), CGPoint(x: -1700.25, y: 1120.75)]
-        var worst: CGFloat = 0
-        var gridded = true
+        let screen = CGRect(x: -1200, y: -100, width: 1200, height: 900)
         for scale: CGFloat in [1, 2] {
-            for flip in flips {
-                for pointer in pointers {
-                    let frame = HandOverlayGeometry.gloveFrame(tip: pointer, flip: flip, scale: scale)
-                    let tip = HandOverlayGeometry.place(HandOverlayGeometry.tipAnchor, in: frame, flip: flip)
-                    worst = max(worst, max(abs(tip.x - pointer.x), abs(tip.y - pointer.y)) * scale)
+            var inside = true, smooth = true, gridded = true
+            for y: CGFloat in [screen.minY, 220.25, screen.maxY - 48, screen.maxY - 6, screen.maxY] {
+                var previous: CGRect?
+                for x in stride(from: screen.minX, through: screen.maxX, by: 1) {
+                    let frame = HandOverlayGrip.free(at: CGPoint(x: x, y: y), screen: screen, scale: scale)
+                    inside = inside && screen.contains(frame) && frame.size == HandOverlayGrip.size
                     gridded = gridded && (frame.minX * scale).rounded() == frame.minX * scale
                         && (frame.minY * scale).rounded() == frame.minY * scale
+                    if let previous { smooth = smooth && hypot(previous.midX - frame.midX, previous.midY - frame.midY) <= 3 }
+                    previous = frame
                 }
             }
+            t.check(inside && gridded, "fixed dimensions on screen and on the device pixel grid")
+            t.check(smooth, "crossing the hero or approaching an edge never flips the hand")
         }
-        t.check(worst <= 0.5 + 1e-9, "fingertip on the pointer within half a device pixel", "\(worst) px")
-        t.check(gridded, "sprite on the device pixel grid (crisp at 1× and 2×)")
-        let at = CGPoint(x: 100, y: 100)
-        t.equal(HandOverlayGeometry.gloveFrame(tip: at, flip: Flip(), scale: 2).minY, 100, "pointing down: all above the tip")
-        t.equal(HandOverlayGeometry.gloveFrame(tip: at, flip: Flip(y: true), scale: 2).maxY, 100, "pointing up: all below")
-        let hero = CGPoint(x: 756, y: 966)
-        let flip = HandOverlayGeometry.flip
-        t.equal(flip(CGPoint(x: 900, y: 500), hero, nil), Flip(x: true), "right of the hero: the finger leads right, down")
-        t.equal(flip(CGPoint(x: 600, y: 500), hero, nil), Flip(), "left of the hero")
-        t.equal(flip(CGPoint(x: 759, y: 960), hero, Flip()), Flip(), "inside the band the glove keeps its side")
-        t.equal(flip(CGPoint(x: 759, y: 1400), hero, Flip()), Flip(y: true), "a display above the hero: points up")
-        t.equal(flip(CGPoint(x: 759, y: 975), hero, Flip()), Flip(), "the menu bar above the hero does not flip it")
+    }
+
+    private static func continuity(_ t: SelfTest.Run) {
+        t.begin("hand.overlay continuity")
+        let screen = CGRect(x: 0, y: 0, width: 1080, height: 720)
+        let origin = CGPoint(x: 440, y: 705), p = CGPoint(x: 400, y: 270)
+        let control = CGRect(x: 387, y: 256, width: 200, height: 30)
+        for scale: CGFloat in [1, 2] {
+            func frame(_ area: CGRect?, moving: Bool, blocked: Bool = false) -> HandOverlayFrame {
+                HandOverlayFrame.live(origin: origin, pointer: p, target: area,
+                                      warning: blocked ? "Protected" : nil, precise: area != screen,
+                                      scale: scale, screen: screen, following: moving)
+            }
+            let path = [frame(nil, moving: true), frame(control, moving: true), frame(control, moving: false),
+                        frame(control, moving: true), frame(screen, moving: false), frame(nil, moving: true, blocked: true)]
+            t.check(path.allSatisfy { $0.glove?.size == CGSize(width: 44, height: 34) },
+                    "same large glove from the first drag through search, grip, resume and protection")
+            t.check(path.first?.glove == path[4].glove, "no flight across an entire window during a pause")
+            t.check(path[0].glove == path[1].glove && path[1].glove == path[3].glove,
+                    "resolving a target in motion does not move the glove")
+            let layers = HandOverlayLayers()
+            for state in path { layers.apply(state, offset: screen.origin, scale: scale) }
+            let sprites = layers.root.sublayers?.filter { ($0.contents as AnyObject?) === HandOverlayArt.glove }
+            t.check(sprites?.count == 1 && sprites?.first?.frame == path.last?.glove,
+                    "one layer keeps the same grip bitmap even at a warning")
+            let nearEdge = CGPoint(x: 4, y: screen.maxY - 4)
+            let edge = HandOverlayFrame.live(origin: origin, pointer: nearEdge, target: nil, precise: false,
+                                             scale: scale, screen: screen, following: true)
+            t.check(edge.glove.map { screen.contains($0) && !$0.contains(nearEdge) } == true,
+                    "no room above or left of the pointer still leaves the hotspot clear")
+            let departure = (0..<12).compactMap { index -> CGFloat? in
+                let pt = CGPoint(x: origin.x, y: origin.y - CGFloat(index * 3))
+                return HandOverlayFrame.live(origin: origin, pointer: pt, target: nil, precise: false,
+                                             scale: scale, screen: screen, following: true).glove?.minY
+            }
+            t.check(Set(departure).count >= 10, "the hand starts moving immediately below the notch")
+        }
+    }
+
+    private static func glide(_ t: SelfTest.Run) {
+        t.begin("hand.overlay glide")
+        func simulate(hz: Int) -> HandOverlayGlide {
+            var motion = HandOverlayGlide()
+            motion.target = CGVector(dx: -Tokens.Hand.gripReach, dy: 0)
+            for _ in 0..<(hz / 10) { motion.step(dt: 1 / CGFloat(hz)) }
+            return motion
+        }
+        let regular = simulate(hz: 60), fast = simulate(hz: 120)
+        t.check(abs(regular.current.dx - fast.current.dx) < 1e-6, "same trajectory at 60 and 120 Hz")
+        var stall = fast, slow = fast
+        stall.step(dt: 2)
+        slow.step(dt: 1.0 / 30)
+        t.equal(stall.current, slow.current, "a stalled display link cannot skip to the end")
+        var moving = HandOverlayGlide()
+        moving.target = CGVector(dx: Tokens.Hand.gripReach, dy: 0)
+        var worst: CGFloat = 0
+        for _ in 0..<30 {
+            let previous = moving.current.dx
+            moving.step(dt: 1.0 / 60)
+            worst = max(worst, abs(moving.current.dx - previous))
+        }
+        t.check(moving.settled && worst < 24, "longest corner approach stays smooth and comes to rest")
+        let before = moving.current
+        moving.target = .zero
+        t.equal(moving.current, before, "resuming movement keeps the current displacement")
+        let left = CGPoint(x: -48, y: 105), right = CGPoint(x: 1, y: 105)
+        moving.rebase(from: left, to: right, oldPointer: CGPoint(x: -1, y: 100), pointer: CGPoint(x: 1, y: 100))
+        t.equal(right.x + moving.current.dx, left.x + before.dx + 2, "crossing a screen seam moves by the pointer delta")
+    }
+
+    private static func displays(_ t: SelfTest.Run) {
+        t.begin("hand.overlay displays")
+        let secondary = CGRect(x: -1200, y: 105, width: 1200, height: 900)
+        let primary = CGRect(x: 0, y: 0, width: 1352, height: 878)
+        let displays = [secondary, primary]
+        func onScreen(_ screen: CGRect, _ x: CGFloat, _ y: CGFloat) -> HandOverlayFrame {
+            HandOverlayFrame.live(origin: CGPoint(x: 680, y: 860), pointer: CGPoint(x: x, y: y), target: nil,
+                                  precise: false, scale: 2, screen: screen, following: true)
+        }
+        func visible(_ hand: CGRect) -> Bool {
+            let visibleArea = displays.reduce(CGFloat(0)) { sum, screen in
+                let part = hand.intersection(screen)
+                return sum + part.width * part.height
+            }
+            return visibleArea == hand.width * hand.height
+        }
+        var gap = onScreen(primary, 1, 50)
+        gap.place(at: CGVector(dx: -82, dy: 0), scale: 2, displays: displays)
+        t.check(gap.glove.map(visible) == true, "a glove never glides into a gap between displays")
+        let previous = onScreen(secondary, -1, 400)
+        var next = onScreen(primary, 1, 400)
+        next.place(at: CGVector(dx: -20, dy: 0), scale: 2, displays: displays)
+        t.check(next.glove.map { primary.intersects($0) && secondary.intersects($0) } == true,
+                "a real shared edge lets the glove cross without a jump")
+        var crossing = HandOverlayGlide()
+        crossing.aim(at: next, from: previous, reduceMotion: false)
+        t.check(!crossing.settled, "a screen change starts a glide")
+        crossing.aim(at: next, from: previous, reduceMotion: true)
+        let now = crossing.current
+        crossing.step(dt: 1.0 / 60)
+        t.check(crossing.settled && crossing.current == now && now == next.offset,
+                "Reduce Motion finishes the display change immediately")
+
+        // Cross just above the bottom of the shared edge, then immediately turn down
+        // before the next display tick. The hand used to jump 47 pt sideways in one step.
+        var prior = onScreen(secondary, -1, 106)
+        var motion = HandOverlayGlide()
+        var smooth = true
+        for y in stride(from: 106, through: 10, by: -1) {
+            var current = onScreen(primary, 1, CGFloat(y))
+            motion.aim(at: current, from: prior, reduceMotion: false)
+            current.place(at: motion.current, scale: 2, displays: displays)
+            guard let a = prior.glove, let b = current.glove else { smooth = false; break }
+            smooth = smooth && visible(b) && hypot(b.midX - a.midX, b.midY - a.midY) <= 2
+            prior = current
+        }
+        t.check(smooth, "the glove slides around the end of a shared edge without jumping or disappearing")
     }
 
     private static func thread(_ t: SelfTest.Run) {
@@ -152,14 +242,14 @@ final class HandOverlaySuite: SelfTestSuite {
         t.begin("hand.overlay grip")
         let display = CGRect(x: -1280, y: 80, width: 1280, height: 800)
         let origin = CGPoint(x: 520, y: 868)
-        let area = CGRect(x: -345, y: 430, width: 230, height: 120)
+        let area = CGRect(x: -345, y: 430, width: 60, height: 30)
         let corner = CGPoint(x: area.minX, y: area.maxY)
         for scale: CGFloat in [1, 2] {
             func live(_ p: CGPoint) -> HandOverlayFrame {
                 HandOverlayFrame.live(origin: origin, pointer: p, target: area, precise: true,
-                                      flip: Flip(), scale: scale, screen: display)
+                                      scale: scale, screen: display)
             }
-            let frame = live(CGPoint(x: area.midX, y: area.midY))
+            let frame = live(CGPoint(x: area.minX + 12, y: area.midY))
             guard let hand = frame.glove, let cuff = frame.thread?.last else {
                 t.check(false, "a selection needs a glove and a thread")
                 return
@@ -167,24 +257,34 @@ final class HandOverlaySuite: SelfTestSuite {
             t.check(hand.contains(corner) && hand.width >= 36 && hand.height >= 28,
                     "a large glove grips the top left of the selection", "\(hand)")
             t.check(hand.contains(cuff) && cuff.y > area.maxY, "the thread ends in the cuff above the selection")
-            let from = CGPoint(x: cuff.x + 130, y: cuff.y - 100)
-            let halfway = frame.approaching(from: from, progress: 0.5, scale: scale)
-            t.check(halfway.glove == hand.offsetBy(dx: 65, dy: -50) &&
-                    halfway.thread?.last == CGPoint(x: cuff.x + 65, y: cuff.y - 50) &&
-                    halfway.outline == frame.outline, "the grip glides to the corner without sliding the outline")
-            t.equal(frame.approaching(from: from, progress: 1, scale: scale), frame, "land exactly on the pixel grid")
-            let moved = live(CGPoint(x: area.maxX - 5, y: area.minY + 5))
-            t.check(moved.glove == hand && moved.thread == frame.thread, "movement inside the selection keeps the grip still")
+            let moved = live(CGPoint(x: area.minX + 14, y: area.midY))
+            t.check(moved.glove == hand && moved.thread == frame.thread, "jitter inside the selection keeps the grip still")
+            var glide = HandOverlayGlide()
+            glide.target = frame.offset
+            var transition = frame
+            var valid = true
+            for step in 0..<100 {
+                let old = glide.current
+                if step == 2 { glide.target = .zero }
+                if step == 3 { glide.target = frame.offset }
+                glide.step(dt: 1.0 / 120)
+                transition.place(at: glide.current, scale: scale)
+                let delta = hypot(glide.current.dx - old.dx, glide.current.dy - old.dy)
+                valid = valid && delta <= 12 && transition.outline == frame.outline &&
+                    transition.thread?.last.map { transition.glove?.contains($0) == true } == true
+            }
+            t.check(valid && glide.settled && transition.glove == hand,
+                    "interrupting a glide preserves the thread, position and exact selection")
             for precise in [false, true] {
                 let sweep = (0..<25).map { i in
-                    let point = CGPoint(x: area.minX + 8 * CGFloat(i), y: area.midY)
+                    let point = CGPoint(x: area.minX + 2 * CGFloat(i), y: area.midY)
                     return HandOverlayFrame.live(origin: origin, pointer: point, target: area, precise: precise,
-                                                 flip: Flip(), scale: scale, screen: display, following: true)
+                                                 scale: scale, screen: display, following: true)
                 }
                 let positions = Set(sweep.compactMap { $0.glove?.minX })
                 t.check(positions.count == sweep.count, "moving across a single target tracks every mouse position")
                 t.check(sweep.allSatisfy { $0.outline?.rect == frame.outline?.rect },
-                        "moving the finger never moves the crop")
+                        "moving the glove never moves the crop")
             }
             var swinging = moved
             swinging.bend(toward: origin)
@@ -195,12 +295,12 @@ final class HandOverlaySuite: SelfTestSuite {
                     CGRect(x: -1280, y: 864, width: 16, height: 16), CGRect(x: -310, y: 860, width: 20, height: 20)] {
             let center = CGPoint(x: box.midX, y: box.midY)
             let frame = HandOverlayFrame.live(origin: origin, pointer: center, target: box, precise: true,
-                                              flip: Flip(), scale: 2, screen: display)
+                                              scale: 2, screen: display)
             guard let hand = frame.glove, let outline = frame.outline else {
                 t.check(false, "missing selection on a display edge"); return
             }
             t.check(display.contains(hand) && display.contains(outline.rect), "selection and grip stay on the display")
-            t.check(hand.intersects(outline.rect) && !hand.contains(center), "a small target's centre stays clear", "\(box)")
+            t.check(hand.size == HandOverlayGrip.size && !hand.contains(center), "a small target's centre stays clear", "\(box)")
         }
     }
 
@@ -208,12 +308,11 @@ final class HandOverlaySuite: SelfTestSuite {
     private static func edgeGrip(_ t: SelfTest.Run) {
         t.begin("hand.overlay corner contact")
         let screen = CGRect(x: 0, y: 0, width: 400, height: 220)
-        for box in [CGRect(x: 0, y: 206, width: 14, height: 14), CGRect(x: 104, y: 212, width: 8, height: 8),
-                    CGRect(x: 392, y: 102, width: 8, height: 8), CGRect(x: 397, y: 0, width: 3, height: 3),
-                    CGRect(x: 0, y: 212, width: 8, height: 8), screen,
-                    CGRect(x: 0, y: 93, width: 16, height: 16), CGRect(x: 51, y: 107, width: 268, height: 77)] {
-            var frame = HandOverlayFrame.live(origin: CGPoint(x: 235, y: 203), pointer: CGPoint(x: box.midX, y: box.midY),
-                                              target: box, precise: true, flip: Flip(), scale: 2, screen: screen)
+        for box in [CGRect(x: 48, y: 114, width: 14, height: 14), CGRect(x: 104, y: 145, width: 8, height: 8),
+                    CGRect(x: 72, y: 8, width: 32, height: 22), CGRect(x: 51, y: 107, width: 268, height: 77)] {
+            let point = CGPoint(x: box.minX + 4, y: box.maxY - 4)
+            var frame = HandOverlayFrame.live(origin: CGPoint(x: 235, y: 203), pointer: point,
+                                              target: box, precise: true, scale: 2, screen: screen)
             // Count actual ink shared by the glove and the upper-left turn of the border. Neither transparent
             // padding in the sprite nor a thread crossing the frame should qualify as contact.
             frame.thread = nil
@@ -242,14 +341,14 @@ final class HandOverlaySuite: SelfTestSuite {
         t.check(HandOverlayArt.captionSize(String(repeating: "Ж", count: 300)).width <= 8 + 180 + 8, "long names truncate")
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let tip = CGPoint(x: 700, y: 400)
-        let glove = HandOverlayGeometry.gloveFrame(tip: tip, flip: Flip(x: true), scale: 2)
+        let glove = HandOverlayGrip.free(at: tip, screen: screen, scale: 2)
         let right = HandOverlayGeometry.captionFrame(size: size, glove: glove, right: true, within: screen, scale: 2)
         t.check(right.minX >= glove.maxX && right.minY >= tip.y - 1, "beside the palm, never over the fingertip", "\(right)")
-        let edge = HandOverlayGeometry.gloveFrame(tip: CGPoint(x: 1505, y: 978), flip: Flip(x: true), scale: 2)
+        let edge = HandOverlayGrip.free(at: CGPoint(x: 1505, y: 978), screen: screen, scale: 2)
         let moved = HandOverlayGeometry.captionFrame(size: size, glove: edge, right: true, within: screen, scale: 2)
         t.check(moved.maxX <= edge.minX && screen.contains(moved), "switches sides at the edge and stays on the screen")
         let left = CGRect(x: -1920, y: 120, width: 1920, height: 1080)
-        let corner = HandOverlayGeometry.gloveFrame(tip: CGPoint(x: -1916, y: 1196), flip: Flip(), scale: 1)
+        let corner = HandOverlayGrip.free(at: CGPoint(x: -1916, y: 1196), screen: left, scale: 1)
         let placed = HandOverlayGeometry.captionFrame(size: size, glove: corner, right: false, within: left, scale: 1)
         t.check(left.contains(placed), "stays on a display left of and above the main one", "\(placed)")
     }
@@ -258,9 +357,8 @@ final class HandOverlaySuite: SelfTestSuite {
     private static func render(_ t: SelfTest.Run) {
         t.begin("hand.overlay render")
         let area = CGRect(x: -800, y: 200, width: 420, height: 320)
-        let hero = CGPoint(x: -700, y: 515), pointer = CGPoint(x: -560, y: 330)
+        let hero = CGPoint(x: -700, y: 515), pointer = CGPoint(x: -640, y: 376)
         let window = CGRect(x: -660, y: 240, width: 230, height: 170)
-        let flip = HandOverlayGeometry.flip(pointer: pointer, origin: hero, previous: nil)
         func bitmap(_ frame: HandOverlayFrame) -> Pixels? {
             HandOverlayRender.image(frame, area: area, scale: 2).flatMap(Pixels.init)
         }
@@ -268,17 +366,17 @@ final class HandOverlaySuite: SelfTestSuite {
             pixels.sample(x: (p.x - area.minX) * 2, yUp: (p.y - area.minY) * 2)
         }
         let free = HandOverlayFrame.live(origin: hero, pointer: pointer, target: nil, warning: "⊘ Защищённое поле",
-                                         precise: false, flip: flip, scale: 2, screen: area)
+                                         precise: false, scale: 2, screen: area)
         guard let pill = free.caption?.frame, let finger = bitmap(free) else {
             t.check(false, "protected field warning is shown"); return
         }
         let body = at(finger, CGPoint(x: pill.minX + 3, y: pill.midY))
         t.check(free.outline == nil && body.alpha > 0.8 && body.luma < 0.3, "protected: a warning without a selection")
-        let tip = at(finger, CGPoint(x: pointer.x, y: pointer.y + 0.25))
-        t.check(tip.alpha > 0.6 && tip.luma < 0.35, "free fingertip sits on the pointer", "\(tip)")
+        t.check(free.glove?.size == HandOverlayGrip.size && free.thread?.last.map { at(finger, $0).alpha > 0.95 } == true,
+                "the same full glove remains visible over a protected field")
         for precise in [false, true] {
             let frame = HandOverlayFrame.live(origin: hero, pointer: pointer, target: window, precise: precise,
-                                              flip: flip, scale: 2, screen: area)
+                                              scale: 2, screen: area)
             guard let ring = frame.outline?.rect, let curve = frame.thread, let pixels = bitmap(frame) else {
                 t.check(false, "missing selection or thread"); return
             }
@@ -286,7 +384,7 @@ final class HandOverlaySuite: SelfTestSuite {
                     "the panel covers the hero, glove and selection")
             t.check(frame.caption == nil && at(pixels, pointer).alpha == 0, "no fill, label or second glove at the pointer")
             let corner = at(pixels, CGPoint(x: ring.minX, y: ring.maxY))
-            t.check(corner.alpha > 0.95, "the glove overlaps the top left corner", "\(corner)")
+            if precise { t.check(corner.alpha > 0.95, "the glove overlaps the top left corner", "\(corner)") }
             let cuff = at(pixels, curve[3])
             t.check(cuff.alpha > 0.95 && cuff.luma > 0.5, "the thread enters the white cuff", "\(cuff)")
             let mid = at(pixels, HandOverlayGeometry.split(curve, at: 0.5)[3])

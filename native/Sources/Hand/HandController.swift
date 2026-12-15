@@ -227,7 +227,7 @@ final class HandController {
         overlay.update(origin: origin, pointer: point, target: shownArea,
                        warning: blocked ? "⊘ " + Strings.text("hand.protected", lang: store.lang) : nil,
                        precise: anchor != nil || hit?.bounds != nil, reduceMotion: presenter.reduceMotion,
-                       following: following)
+                       following: following || anchor != nil)
     }
 
     private func endDrag(animated: Bool) {
