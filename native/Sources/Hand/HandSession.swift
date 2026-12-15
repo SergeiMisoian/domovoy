@@ -50,9 +50,16 @@ final class HandSession {
     private(set) var recognized = ""
     var editing: UUID?
     var picker: HandDestination?
-    private var lastAction: HandQuickAction?
+    private(set) var activeAction: HandQuickAction?
     var context: String
-    var instruction = ""
+    var instruction = "" {
+        didSet {
+            // Losing the inserted first line also gives up ownership if the user types it again later.
+            guard let activeAction else { return }
+            let prefix = t(activeAction.rawValue + "Task")
+            if instruction != prefix && !instruction.hasPrefix(prefix + "\n") { self.activeAction = nil }
+        }
+    }
     var answer = ""
     var notice: String?
     var trusted = AXIsProcessTrusted()
@@ -94,19 +101,13 @@ final class HandSession {
     var canAdd: Bool { composing && frames.count < HandRequest.maxImages }
 
     // A shortcut owns only its unchanged first line. Never infer a template from text the user typed.
-    var activeAction: HandQuickAction? {
-        guard let lastAction else { return nil }
-        let prompt = t(lastAction.rawValue + "Task")
-        return instruction == prompt || instruction.hasPrefix(prompt + "\n") ? lastAction : nil
-    }
-
     func apply(_ action: HandQuickAction) {
         guard composing else { return }
         let previous = activeAction
         var tail = instruction
         if previous != nil { tail = String(tail.drop(while: { $0 != "\n" }).dropFirst()) }
-        lastAction = previous == action ? nil : action
-        let prompt = lastAction.map { t($0.rawValue + "Task") } ?? ""
+        activeAction = previous == action ? nil : action
+        let prompt = activeAction.map { t($0.rawValue + "Task") } ?? ""
         instruction = [prompt, tail].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
@@ -346,7 +347,7 @@ final class HandSession {
         route.clear()
         context = ""
         instruction = ""
-        lastAction = nil
+        activeAction = nil
         picker = nil
         frames = []
         editing = nil

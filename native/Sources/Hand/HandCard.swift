@@ -26,7 +26,7 @@ final class HandPanel: NSPanel {
         if event.type == .keyDown, event.keyCode == KeyRouter.Code.escape {
             if let editor = firstResponder as? NSTextView, editor.hasMarkedText() {
                 super.sendEvent(event)
-            } else { onCancel() }
+            } else if !event.isARepeat { onCancel() }
             return
         }
         super.sendEvent(event)
@@ -65,7 +65,7 @@ struct HandCard: View {
 
     var body: some View {
         GeometryReader { proxy in
-            content(narrow: proxy.size.width < 420)
+            content(narrow: proxy.size.width < Style.narrowWidth)
         }
         .foregroundStyle(Style.silver.color).font(Style.body)
         .background(Style.surface.color)
@@ -106,27 +106,27 @@ struct HandCard: View {
                 }
             }
         }
-        .padding(narrow ? 10 : 14)
+        .padding(narrow ? Style.gap : Style.cardInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func header(narrow: Bool) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: Style.fieldX) {
             if model.composing {
                 HandDestinationBar(model: model)
-                Spacer(minLength: 2)
+                Spacer(minLength: Style.border)
                 if !model.trusted {
                     Button(action: model.requestAccess) {
-                        Image(systemName: "accessibility").frame(width: 25, height: 26)
+                        Image(systemName: "accessibility").frame(width: Style.toolSize, height: Style.toolSize)
                     }.buttonStyle(HandHover()).foregroundStyle(ice)
                         .help(model.t("accessHelp")).accessibilityLabel(model.t("access"))
                 }
                 Button(action: model.addArea) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: Style.fieldX) {
                         Image(systemName: model.region == nil ? "plus" : "viewfinder")
                         if model.region != nil || !narrow { Text(model.t(model.region == nil ? "add" : "readArea")) }
-                    }.font(Style.action).lineLimit(1).padding(.horizontal, 6)
-                        .frame(height: 26).contentShape(Rectangle())
+                    }.font(Style.action).lineLimit(1).padding(.horizontal, Style.compact)
+                        .frame(height: Style.toolSize).contentShape(Rectangle())
                 }.buttonStyle(HandHover()).foregroundStyle(Style.silver.color).fixedSize()
                     .disabled(!model.canAdd).help(model.t("areaHelp") + "  ⇧⌘A")
                     .accessibilityLabel(model.t(model.region == nil ? "area" : "readArea"))
@@ -137,8 +137,8 @@ struct HandCard: View {
                 Spacer()
             }
             Button(action: model.close) {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
-                    .frame(width: 26, height: 26).contentShape(Rectangle())
+                Image(systemName: "xmark").font(Style.action)
+                    .frame(width: Style.toolSize, height: Style.toolSize).contentShape(Rectangle())
             }.buttonStyle(HandHover()).foregroundStyle(Style.subtle.color)
                 .accessibilityLabel(model.t(model.editing == nil ? "close" : "back")).disabled(model.phase == .sending)
         }
@@ -160,31 +160,34 @@ struct HandCard: View {
 
     @ViewBuilder private func compose(narrow: Bool) -> some View {
         GeometryReader { bounds in
-            let tight = bounds.size.height < 184
+            let tight = bounds.size.height < Style.tightHeight
+            // Scroll the draft itself, keeping the attachment and actions within reach on long prompts.
+            // Only the smallest windows need to scroll the composer as a whole.
+            let minimum: CGFloat = model.frames.isEmpty ? Style.minTextArea : Style.minImageArea
             ScrollView {
-                VStack(alignment: .leading, spacing: tight ? 6 : 11) {
-                    context
+                VStack(alignment: .leading, spacing: tight ? Style.compact : Style.wellGap) {
+                    context.fixedSize(horizontal: false, vertical: true)
                     editor($model.instruction, model.t("task"), field: .instruction)
-                        .frame(minHeight: tight ? 36 : 46, maxHeight: .infinity)
-                    quickActions
-                }.padding(.horizontal, 12).padding(.vertical, tight ? 8 : 12).frame(minHeight: bounds.size.height)
+                        .frame(minHeight: tight ? Style.shortPrompt : Style.minPrompt, maxHeight: .infinity)
+                    quickActions.fixedSize(horizontal: false, vertical: true)
+                }.padding(.horizontal, Style.wellInset).padding(.vertical, tight ? Style.padding : Style.wellInset)
+                    .frame(height: max(minimum, bounds.size.height))
             }.scrollBounceBehavior(.basedOnSize)
         }
-        .background(Style.well.color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(
+        .background(Style.well.color, in: RoundedRectangle(cornerRadius: Style.wellRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Style.wellRadius, style: .continuous).strokeBorder(
             contrast == .increased ? rim : Color.white.opacity(focus == nil ? 0.06 : 0.15)))
         if let notice = model.notice {
             Text(notice).font(Style.label).foregroundStyle(Tokens.Palette.amber.color).lineLimit(2)
-        } else {
-            routingHint
         }
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 6) {
+        routingHint
+        VStack(alignment: .leading, spacing: Style.header) {
+            HStack(spacing: Style.compact) {
                 HandOptions(model: model)
                 Spacer(minLength: 0)
                 Button(action: model.start) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold))
+                    HStack(spacing: Style.header) {
+                        Image(systemName: "arrow.up").font(Style.sendIcon)
                         if !narrow {
                             Text(model.t("launch"))
                             Text("⌘↩").font(Style.label).opacity(0.76)
@@ -195,22 +198,30 @@ struct HandCard: View {
             }
             Text(model.t(model.tooLong ? "shorten" : model.frames.isEmpty ? "textDisclosure" : "disclosure"))
                 .font(Style.small).foregroundStyle(model.tooLong ? Tokens.Palette.amber.color : Style.subtle.color)
-                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Style.menuInset)
         }
     }
 
     @ViewBuilder private var routingHint: some View {
-        if let thread = model.route.thread {
-            Label(model.t(thread.busy ? "willQueue" : "history"), systemImage: thread.busy ? "clock" : "bubble.left")
-                .foregroundStyle(ice).font(Style.label).lineLimit(2)
-        } else if let project = model.suggestedProject {
-            Button { model.route.chooseProject(project.id) } label: {
-                Label(project.name, systemImage: "folder").lineLimit(1)
-            }.buttonStyle(.plain).foregroundStyle(ice).font(Style.label)
-        } else if let hint = model.suggestedThread {
-            Button { model.route.chooseThread(hint.id) } label: {
-                Label(hint.title, systemImage: "bubble.left").lineLimit(1)
-            }.buttonStyle(.plain).foregroundStyle(ice).font(Style.label)
+        let project = model.suggestedProject
+        let hint = project == nil ? model.suggestedThread : nil
+        let thread = model.route.thread
+        if thread != nil || project != nil || hint != nil {
+            HStack(spacing: Style.gap) {
+                if let thread {
+                    Label(model.t(thread.busy ? "willQueue" : "history"), systemImage: thread.busy ? "clock" : "bubble.left")
+                        .foregroundStyle(ice).lineLimit(2).layoutPriority(1)
+                }
+                if let project {
+                    Button { model.route.chooseProject(project.id) } label: {
+                        Label(project.name, systemImage: "folder").lineLimit(1)
+                    }.help(model.t("project") + " · " + project.name)
+                } else if let hint {
+                    Button { model.route.chooseThread(hint.id) } label: {
+                        Label(hint.title, systemImage: "bubble.left").lineLimit(1)
+                    }.help(model.t("thread") + " · " + hint.title)
+                }
+            }.buttonStyle(.plain).foregroundStyle(mint).font(Style.label)
         }
     }
 
@@ -221,50 +232,50 @@ struct HandCard: View {
                 .buttonStyle(.plain).foregroundStyle(ice)
         } else if model.frames.isEmpty {
             editor($model.context, model.t("placeholder"), field: .context)
-                .frame(height: Style.fragmentHeight).padding(.vertical, 4)
+                .frame(height: Style.fragmentHeight).padding(.vertical, Style.menuInset)
                 .background(Style.surface.color, in: RoundedRectangle(cornerRadius: Style.buttonRadius))
         } else {
-            HStack(spacing: 8) {
+            HStack(spacing: Style.padding) {
                 ForEach(model.frames) { frame in
                     thumbnail(frame)
                 }
                 if model.frames.count == 1, let frame = model.frames.first {
                     Button { model.editing = frame.id } label: {
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: Style.fieldX) {
                             HStack {
                                 Text(frame.app).fontWeight(.semibold).lineLimit(1)
                                 if model.editable { Text(model.t("empty")).font(Style.small).foregroundStyle(mint) }
                             }
                             Label(model.t("markup"), systemImage: "pencil")
                                 .font(Style.label).foregroundStyle(Style.subtle.color)
-                        }.padding(5).contentShape(Rectangle())
+                        }.padding(Style.fieldX).contentShape(Rectangle())
                     }.buttonStyle(HandHover()).help(model.t("editHint"))
                     Spacer(minLength: 0)
                 }
-            }.padding(.top, 2)
+            }.padding(.top, Style.border)
         }
     }
 
     private func thumbnail(_ frame: HandFrame) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return VStack(alignment: .leading, spacing: 3) {
+        let shape = RoundedRectangle(cornerRadius: Style.thumbnailRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: Style.removeInset) {
             Button { model.editing = frame.id } label: {
                 Image(decorative: frame.image, scale: 1)
                     .resizable().scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Style.surface.color).clipShape(shape)
                     .overlay(shape.strokeBorder(model.flashingFrame == frame.id ? mint : rim,
-                                                lineWidth: model.flashingFrame == frame.id ? 2 : 1))
+                                                lineWidth: model.flashingFrame == frame.id ? Style.selectionWidth : Style.selectionCore))
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).help(model.t("editHint") + " · " + frame.app)
                 .accessibilityLabel(model.t("markup") + " " + frame.app)
                 .overlay(alignment: .topTrailing) {
                     Button { model.remove(frame.id) } label: {
-                        Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
-                            .frame(width: 16, height: 16).foregroundStyle(.white)
+                        Image(systemName: "xmark").font(Style.removeIcon)
+                            .frame(width: Style.removeSize, height: Style.removeSize).foregroundStyle(.white)
                             .background(Style.surface.color, in: Circle()).overlay(Circle().strokeBorder(rim))
-                            .padding(3).contentShape(Rectangle())
-                    }.buttonStyle(.plain).offset(x: 7, y: -7).help(model.t("remove"))
+                            .padding(Style.removeInset).contentShape(Rectangle())
+                    }.buttonStyle(.plain).offset(x: Style.removeOffset, y: -Style.removeOffset).help(model.t("remove"))
                         .accessibilityLabel(model.t("remove") + " " + frame.app)
                 }
             if model.frames.count > 1 {
@@ -282,15 +293,15 @@ struct HandCard: View {
     }
 
     private func actions(icons: Bool, labels: Bool = true) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Style.compact) {
             ForEach(Array(HandQuickAction.allCases.enumerated()), id: \.offset) { index, action in
                 let active = model.activeAction == action
                 let label = model.t(action.rawValue)
                 Button { model.apply(action); focus = .instruction } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Style.menuInset) {
                         if icons { Image(systemName: action.symbol).font(labels ? Style.small : Style.body) }
                         if labels { Text(label).font(Style.chipText) }
-                    }.lineLimit(1).padding(.horizontal, icons ? 9 : 5).frame(height: 27)
+                    }.lineLimit(1).padding(.horizontal, icons ? Style.shortcutInset : Style.fieldX).frame(height: Style.shortcutHeight)
                         .foregroundStyle(active ? mint : Style.silver.color)
                         .background(active ? mint.opacity(0.11) : Style.chip.color, in: Capsule())
                 }.buttonStyle(HandHover()).help(model.t(action.rawValue + "Task") + "  ⌘" + String(index + 1))
@@ -311,7 +322,7 @@ struct HandCard: View {
         }.foregroundStyle((failed ? Tokens.State.failed : model.status.style).color.color)
         if model.status == .ready {
             editor($model.answer, model.t("response"), field: .answer)
-                .padding(8).background(Style.well.color, in: RoundedRectangle(cornerRadius: 12))
+                .padding(Style.padding).background(Style.well.color, in: RoundedRectangle(cornerRadius: Style.fieldRadius))
         } else { Spacer() }
         Text(model.notice ?? model.t(tracking ? "background" : model.status == .ready ? "review" : "seeThread"))
             .font(Style.label).foregroundStyle(Style.caption.color).fixedSize(horizontal: false, vertical: true)

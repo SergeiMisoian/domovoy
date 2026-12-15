@@ -164,6 +164,11 @@ final class HandSuite: SelfTestSuite {
         card.instruction = "Исправленная просьба"
         card.apply(.explain)
         t.check(card.instruction.hasSuffix("Исправленная просьба"), "never overwrite an edited template")
+        card.instruction = ""
+        card.instruction = card.t("explainTask") + "\nЕщё строка"
+        let typed = card.instruction
+        card.apply(.translate)
+        t.equal(card.instruction, card.t("translateTask") + "\n" + typed, "retyped text has no template ownership")
         card.picker = .thread
         let preserved = card.instruction
         card.apply(.reply)
@@ -373,5 +378,14 @@ final class HandSuite: SelfTestSuite {
         command(KeyRouter.Code.ret)
         command(KeyRouter.Code.ret, repeated: true)
         t.equal(started, 1, "Command Return handles only the original press")
+        var cancels = 0
+        panel.onCancel = { cancels += 1 }
+        for repeated in [false, true] {
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                           windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}",
+                                           charactersIgnoringModifiers: "\u{1b}", isARepeat: repeated,
+                                           keyCode: KeyRouter.Code.escape) { panel.sendEvent(event) }
+        }
+        t.equal(cancels, 1, "holding Escape backs out of one level only")
     }
 }

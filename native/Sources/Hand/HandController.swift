@@ -404,7 +404,8 @@ final class HandController {
                 MainActor.assumeIsolated {
                     guard let self, let model = self.session else { return }
                     if model.phase == .tracking || model.phase == .result ||
-                        (model.composing && model.frames.isEmpty && model.instruction.isEmpty && model.context.isEmpty && model.region == nil) {
+                        (model.phase == .ready && model.picker == nil && model.editing == nil &&
+                         model.frames.isEmpty && model.instruction.isEmpty && model.context.isEmpty && model.region == nil) {
                         self.dismiss()
                     }
                 }

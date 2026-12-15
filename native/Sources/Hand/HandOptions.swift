@@ -8,10 +8,10 @@ struct HandDestinationBar: View {
     private var route: HandRouting { model.route }
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: Style.fieldX) {
             choice(.project, title: route.project?.name ?? model.t("project"), icon: "folder")
                 .disabled(route.projects.isEmpty)
-            Text("/").font(.system(size: 14))
+            Text("/").font(Style.body)
                 .foregroundStyle(Style.subtle.color).accessibilityHidden(true)
             choice(.thread, title: route.thread?.title ?? model.t("new"),
                    icon: route.thread == nil ? "plus.bubble" : "bubble.left")
@@ -21,12 +21,12 @@ struct HandDestinationBar: View {
 
     private func choice(_ target: HandDestination, title: String, icon: String) -> some View {
         Button { model.picker = target } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: Style.compact) {
                 Image(systemName: icon).foregroundStyle(Style.subtle.color)
-                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                Text(title).font(Style.destination).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(Style.chevron)
                     .foregroundStyle(Style.subtle.color)
-            }.padding(.horizontal, 5).frame(minHeight: 26).contentShape(Rectangle())
+            }.padding(.horizontal, Style.fieldX).frame(minHeight: Style.toolSize).contentShape(Rectangle())
         }.buttonStyle(HandHover()).help(title)
             .accessibilityLabel(model.t(target == .project ? "project" : "thread")).accessibilityValue(title)
     }
@@ -72,16 +72,16 @@ struct HandDestinationPicker: View {
         let items = matches
         let selected = projects ? route.projectId : route.threadId
         let names = Dictionary(grouping: items, by: \.title)
-        HStack(spacing: 8) {
+        HStack(spacing: Style.padding) {
             Button { model.picker = nil } label: {
-                Image(systemName: "chevron.left").frame(width: 26, height: 26)
+                Image(systemName: "chevron.left").frame(width: Style.toolSize, height: Style.toolSize)
             }.buttonStyle(HandHover()).accessibilityLabel(model.t("back"))
-            HStack(spacing: 8) {
+            HStack(spacing: Style.padding) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Style.subtle.color)
                 TextField(model.t(projects ? "findProject" : "findThread"), text: $query)
                     .textFieldStyle(.plain).focused($focused)
-                    .onSubmit { if !query.isEmpty, items.count == 1 { choose(items[0].id) } }
-            }.padding(9).background(Style.well.color, in: RoundedRectangle(cornerRadius: 9))
+                    .onSubmit { if items.count == 1 { choose(items[0].id) } }
+            }.padding(Style.padding).background(Style.well.color, in: RoundedRectangle(cornerRadius: Style.buttonRadius))
         }.onAppear { focused = true }
         if !projects {
             Button { choose(nil) } label: {
@@ -89,18 +89,18 @@ struct HandDestinationPicker: View {
                     Label(model.t("new"), systemImage: "plus")
                     Spacer()
                     if selected == nil { Image(systemName: "checkmark") }
-                }.padding(8).contentShape(Rectangle())
+                }.padding(Style.padding).contentShape(Rectangle())
             }.buttonStyle(HandHover()).foregroundStyle(Style.ice.color)
         }
         Divider()
         ScrollView {
-            LazyVStack(spacing: 2) {
+            LazyVStack(spacing: Style.border) {
                 if items.isEmpty {
                     Text(model.t("noMatch")).foregroundStyle(Style.subtle.color).padding()
                 }
                 ForEach(items) { item in
                     Button { choose(item.id) } label: {
-                        HStack(spacing: 7) {
+                        HStack(spacing: Style.header) {
                             Image(systemName: projects ? "folder" : "bubble.left").foregroundStyle(Style.subtle.color)
                             Text(item.title).lineLimit(2).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
@@ -109,7 +109,7 @@ struct HandDestinationPicker: View {
                                 Text(item.id.suffix(5)).font(Style.small).monospacedDigit().foregroundStyle(Style.subtle.color)
                             }
                             if selected == item.id { Image(systemName: "checkmark").foregroundStyle(Style.mint.color) }
-                        }.padding(8).contentShape(Rectangle())
+                        }.padding(Style.padding).contentShape(Rectangle())
                     }.buttonStyle(HandHover()).help(item.title)
                 }
             }
@@ -161,10 +161,10 @@ struct HandOptions: View {
     private func menu<Content: View>(_ label: String, _ value: String, _ icon: String,
                                      @ViewBuilder content: () -> Content) -> some View {
         Menu(content: content) {
-            HStack(spacing: 5) {
+            HStack(spacing: Style.fieldX) {
                 Image(systemName: icon).foregroundStyle(Style.subtle.color)
                 Text(value).font(Style.action).lineLimit(1).truncationMode(.middle)
-            }.padding(.horizontal, 4).frame(minHeight: 28).contentShape(Rectangle())
+            }.padding(.horizontal, Style.menuInset).frame(minHeight: Style.menuHeight).contentShape(Rectangle())
         }.menuStyle(.borderlessButton).menuIndicator(.visible)
             .accessibilityLabel(label).accessibilityValue(value).help(label + " · " + value)
     }
@@ -175,7 +175,7 @@ struct HandHover: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(Style.chip.color.opacity(hovered && enabled ? 1 : 0), in: RoundedRectangle(cornerRadius: 7))
+            .background(Style.chip.color.opacity(hovered && enabled ? 1 : 0), in: RoundedRectangle(cornerRadius: Style.hoverRadius))
             .opacity(enabled ? (configuration.isPressed ? 0.65 : 1) : 0.55)
             .onHover { hovered = $0 }
     }
