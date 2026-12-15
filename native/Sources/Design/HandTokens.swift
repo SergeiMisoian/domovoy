@@ -17,6 +17,7 @@ extension Tokens {
         static let selectionCore: CGFloat = 1
         static let selectionRadius: CGFloat = 3
         static let appearDuration = 0.12
+        static let gripDuration = 0.07
         static let windowDash: [NSNumber] = [6, 4]
         static let gripPixel: CGFloat = 2
         static let caption = RGBA.white(0.80)

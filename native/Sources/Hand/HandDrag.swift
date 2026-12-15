@@ -5,6 +5,7 @@ struct HandDrag {
     let start: CGPoint
     let geometry: StageGeometry
     private(set) var dragging = false
+    private var protectedPoints: [(pid: pid_t, window: CGWindowID, offset: CGPoint)] = []
 
     init(start: CGPoint, in geometry: StageGeometry) {
         self.start = start
@@ -13,6 +14,20 @@ struct HandDrag {
 
     mutating func move(to point: CGPoint) {
         if hypot(point.x - start.x, point.y - start.y) >= 6 { dragging = true }
+    }
+
+    /// Keep known protected points for this drag, even across Shift changes and window re-entry.
+    mutating func protect(_ point: CGPoint, in window: HandWindow) {
+        let offset = CGPoint(x: point.x - window.frame.minX, y: point.y - window.frame.minY)
+        protectedPoints.append((window.pid, window.number, offset))
+    }
+
+    func coversProtectedPoint(_ box: CGRect?, in window: HandWindow?) -> Bool {
+        guard let window, let box, !protectedPoints.isEmpty else { return false }
+        let local = box.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
+        return protectedPoints.contains {
+            $0.pid == window.pid && $0.window == window.number && local.contains($0.offset)
+        }
     }
 
     static func origin(in g: StageGeometry) -> CGPoint {
@@ -27,5 +42,104 @@ struct HandDrag {
         if g.hasNotch { return point.x < g.notchRect.minX }
         return abs(point.x - g.cx) < Tokens.Pixel.heroWidth / 2 &&
             g.stagePoint(point).y < g.compactBottom - Tokens.Pixel.capsuleBand
+    }
+}
+
+/// The most recent pointer position and the outline that still covers it. A snapshot can be
+/// passed to AX while the live copy keeps moving, without queuing one lookup per mouse event.
+struct HandAim {
+    private(set) var point: CGPoint
+    private(set) var outline: HandOutline
+    private(set) var gripTime: TimeInterval
+    private var motionBounds: CGRect
+    private var inspected: CGPoint?
+    private var protectedPoint: CGPoint?
+    private var leftControl = false
+    private static let dwell: TimeInterval = 0.075
+    private static let jitter: CGFloat = 3
+
+    init(point: CGPoint, window: HandWindow, screen: ScreenInfo, now: TimeInterval) {
+        self.point = point
+        motionBounds = CGRect(origin: point, size: .zero)
+        gripTime = now + Self.dwell
+        outline = HandOutline(window: window, screen: screen)
+    }
+
+    var needsInspection: Bool { inspected != point }
+
+    func preview(at now: TimeInterval) -> CGRect? {
+        guard let hit = outline.hit, !hit.blocked else { return nil }
+        // Never flash the entire window between controls while crossing it.
+        return hit.bounds != nil || now >= gripTime ? outline.area : nil
+    }
+
+    mutating func move(to point: CGPoint, now: TimeInterval) {
+        self.point = point
+        // Repeated jitter stays inside the same small envelope. Even a slow sweep keeps extending it.
+        let sample = CGRect(origin: point, size: .zero)
+        let extent = motionBounds.union(sample)
+        if max(extent.width, extent.height) > Self.jitter {
+            motionBounds = sample
+            gripTime = now + Self.dwell
+        } else if extent != motionBounds {
+            motionBounds = extent
+            if now < gripTime { gripTime = now + Self.dwell }
+        }
+        if !outline.area.contains(point) || (outline.hit?.bounds == nil && !near(protectedPoint ?? inspected)) {
+            if outline.hit?.bounds != nil || outline.hit?.blocked == true { leftControl = true }
+            outline.hit = nil
+            inspected = nil
+            protectedPoint = nil
+        }
+    }
+
+    private func near(_ other: CGPoint?) -> Bool {
+        guard let other else { return false }
+        return hypot(point.x - other.x, point.y - other.y) <= Self.jitter
+    }
+
+    mutating func accept(_ hit: HandHit?, from request: Self) {
+        guard outline.window == request.outline.window, outline.screen == request.outline.screen,
+              hit?.bounds?.contains(point) ?? near(request.point) else { return }
+        inspected = request.point
+        guard let hit else { return }
+        if hit.blocked { protectedPoint = request.point }
+        else if protectedPoint != nil { return }
+        // A transient AX miss must not replace a still-valid control with an entire window.
+        if !hit.blocked, hit.bounds == nil, outline.hit?.bounds?.contains(point) == true {
+            return
+        }
+        outline.hit = hit
+    }
+
+    func canRelease(at point: CGPoint, window: HandWindow?, screen: ScreenInfo?) -> Bool {
+        outline.window == window && outline.screen == screen &&
+            outline.window.frame.contains(point) && outline.screen.visibleFrame.contains(point)
+    }
+
+    /// A final mouse-up may arrive ahead of the last drag sample. In the same window, let a newly
+    /// identified control replace the previous one, but never expand a missed control to the window.
+    func resolved(at point: CGPoint, hit: HandHit, shown: CGRect? = nil) -> HandHit? {
+        if hit.blocked { return hit }
+        if let protectedPoint {
+            guard let bounds = hit.bounds, bounds.contains(point), !bounds.contains(protectedPoint),
+                  hypot(point.x - protectedPoint.x, point.y - protectedPoint.y) > Self.jitter else {
+                return HandHit(blocked: true)
+            }
+            return hit
+        }
+        guard let marked = outline.hit?.bounds else {
+            if leftControl, shown == nil, hit.bounds == nil || hit.bounds == outline.window.frame { return nil }
+            return hit
+        }
+        if !marked.contains(point) {
+            guard let fresh = hit.bounds, fresh.contains(point), fresh != outline.window.frame else { return nil }
+            return hit
+        }
+        // A nested target away from the last inspected point can be reached before the next probe.
+        // If both points still fit, preserve the shown crop even when its control changed size.
+        if let child = hit.bounds, marked.contains(child), child.contains(point),
+           let inspected, !child.contains(inspected) { return hit }
+        return hit.preservingOutline(outline.hit)
     }
 }

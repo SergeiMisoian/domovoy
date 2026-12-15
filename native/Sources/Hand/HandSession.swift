@@ -8,6 +8,8 @@ struct HandRegion {
     let screen: ScreenInfo
     /// The pointer on release. Only a manually drawn region has no automatic target.
     let automaticPoint: CGPoint?
+    /// A second drag can have different permissions from the one that created the draft.
+    var verifier: HandAccess?
 }
 
 /// The editable draft and its BB receipt live only in the helper. No images in snapshots, logs or preferences.
@@ -98,6 +100,7 @@ final class HandSession {
     func read(_ selection: HandRegion, promptForAccess: Bool = true) {
         guard allowed(), canAdd else { return }
         let source = selection.window, display = selection.screen, area = selection.area
+        let verifier = selection.verifier ?? access
         // Retry always refers to the newest selection. Keep existing thumbnails visible on a failed addition.
         region = frames.isEmpty ? selection : nil
         notice = nil
@@ -119,13 +122,14 @@ final class HandSession {
                               CGPoint(x: right, y: area.minY), CGPoint(x: right, y: top)]
                 if let pointer = selection.automaticPoint { checks.insert(pointer, at: 0) }
                 for point in checks {
-                    let hit = await access.inspect(point, window: source)
+                    let hit = try await verifier.inspect(point, window: source)
                     try Task.checkCancellation()
                     guard !hit.blocked else { phase = .ready; rejectProtected(); return }
                 }
                 guard allowed() else { throw HandOCR.Failure.unavailable }
                 let image = try await HandOCR.capture(area: area, from: source, screen: display)
                 try Task.checkCancellation()
+                _ = try verifier.hasAccess()
                 guard allowed(), HandWindow.clear(area, on: source) else { throw HandOCR.Failure.moved }
                 phase = .ready
                 region = nil
@@ -268,7 +272,7 @@ final class HandSession {
         work = Task {
             if allowed(), !Task.isCancelled, HandWindow.live(at: point) == window,
                NSWorkspace.shared.frontmostApplication?.processIdentifier == window.pid,
-               await access.insert(answer, at: point, window: window) {
+               (try? await access.insert(answer, at: point, window: window)) == true {
                 phase = .result
                 editable = false
                 close()

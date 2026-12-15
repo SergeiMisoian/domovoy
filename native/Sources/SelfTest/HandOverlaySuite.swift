@@ -167,8 +167,25 @@ final class HandOverlaySuite: SelfTestSuite {
             t.check(hand.contains(corner) && hand.width >= 36 && hand.height >= 28,
                     "a large glove grips the top left of the selection", "\(hand)")
             t.check(hand.contains(cuff) && cuff.y > area.maxY, "the thread ends in the cuff above the selection")
+            let from = CGPoint(x: cuff.x + 130, y: cuff.y - 100)
+            let halfway = frame.approaching(from: from, progress: 0.5, scale: scale)
+            t.check(halfway.glove == hand.offsetBy(dx: 65, dy: -50) &&
+                    halfway.thread?.last == CGPoint(x: cuff.x + 65, y: cuff.y - 50) &&
+                    halfway.outline == frame.outline, "the grip glides to the corner without sliding the outline")
+            t.equal(frame.approaching(from: from, progress: 1, scale: scale), frame, "land exactly on the pixel grid")
             let moved = live(CGPoint(x: area.maxX - 5, y: area.minY + 5))
             t.check(moved.glove == hand && moved.thread == frame.thread, "movement inside the selection keeps the grip still")
+            for precise in [false, true] {
+                let sweep = (0..<25).map { i in
+                    let point = CGPoint(x: area.minX + 8 * CGFloat(i), y: area.midY)
+                    return HandOverlayFrame.live(origin: origin, pointer: point, target: area, precise: precise,
+                                                 flip: Flip(), scale: scale, screen: display, following: true)
+                }
+                let positions = Set(sweep.compactMap { $0.glove?.minX })
+                t.check(positions.count == sweep.count, "moving across a single target tracks every mouse position")
+                t.check(sweep.allSatisfy { $0.outline?.rect == frame.outline?.rect },
+                        "moving the finger never moves the crop")
+            }
             var swinging = moved
             swinging.bend(toward: origin)
             t.check(swinging.thread != moved.thread && swinging.thread?.last == cuff && swinging.glove == hand,

@@ -57,6 +57,13 @@ final class HandSuite: SelfTestSuite {
                 "a protected field at either stage prevents capture")
         checkArea(t)
         t.begin("hand.access")
+        t.check((try? HandAccess.access(startedTrusted: true, trusted: false)) == nil &&
+                (try? HandAccess.access(startedTrusted: false, trusted: false)) == false,
+                "losing permission invalidates a gesture while an initial lack of AX permits a visible fallback")
+        t.check((try? HandAccess.checked(.cannotComplete)) == nil && (try? HandAccess.checked(.invalidUIElement)) == nil,
+                "a failed AX request must never expand the selection to its window")
+        t.check((try? HandAccess.checked(.attributeUnsupported)) == .attributeUnsupported,
+                "a missing attribute remains a valid window fallback")
         for app in ["com.tinyspeck.slackmacgap", "com.apple.Safari", "com.unknown.Chat"] {
             t.check(!HandAccess.supportsInsertion(bundle: app, role: "AXTextArea"), "copy only in \(app)")
         }
@@ -82,8 +89,9 @@ final class HandSuite: SelfTestSuite {
         }
         let recognized = try? HandOCR.recognize(image)
         t.check(recognized?.contains("15:00") == true, "local text recognition works without a real screenshot")
-        t.begin("hand.card")
         guard let win else { return }
+        checkTracking(t, window: win, screen: g.screen)
+        t.begin("hand.card")
         var left = g.screen
         left.visibleFrame = CGRect(x: -1200, y: 0, width: 800, height: 900)
         var right = left
@@ -181,6 +189,78 @@ final class HandSuite: SelfTestSuite {
         locked.instruction = "Переведи"
         locked.append(original)
         t.check(locked.context.isEmpty && !locked.editable && locked.frames.isEmpty && !locked.canStart, "secure controls")
+    }
+
+    private class func checkTracking(_ t: SelfTest.Run, window: HandWindow, screen: ScreenInfo) {
+        t.begin("hand.tracking")
+        var screen = screen
+        screen.visibleFrame = CGRect(x: -1200, y: 0, width: 800, height: 900)
+        screen.frame = screen.visibleFrame
+        let start = CGPoint(x: -620, y: 650), end = CGPoint(x: -500, y: 720)
+        let first = HandHit(bounds: CGRect(x: -640, y: 630, width: 210, height: 40))
+        let second = HandHit(bounds: CGRect(x: -535, y: 700, width: 110, height: 32))
+        var aim = HandAim(point: start, window: window, screen: screen, now: 0)
+        let request = aim
+        for i in 1...20 {
+            aim.move(to: CGPoint(x: start.x + CGFloat(i % 3), y: start.y), now: Double(i) / 100)
+        }
+        aim.accept(first, from: request)
+        t.check(aim.gripTime < 0.2 && aim.outline.hit?.bounds == first.bounds,
+                "small tremors cannot starve a delayed hover or postpone the grip")
+        t.check(aim.needsInspection, "take a trailing sample at the latest point")
+        t.equal(aim.resolved(at: start, hit: HandHit())?.bounds, first.bounds, "keep the marked crop on AX loss")
+        let smaller = HandHit(bounds: CGRect(x: -630, y: 640, width: 80, height: 20))
+        let inside = CGPoint(x: start.x + 10, y: start.y)
+        t.equal(aim.resolved(at: inside, hit: smaller)?.bounds, first.bounds,
+                "moving inside a shrinking control still captures the visible outline")
+        let button = HandHit(bounds: CGRect(x: start.x + 6, y: start.y - 8, width: 16, height: 16))
+        t.equal(aim.resolved(at: inside, hit: button)?.bounds, button.bounds,
+                "a fast move into a separate nested button captures only the button")
+        t.check(aim.canRelease(at: end, window: window, screen: screen), "mouse-up can overtake the final drag")
+        t.equal(aim.resolved(at: end, hit: second)?.bounds, second.bounds, "resolve the new control on mouse-up")
+        t.check(aim.resolved(at: end, hit: HandHit()) == nil, "a missed control cannot expose the window")
+        t.check(aim.resolved(at: end, hit: HandHit(blocked: true))?.blocked == true, "recheck privacy on release")
+        var other = screen
+        other.displayID += 1
+        t.check(!aim.canRelease(at: end, window: window, screen: other) &&
+                !aim.canRelease(at: end, window: nil, screen: screen), "reject an unseen display or hidden window")
+        aim.move(to: end, now: 0.21)
+        aim.accept(first, from: request)
+        t.check(aim.gripTime > 0.21 && aim.outline.hit == nil, "leave a stale outline immediately")
+        t.check(aim.resolved(at: end, hit: HandHit()) == nil, "never silently capture a window between controls")
+        let latest = aim
+        aim.accept(HandHit(), from: latest)
+        t.check(aim.preview(at: 0.22) == nil && aim.preview(at: 0.35) != nil,
+                "show a window fallback only after a pause")
+        aim.accept(second, from: latest)
+        t.check(!aim.needsInspection && aim.outline.hit?.bounds == second.bounds, "no idle probes")
+        let stale = HandAim(point: end, window: window, screen: other, now: 0)
+        aim.accept(HandHit(blocked: true), from: stale)
+        t.check(aim.outline.hit?.bounds == second.bounds, "ignore a late result from another display")
+        var slow = request
+        for i in 1...10 {
+            let now = Double(i) * 0.03
+            slow.move(to: CGPoint(x: start.x + CGFloat(i), y: start.y), now: now)
+            t.check(slow.gripTime > now + 0.03, "steady motion by one point never grabs between events")
+        }
+        var secure = request
+        secure.accept(HandHit(blocked: true), from: request)
+        t.equal(secure.resolved(at: end, hit: second)?.bounds, second.bounds, "mouse-up clears a different secure control")
+        secure.move(to: CGPoint(x: start.x + 1, y: start.y), now: 0.05)
+        let tremor = secure
+        secure.accept(HandHit(), from: tremor)
+        t.check(secure.preview(at: 0.2) == nil && secure.resolved(at: secure.point, hit: HandHit())?.blocked == true,
+                "jitter and missing metadata cannot unlock a secure field")
+        t.equal(secure.resolved(at: end, hit: second)?.bounds, second.bounds,
+                "a distinct control clear of the protected point is still selectable")
+        var gesture = HandDrag(start: .zero, in: StageGeometry.mbp14)
+        gesture.protect(start, in: window)
+        secure.move(to: end, now: 0.3)
+        let background = secure
+        secure.accept(HandHit(), from: background)
+        t.check(gesture.coversProtectedPoint(secure.preview(at: 0.5), in: window) &&
+                !gesture.coversProtectedPoint(second.bounds, in: window),
+                "a window fallback cannot include a protected field visited earlier in the drag")
     }
 
     /// Route real AppKit events within the self-test process. No system event posting or on-screen panels.

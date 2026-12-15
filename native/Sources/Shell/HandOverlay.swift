@@ -26,6 +26,7 @@ final class HandOverlay {
     private var panels: [CGDirectDisplayID: HandOverlayPanel] = [:]
     private var pointer = CGPoint.zero
     private var live = HandOverlayFrame()
+    private var landing: (start: CFTimeInterval, from: CGPoint, target: HandOverlayFrame)?
     private var reduceMotion = false
     private var scale: CGFloat = 2
     private var flip = HandOverlayGeometry.Flip()
@@ -41,7 +42,8 @@ final class HandOverlay {
     init() {}
 
     /// A solid line marks an element or Shift selection, dashes mark a whole window.
-    func update(origin: CGPoint, pointer: CGPoint, target: CGRect?, warning: String? = nil, precise: Bool, reduceMotion: Bool) {
+    func update(origin: CGPoint, pointer: CGPoint, target: CGRect?, warning: String? = nil,
+                precise: Bool, reduceMotion: Bool, following: Bool = false) {
         guard origin.x.isFinite, origin.y.isFinite, pointer.x.isFinite, pointer.y.isFinite else { return }
         let appearing = phase == .hidden
         self.pointer = pointer
@@ -50,8 +52,18 @@ final class HandOverlay {
         let screens = NSScreen.screens
         let display = Self.screen(at: pointer, in: screens)
         scale = display?.backingScaleFactor ?? scale
-        live = .live(origin: origin, pointer: pointer, target: target, warning: warning, precise: precise,
-                     flip: flip, scale: scale, screen: display?.frame)
+        let next = HandOverlayFrame.live(origin: origin, pointer: pointer, target: target, warning: warning,
+                                         precise: precise, flip: flip, scale: scale, screen: display?.frame,
+                                         following: following)
+        let now = CACurrentMediaTime()
+        if phase == .live, !reduceMotion, !following, next.outline != nil,
+           case .pointing = live.pose, let from = live.thread?.last {
+            landing = (now, from, next)
+        } else if reduceMotion || landing?.target != next {
+            landing = nil
+        }
+        live = next
+        advanceGrip(at: now)
         guard let cuff = live.thread?.last else { return }
         // A new drag, one resumed while the thread was leaving, or Reduce Motion: no swing to catch up on.
         if phase != .live || reduceMotion { spring = HandOverlaySpring(position: cuff) }
@@ -60,12 +72,20 @@ final class HandOverlay {
         let rest = spring.settle(at: cuff)
         if !rest { live.bend(toward: spring.position) }
         present(live, screens: screens, appearing: appearing)
-        if rest { stopLink() } else { startLink(screens) }
+        if rest && landing == nil { stopLink() } else { startLink(screens) }
+    }
+
+    private func advanceGrip(at now: CFTimeInterval) {
+        guard let landing else { return }
+        let t = CGFloat((now - landing.start) / Tokens.Hand.gripDuration)
+        live = landing.target.approaching(from: landing.from, progress: t, scale: scale)
+        if t >= 1 { self.landing = nil }
     }
 
     /// Release or cancel. Animated: the thread snaps back into the hero (a fade under Reduce Motion); otherwise every
     /// panel is ordered out at once.
     func hide(animated: Bool) {
+        landing = nil
         guard phase != .hidden else { return }
         guard animated else { return finish() }
         guard phase == .live else { return }
@@ -98,12 +118,13 @@ final class HandOverlay {
         case .hidden:
             stopLink()
         case .live:
+            advanceGrip(at: now)
             guard let cuff = live.thread?.last else { return finish() }
             spring.step(toward: cuff, dt: CGFloat(dt))
             let rest = spring.settle(at: cuff)
             live.bend(toward: spring.position)
             present(live, screens: screens, appearing: false)
-            if rest { stopLink() }
+            if rest && landing == nil { stopLink() }
         case .retracting, .fading:
             guard let leaving else { return finish() }
             let t = CGFloat((now - leaving.start) / leaving.duration)
@@ -133,6 +154,7 @@ final class HandOverlay {
 
     private func finish() {
         stopLink()
+        landing = nil
         leaving = nil
         phase = .hidden
         CATransaction.begin()
@@ -307,16 +329,16 @@ struct HandOverlayFrame: Equatable {
         return area
     }
 
-    /// Only the free finger follows the mouse. A selection and its grip move together, including during a Shift drag.
+    /// While moving, follow the pointer even over a known target. Only a resting hand grips its corner.
     @MainActor
     static func live(origin: CGPoint, pointer: CGPoint, target: CGRect?, warning: String? = nil, precise: Bool,
-                     flip: HandOverlayGeometry.Flip, scale: CGFloat, screen: CGRect?) -> HandOverlayFrame {
+                     flip: HandOverlayGeometry.Flip, scale: CGFloat, screen: CGRect?, following: Bool = false) -> HandOverlayFrame {
         var frame = HandOverlayFrame()
         let cuff: CGPoint
-        if let area = target.flatMap(HandOverlayGeometry.usable) {
-            let outline = HandOverlayGeometry.outline(area, precise: precise, screen: screen)
+        let area = target.flatMap(HandOverlayGeometry.usable)
+        frame.outline = area.map { HandOverlayGeometry.outline($0, precise: precise, screen: screen) }
+        if !following, let area, let outline = frame.outline {
             let grip = HandOverlayGrip(on: outline.rect, avoiding: CGPoint(x: area.midX, y: area.midY), screen: screen)
-            frame.outline = outline
             frame.pose = grip.pose
             frame.glove = grip.frame
             cuff = grip.cuff
@@ -332,6 +354,19 @@ struct HandOverlayFrame: Equatable {
             }
         }
         frame.thread = HandOverlayGeometry.thread(from: origin, to: cuff, lag: .zero)
+        return frame
+    }
+
+    /// Move the glove and its thread attachment together. Leave the highlighted pixels unchanged.
+    func approaching(from start: CGPoint, progress: CGFloat, scale: CGFloat) -> Self {
+        guard progress < 1, let glove, let origin = thread?.first, let cuff = thread?.last else { return self }
+        let weight = 1 - HandOverlayGeometry.smooth(progress, 0, 1)
+        let dx = HandOverlayGeometry.snap((start.x - cuff.x) * weight, scale: scale)
+        let dy = HandOverlayGeometry.snap((start.y - cuff.y) * weight, scale: scale)
+        var frame = self
+        frame.glove = glove.offsetBy(dx: dx, dy: dy)
+        let end = CGPoint(x: cuff.x + dx, y: cuff.y + dy)
+        frame.thread = HandOverlayGeometry.thread(from: origin, to: end, lag: .zero)
         return frame
     }
 
