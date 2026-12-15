@@ -2,6 +2,7 @@ import { ReadBudget } from '../src/detail/budget.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HandTasks } from '../src/hand/tasks.ts'
+import { HandReply } from '../src/contract/v1.ts'
 import type { Sdk } from '../src/shared/sdk-types.ts'
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
@@ -16,7 +17,12 @@ const job = {
   context: 'quote',
   images: [png, png],
 }
-function fixture() {
+const tiers = [
+  { id: 'default', label: 'Default' },
+  { id: 'fast', label: 'Fast' },
+  { id: 'ultrafast', label: 'Ultrafast', icon: 'bolt' },
+]
+function fixture(providerTiers?: typeof tiers, modelTiers?: { id: string; label?: string; description?: string }[]) {
   const calls: string[] = []
   let sent: any
   const project = { id: 'inbox', name: 'Входящие' }
@@ -44,7 +50,9 @@ function fixture() {
       },
     },
     providers: {
-      list: async () => [{ id: 'codex', displayName: 'Codex', available: true }],
+      list: async () => [
+        { id: 'codex', displayName: 'Codex', available: true, ...(providerTiers ? { serviceTiers: providerTiers } : {}) },
+      ],
       models: async ({ providerId }: any) => ({
         models:
           providerId === 'codex'
@@ -54,6 +62,7 @@ function fixture() {
                   model: 'gpt-6.2-sol',
                   displayName: 'GPT-6.2-Sol',
                   supportedReasoningEfforts: [{ reasoningEffort: 'high' }],
+                  ...(modelTiers ? { supportedServiceTiers: modelTiers } : {}),
                   defaultReasoningEffort: 'high',
                   isDefault: true,
                 },
@@ -101,12 +110,49 @@ test('one explicit BB task uploads only the selected PNGs in order, even on dupl
   const req = f.sent()
   assert.deepEqual(req.environment, { type: 'project-default' })
   assert.equal(req.reasoningLevel, 'high')
+  assert.ok(!('serviceTier' in req))
   assert.equal(req.providerId, 'codex')
   assert.deepEqual(
     req.input.filter((x: any) => x.type === 'localImage').map((x: any) => x.path),
     ['img/1', 'img/2'],
   )
   assert.equal(req.input[0].text, 'Compare')
+})
+
+test('model speeds narrow provider options, retain standard, and omit unrelated SDK fields', async () => {
+  const f = fixture(tiers, [{ id: 'fast', description: '2x speed' }, { id: 'unlisted' }])
+  const get = async (g: ReturnType<typeof fixture>) =>
+    HandReply.parse(await g.api.handle({ op: 'catalog', projectId: 'inbox' })).models?.[0]?.serviceTiers
+  assert.deepEqual(await get(f), [tiers[0], { id: 'fast', label: 'Fast', description: '2x speed' }])
+  assert.deepEqual(await get(fixture(tiers)), [tiers[0], tiers[1], { id: 'ultrafast', label: 'Ultrafast' }])
+  assert.equal((await get(fixture(tiers, [])))?.length ?? 0, 0)
+  assert.equal((await get(fixture()))?.length ?? 0, 0)
+  assert.deepEqual(f.calls, [])
+})
+
+test('speed travels independently of reasoning to new and queued BB turns, including an explicit reset', async () => {
+  for (const destination of [{}, { threadId: 'thread1' }]) {
+    for (const serviceTier of ['default', 'fast', 'ultrafast']) {
+      const f = fixture(tiers)
+      const request = { ...job, ...destination, serviceTier }
+      assert.equal((await f.api.handle(request)).ok, true)
+      assert.equal(f.calls.at(-1), 'threadId' in destination ? 'send' : 'spawn')
+      assert.equal(f.sent().serviceTier, serviceTier)
+      assert.equal(f.sent().reasoningLevel, 'high')
+      assert.equal((await f.api.handle({ ...request, serviceTier: 'changed' })).code, 'conflict')
+    }
+  }
+})
+
+test('unsupported or newly unavailable speed is rejected before uploading screenshots', async () => {
+  const narrowed = fixture(tiers, [{ id: 'fast' }])
+  const previous = await narrowed.api.handle({ op: 'catalog', projectId: 'inbox' })
+  assert.equal(previous.models?.[0]?.serviceTiers?.[1]?.id, 'fast')
+  narrowed.sdk.providers.models = fixture(tiers, []).sdk.providers.models
+  for (const f of [narrowed, fixture(), fixture(tiers.slice(0, 1), [{ id: 'fast' }])]) {
+    assert.equal((await f.api.handle({ ...job, serviceTier: 'fast' })).code, 'speed')
+    assert.deepEqual(f.calls, [])
+  }
 })
 
 test('a queued reply belongs to its own accepted turn, even if a different turn finishes first', async () => {

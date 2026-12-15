@@ -394,7 +394,6 @@ final class HandController {
         window.contentView = host
         window.onCancel = model.close
         window.onRun = { [weak model] in model?.start() }
-        window.onQuickAction = { [weak model] in model?.apply($0) }
         window.onAddArea = { [weak model] in model?.addArea() }
         panel = window
         window.orderFrontRegardless()

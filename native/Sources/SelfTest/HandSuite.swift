@@ -136,11 +136,18 @@ final class HandSuite: SelfTestSuite {
         let future = #"{"ok":true,"state":"future","projects":[{},{"id":"p","name":"Inbox"}]}"#
         let tolerant = try? JSONDecoder().decode(HandReply.self, from: Data(future.utf8))
         t.check(tolerant?.state == .open && tolerant?.projects?.map(\.id) == ["p"], "unknown states and corrupted rows")
+        let standard = HandSpeed(id: "default", label: "Default", description: nil)
+        let fast = HandSpeed(id: "fast", label: "Fast", description: "2x")
+        let ultra = HandSpeed(id: "ultrafast", label: "Ultrafast", description: nil)
         let sol = HandModel(providerId: "codex", provider: "Codex", id: "gpt-6.2-sol", name: "Sol",
-                               efforts: ["medium", "high"], defaultEffort: "medium", isDefault: true)
+                            efforts: ["medium", "high"], defaultEffort: "medium", isDefault: true,
+                            serviceTiers: [fast, standard, ultra])
+        let astra = HandModel(providerId: "codex", provider: "Codex", id: "gpt-6.3-astra", name: "Astra",
+                              efforts: ["high"], defaultEffort: "high", isDefault: false)
         let opus = HandModel(providerId: "claude-code", provider: "Claude", id: "claude-opus-5-5", name: "Opus",
-                             efforts: ["high", "max"], defaultEffort: "high", isDefault: false)
-        let catalog = HandReply(ok: true, threads: [], models: [opus, sol])
+                             efforts: ["high", "max"], defaultEffort: "high", isDefault: false,
+                             serviceTiers: [standard, fast])
+        let catalog = HandReply(ok: true, threads: [thread], models: [opus, sol, astra])
         var sent: [HandRequest] = []
         let card = HandSession(window: win, point: point, screen: g.screen, access: HandAccess(primaryHeight: 900),
                                hit: HandHit(), lang: .ru) { payload in
@@ -154,29 +161,45 @@ final class HandSuite: SelfTestSuite {
         t.check(card.route.ready && !card.canStart, "no implicit task")
         t.begin("hand.composer")
         card.instruction = "В четверг в 16:00"
-        card.apply(.reply)
-        t.equal(card.instruction, card.t("replyTask") + "\nВ четверг в 16:00", "shortcut preserves the user's draft")
-        card.apply(.translate)
-        t.equal(card.instruction, card.t("translateTask") + "\nВ четверг в 16:00", "switch just the template")
-        card.apply(.translate)
-        t.equal(card.instruction, "В четверг в 16:00", "toggle returns to the original draft")
-        card.apply(.fill)
-        card.instruction = "Исправленная просьба"
-        card.apply(.explain)
-        t.check(card.instruction.hasSuffix("Исправленная просьба"), "never overwrite an edited template")
-        card.instruction = ""
-        card.instruction = card.t("explainTask") + "\nЕщё строка"
-        let typed = card.instruction
-        card.apply(.translate)
-        t.equal(card.instruction, card.t("translateTask") + "\n" + typed, "retyped text has no template ownership")
-        card.picker = .thread
         let preserved = card.instruction
-        card.apply(.reply)
+        t.equal(card.route.speed?.id, "default", "start at standard speed even when Fast is first")
+        let options = HandOptions(model: card)
+        let chooser = HandMenuHost()
+        let menu = chooser.build(options.speedItems())
+        t.equal(menu.items.filter(\.isEnabled).map(\.title), ["Обычная", "Fast", "Ultrafast"],
+                "native speed menu lists only the selected model's tiers, standard first")
+        t.check(menu.items.first?.state == .on && menu.items.last?.title == card.t("speedHelp"),
+                "show the selected tier and usage warning")
+        if let item = menu.item(withTitle: "Ultrafast") { menu.performActionForItem(at: menu.index(of: item)) }
+        card.route.chooseEffort("high")
+        let selected = chooser.build(options.speedItems()).items.filter { $0.state == .on }
+        t.check(card.route.speed?.id == "ultrafast" && card.route.effort == "high" && selected.map(\.title) == ["Ultrafast"],
+                "select the native menu item independently of effort")
+        card.picker = .thread
         card.start()
         t.check(!card.canStart && !card.canAdd && card.instruction == preserved && sent.isEmpty,
-                "no submit, template or capture during search")
+                "no submit or capture during search")
         card.picker = nil
-        t.check(card.canStart && card.canAdd && sent.isEmpty, "returning to a draft has no side effects")
+        t.check(card.canStart && card.canAdd && card.route.speed?.id == "ultrafast" && sent.isEmpty,
+                "returning from search preserves draft and settings")
+        card.route.chooseModel(astra.key)
+        card.route.chooseSpeed("fast")
+        t.check(card.route.speeds.isEmpty && card.route.speed == nil && card.canStart, "catalog without speed controls")
+        card.route.chooseModel(opus.key)
+        card.route.chooseSpeed("ultrafast")
+        t.equal(card.route.speed?.id, "default", "model change resets the tier and rejects unavailable choices")
+        card.route.chooseSpeed("fast")
+        card.route.suggest(override: true)
+        t.check(card.route.modelKey == sol.key && card.route.speed?.id == "default", "restore defaults resets speed")
+        card.route.chooseSpeed("fast")
+        card.route.chooseThread(thread.id)
+        t.check(card.route.speed == nil && !card.canStart, "clear speed while loading a thread")
+        for _ in 0..<50 where card.route.loading { await Task.yield() }
+        t.check(card.route.speed?.id == "default" && card.canStart, "new destination resets acceleration")
+        card.route.chooseSpeed("ultrafast")
+        card.route.chooseThread(nil)
+        for _ in 0..<50 where card.route.loading { await Task.yield() }
+        t.check(card.route.speed?.id == "default" && card.instruction == preserved, "new task keeps only the draft")
         let compact = HandLayout.card(near: point, avoiding: crop, visible: visible)
         let large = HandLayout.card(near: point, avoiding: crop, visible: visible, expanded: true)
         t.check(compact.height < 360 && large.height == 510 && visible.contains(large), "compact prompt and full markup canvas")
@@ -200,6 +223,7 @@ final class HandSuite: SelfTestSuite {
         t.equal(card.route.model?.id, sol.id, "Sol stays selected for multiple frames")
         card.route.chooseModel(opus.key)
         card.route.chooseEffort("high")
+        card.route.chooseSpeed("fast")
         card.instruction = "Compare"
         t.check(card.route.modelKey == opus.key && card.route.effort == "high", "manual choice persists")
         card.allowed = { false }
@@ -210,14 +234,43 @@ final class HandSuite: SelfTestSuite {
         card.start()
         for _ in 0..<200 where card.phase == .sending { try? await Task.sleep(for: .milliseconds(10)) }
         t.check(sent.count == 1 && sent.first?.images?.count == 2 && sent.first?.context == "", "one job with two images")
+        t.check(sent.first?.serviceTier == "fast" && sent.first?.effort == "high" && sent.first?.instruction == "Compare",
+                "send the chosen tier and effort with only the typed instruction")
         t.check(sent.first?.images?.first == data.base64EncodedString(), "only flattened data reaches BB")
         t.check(card.frames.isEmpty && card.instruction.isEmpty && card.phase == .tracking, "clear draft after BB receipt")
         card.cancel()
+        await checkUnavailableSpeed(t, window: win, screen: g.screen, catalog: catalog, frame: automatic)
         let locked = HandSession(window: win, point: point, screen: g.screen, access: HandAccess(primaryHeight: 900),
                                  hit: HandHit(blocked: true, editable: true), lang: .ru)
         locked.instruction = "Переведи"
         locked.append(original)
         t.check(locked.context.isEmpty && !locked.editable && locked.frames.isEmpty && !locked.canStart, "secure controls")
+    }
+
+    private class func checkUnavailableSpeed(_ t: SelfTest.Run, window: HandWindow, screen: ScreenInfo,
+                                             catalog: HandReply, frame: HandFrame) async {
+        var attempts = 0
+        let card = HandSession(window: window, point: .zero, screen: screen, access: HandAccess(primaryHeight: 900),
+                               hit: HandHit(), lang: .ru) { payload in
+            if payload.op == .projects { return HandReply(ok: true, projects: [HandProject(id: "p", name: "Inbox")]) }
+            if payload.op == .catalog { return catalog }
+            attempts += 1
+            return HandReply(ok: false, code: "speed")
+        }
+        defer { card.cancel() }
+        card.route.reload()
+        for _ in 0..<50 where card.route.loading { await Task.yield() }
+        card.append(frame)
+        card.instruction = "Сравни"
+        card.route.chooseSpeed("fast")
+        card.start()
+        for _ in 0..<200 where card.phase == .sending || card.route.loading {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        t.check(attempts == 1 && card.canStart && card.notice == card.t("speedUnavailable"),
+                "speed rejection is visible and never auto-retries")
+        t.check(card.frames.first?.id == frame.id && card.instruction == "Сравни" && card.route.speed?.id == "default",
+                "recover settings without losing the screenshot or prompt")
     }
 
     private class func checkTracking(_ t: SelfTest.Run, window: HandWindow, screen: ScreenInfo) {
@@ -357,24 +410,23 @@ final class HandSuite: SelfTestSuite {
         t.equal(result?.midX, panel.frame.midX + 12, "selection is returned in screen coordinates")
         t.check(panel.styleMask.contains(.nonactivatingPanel) && !panel.canBecomeMain, "keep the target app active")
 
-        var templates: [HandQuickAction] = []
         var added = 0, started = 0
-        panel.onQuickAction = { templates.append($0) }
         panel.onAddArea = { added += 1 }
         panel.onRun = { started += 1 }
-        func command(_ code: UInt16, _ flags: NSEvent.ModifierFlags = .command, repeated: Bool = false) {
+        @discardableResult func command(_ code: UInt16, _ flags: NSEvent.ModifierFlags = .command, repeated: Bool = false) -> Bool {
             if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
                                            windowNumber: panel.windowNumber, context: nil, characters: "ф",
                                            charactersIgnoringModifiers: "ф", isARepeat: repeated, keyCode: code) {
-                _ = panel.performKeyEquivalent(with: event)
+                return panel.performKeyEquivalent(with: event)
             }
+            return false
         }
-        for code in KeyRouter.Code.digits.prefix(4) { command(code) }
-        command(KeyRouter.Code.digits[0], repeated: true)
+        for code in KeyRouter.Code.digits.prefix(4) {
+            t.check(!command(code), "Command digits no longer insert templates")
+        }
         command(UInt16(kVK_ANSI_A), [.command, .shift])
         command(UInt16(kVK_ANSI_A), [.command, .shift], repeated: true)
-        t.equal(templates, [.reply, .explain, .translate, .fill], "physical shortcuts match chip order, ignoring repeats")
-        t.check(added == 1 && started == 0, "quick actions and adding an area never send")
+        t.check(added == 1 && started == 0, "adding an area never sends")
         command(KeyRouter.Code.ret)
         command(KeyRouter.Code.ret, repeated: true)
         t.equal(started, 1, "Command Return handles only the original press")

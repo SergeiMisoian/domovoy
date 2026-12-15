@@ -14,6 +14,7 @@
     "providerId": "codex",
     "model": "visual",
     "effort": "high",
+    "serviceTier": "fast",
     "instruction": "Compare",
     "context": "",
     "images": [

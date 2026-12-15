@@ -197,6 +197,11 @@
               "type": "string",
               "maxLength": 64
             },
+            "serviceTier": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
             "instruction": {
               "type": "string",
               "minLength": 1,
@@ -364,6 +369,30 @@
               },
               "isDefault": {
                 "type": "boolean"
+              },
+              "serviceTiers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [

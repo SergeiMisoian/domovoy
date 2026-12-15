@@ -28,7 +28,18 @@
           "high"
         ],
         "defaultEffort": "high",
-        "isDefault": true
+        "isDefault": true,
+        "serviceTiers": [
+          {
+            "id": "default",
+            "label": "Default"
+          },
+          {
+            "id": "fast",
+            "label": "Fast",
+            "description": "2x speed"
+          }
+        ]
       }
     ],
     "preferredModel": "visual",

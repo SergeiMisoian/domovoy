@@ -720,6 +720,7 @@ export const HandRequest = z.discriminatedUnion('op', [
     providerId: key,
     model: key,
     effort: z.string().max(64),
+    serviceTier: key.optional(),
     instruction: z.string().trim().min(1).max(8000),
     context: z.string().max(32000),
     images: z.array(z.string().min(64).max(MAX_HAND_BYTES)).max(6),
@@ -740,6 +741,7 @@ export const HandReply = z.strictObject({
   models: z.array(z.strictObject({
     id: key, name: z.string(), provider: z.string(), providerId: key, efforts: z.array(z.string()),
     defaultEffort: z.string(), isDefault: z.boolean(),
+    serviceTiers: z.array(z.strictObject({ id: key, label: z.string(), description: z.string().optional() })).optional(),
   })).optional(),
   preferredModel: z.string().optional(),
   preferredProvider: z.string().optional(),

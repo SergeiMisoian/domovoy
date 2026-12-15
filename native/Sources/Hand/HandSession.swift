@@ -3,19 +3,6 @@ import Observation
 
 enum HandDestination { case project, thread }
 
-enum HandQuickAction: String, CaseIterable {
-    case reply, explain, translate, fill
-
-    var symbol: String {
-        switch self {
-        case .reply: "arrowshape.turn.up.left"
-        case .explain: "lightbulb"
-        case .translate: "character.bubble"
-        case .fill: "square.and.pencil"
-        }
-    }
-}
-
 /// Preserve how the pending crop was chosen across the Screen Recording prompt and a possible retry.
 struct HandRegion {
     let area: CGRect
@@ -50,16 +37,8 @@ final class HandSession {
     private(set) var recognized = ""
     var editing: UUID?
     var picker: HandDestination?
-    private(set) var activeAction: HandQuickAction?
     var context: String
-    var instruction = "" {
-        didSet {
-            // Losing the inserted first line also gives up ownership if the user types it again later.
-            guard let activeAction else { return }
-            let prefix = t(activeAction.rawValue + "Task")
-            if instruction != prefix && !instruction.hasPrefix(prefix + "\n") { self.activeAction = nil }
-        }
-    }
+    var instruction = ""
     var answer = ""
     var notice: String?
     var trusted = AXIsProcessTrusted()
@@ -99,17 +78,6 @@ final class HandSession {
     }
     var composing: Bool { !blocked && phase == .ready && editing == nil && picker == nil }
     var canAdd: Bool { composing && frames.count < HandRequest.maxImages }
-
-    // A shortcut owns only its unchanged first line. Never infer a template from text the user typed.
-    func apply(_ action: HandQuickAction) {
-        guard composing else { return }
-        let previous = activeAction
-        var tail = instruction
-        if previous != nil { tail = String(tail.drop(while: { $0 != "\n" }).dropFirst()) }
-        activeAction = previous == action ? nil : action
-        let prompt = activeAction.map { t($0.rawValue + "Task") } ?? ""
-        instruction = [prompt, tail].filter { !$0.isEmpty }.joined(separator: "\n")
-    }
 
     func addArea() {
         guard canAdd else { return }
@@ -243,6 +211,7 @@ final class HandSession {
         let id = UUID().uuidString
         var request = HandRequest(op: .start, id: id, projectId: project.id, threadId: route.threadId,
                                   providerId: model.providerId, model: model.id, effort: route.effort,
+                                  serviceTier: route.speed?.id,
                                   instruction: instruction, context: frames.isEmpty ? context : "")
         label = project.name + " · " + model.name
         phase = .sending
@@ -274,8 +243,8 @@ final class HandSession {
                     notice = t("uncertain")
                 } else {
                     phase = .ready
-                    notice = t("failed")
-                    if ["destination", "model"].contains(reply?.code) { route.reload() }
+                    notice = t(reply?.code == "speed" ? "speedUnavailable" : "failed")
+                    if ["destination", "model", "speed"].contains(reply?.code) { route.reload() }
                 }
                 return
             }
@@ -347,7 +316,6 @@ final class HandSession {
         route.clear()
         context = ""
         instruction = ""
-        activeAction = nil
         picker = nil
         frames = []
         editing = nil

@@ -1,4 +1,4 @@
-import type { Sdk, ThreadResponse } from '../shared/sdk-types.ts'
+import type { ProviderRow, Sdk, ThreadResponse } from '../shared/sdk-types.ts'
 
 // Both providers expose image inputs in the installed BB. Keep their catalogs live and scoped to the target.
 const choices = [
@@ -37,6 +37,22 @@ export async function threads(sdk: Sdk, projectId: string) {
   return rows
 }
 
+type ProviderModel = Awaited<ReturnType<Sdk['providers']['models']>>['models'][number]
+
+// BB lists the standard tier on the provider. A model may narrow the accelerators,
+// and an absent restriction (e.g. Opus) differs from an explicitly empty list.
+function speeds(provider: ProviderRow, model: ProviderModel) {
+  const tiers = provider.serviceTiers ?? []
+  const allowed = model.supportedServiceTiers
+  const options = tiers.flatMap((tier) => {
+    const detail = allowed?.find((t) => t.id === tier.id)
+    if (tier.id !== 'default' && allowed && !detail) return []
+    const description = detail?.description ?? tier.description
+    return [{ id: tier.id, label: detail?.label ?? tier.label, ...(description ? { description } : {}) }]
+  })
+  return options.length > 1 && options.some((t) => t.id === 'default') ? options : []
+}
+
 export async function models(sdk: Sdk, projectId: string, thread?: ThreadResponse) {
   const scope = thread?.environmentId ? { environmentId: thread.environmentId } : { projectId }
   const providers = (
@@ -54,6 +70,7 @@ export async function models(sdk: Sdk, projectId: string, thread?: ThreadRespons
             id: m.model || m.id,
             name: m.displayName,
             efforts,
+            serviceTiers: speeds(p, m),
             defaultEffort: efforts.includes(m.defaultReasoningEffort) ? m.defaultReasoningEffort : (efforts[0] ?? ''),
             isDefault: m.isDefault,
           }

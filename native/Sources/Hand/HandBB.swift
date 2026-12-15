@@ -32,6 +32,7 @@ struct HandRequest: Codable, Sendable {
     var providerId: String?
     var model: String?
     var effort: String?
+    var serviceTier: String?
     var instruction: String?
     var context: String?
     var images: [String]?
@@ -49,6 +50,13 @@ struct HandThread: Codable, Identifiable, Sendable {
     let busy: Bool
 }
 
+struct HandSpeed: Codable, Identifiable, Sendable {
+    static let standardID = "default"
+    let id: String
+    let label: String
+    let description: String?
+}
+
 struct HandModel: Codable, Sendable {
     let providerId: String
     let provider: String
@@ -57,6 +65,7 @@ struct HandModel: Codable, Sendable {
     let efforts: [String]
     let defaultEffort: String
     let isDefault: Bool
+    var serviceTiers: [HandSpeed]?
 
     var key: String { providerId + "/" + id }
 }
@@ -115,10 +124,7 @@ enum HandSuggestions {
     }
 
     /// Server orders compatible choices Sol → Astra → Opus. Only offer models BB actually returned.
-    static func choose(_ catalog: HandReply) -> (HandModel, String)? {
-        guard let models = catalog.models, let model = models.first(where: \.isDefault) ?? models.first else {
-            return nil
-        }
-        return (model, model.defaultEffort)
+    static func choose(_ catalog: HandReply) -> HandModel? {
+        catalog.models?.first(where: \.isDefault) ?? catalog.models?.first
     }
 }

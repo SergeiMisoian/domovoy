@@ -10,6 +10,7 @@ final class HandRouting {
     private(set) var threadId: String?
     private(set) var modelKey = ""
     private(set) var effort = ""
+    private var speedId = HandSpeed.standardID
     private(set) var loading = false
     private(set) var manual = false
     private(set) var failed = false
@@ -20,6 +21,13 @@ final class HandRouting {
 
     var models: [HandModel] { catalog?.models ?? [] }
     var model: HandModel? { models.first { $0.key == modelKey } }
+    /// Show a selector only when BB offers a way back to standard speed.
+    var speeds: [HandSpeed] {
+        guard let tiers = model?.serviceTiers, tiers.count > 1,
+              let standard = tiers.first(where: { $0.id == HandSpeed.standardID }) else { return [] }
+        return [standard] + tiers.filter { $0.id != standard.id }
+    }
+    var speed: HandSpeed? { speeds.first { $0.id == speedId } }
     var project: HandProject? { projects.first { $0.id == projectId } }
     var thread: HandThread? { threads.first { $0.id == threadId } }
     var ready: Bool {
@@ -30,22 +38,31 @@ final class HandRouting {
     func suggest(override: Bool = false) {
         guard override || !manual, let catalog,
               let choice = HandSuggestions.choose(catalog) else { return }
-        manual = false
-        modelKey = choice.0.key
-        effort = choice.1
+        select(choice, manual: false)
     }
 
     func chooseModel(_ key: String) {
         guard let chosen = models.first(where: { $0.key == key }) else { return }
-        manual = true
-        modelKey = key
-        effort = chosen.defaultEffort
+        select(chosen, manual: true)
+    }
+
+    private func select(_ model: HandModel, manual: Bool) {
+        self.manual = manual
+        modelKey = model.key
+        effort = model.defaultEffort
+        speedId = HandSpeed.standardID
     }
 
     func chooseEffort(_ value: String) {
         guard model?.efforts.contains(value) == true else { return }
         manual = true
         effort = value
+    }
+
+    func chooseSpeed(_ id: String) {
+        guard speeds.contains(where: { $0.id == id }) else { return }
+        manual = true
+        speedId = id
     }
 
     func chooseProject(_ id: String) {

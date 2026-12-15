@@ -986,14 +986,16 @@ export const FIXTURES: FixtureEntry[] = [
     ] } },
   { name: 'hand-requests', schema: 'HandRequest', many: true, note: 'explicit image submission and metadata', value: [
     { op: 'projects' }, { op: 'catalog', projectId: 'inbox', threadId: 'thread1' },
-    { op: 'start', id: handID, projectId: 'inbox', providerId: 'codex', model: 'visual', effort: 'high',
+    { op: 'start', id: handID, projectId: 'inbox', providerId: 'codex', model: 'visual', effort: 'high', serviceTier: 'fast',
       instruction: 'Compare', context: '', images: ['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='] },
     { op: 'result', id: handID },
   ] },
   { name: 'hand-replies', schema: 'HandReply', many: true, note: 'catalog, accepted, ready, denied', value: [
     { ok: true, projects: [{ id: 'inbox', name: 'Входящие' }] },
     { ok: true, threads: [{ id: 'thread1', title: 'Draft', providerId: 'codex', busy: true }],
-      models: [{id: 'visual', provider: 'Codex', providerId: 'codex', name: 'Visual', efforts: ['high'], defaultEffort: 'high', isDefault: true}],
+      models: [{ id: 'visual', provider: 'Codex', providerId: 'codex', name: 'Visual', efforts: ['high'],
+        defaultEffort: 'high', isDefault: true,
+        serviceTiers: [{ id: 'default', label: 'Default' }, { id: 'fast', label: 'Fast', description: '2x speed' }] }],
       preferredModel: 'visual', preferredProvider: 'codex', preferredEffort: 'high' },
     { ok: true, threadId: 'thread1', state: 'queued' }, { ok: true, threadId: 'thread1', state: 'ready', text: 'Draft' },
     { ok: false, code: 'disabled' },

@@ -159,7 +159,7 @@ export class HandTasks {
   }
 
   private async dispatch(job: Start): Promise<Reply | HandReceipt> {
-    const { projectId, threadId, providerId, model, effort, id } = job
+    const { projectId, threadId, providerId, model, effort, serviceTier, id } = job
     let submitted = false
     try {
       const files = job.images.map(image)
@@ -174,6 +174,7 @@ export class HandTasks {
       const available = await models(this.sdk, projectId, target)
       const choice = available.find((m) => m.providerId === providerId && m.id === model)
       if (!choice || (choice.efforts.length ? !choice.efforts.includes(effort) : effort !== '')) return error('model')
+      if (serviceTier && !choice.serviceTiers.some((tier) => tier.id === serviceTier)) return error('speed')
       const input = inputs(job)
       for (const [index, file] of files.entries()) {
         if (!this.allowed()) return error('disabled')
@@ -198,7 +199,12 @@ export class HandTasks {
           return error('destination')
       }
       if (!this.allowed()) return error('disabled')
-      const execution = { model, ...(effort ? { reasoningLevel: effort } : {}), input }
+      const execution = {
+        model,
+        ...(effort ? { reasoningLevel: effort } : {}),
+        ...(serviceTier ? { serviceTier } : {}),
+        input,
+      }
       submitted = true
       if (threadId) {
         const sent = await this.sdk.threads.send({ threadId, mode: 'queue-if-active', ...execution })
