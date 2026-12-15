@@ -8,8 +8,17 @@ extension Tokens {
         static let mint = RGBA(hex: 0x87FFD9)
         static let background = RGBA(hex: 0x0E1116)
         static let silver = RGBA(hex: 0xF4F8FF)
-        static let glow = RGBA(hex: 0xC8DCFF)
-        static let windowDash: [NSNumber] = [7, 5]
+        // The drag is visible over arbitrary app colours. A light edge and a graphite edge share one path.
+        static let graphite = RGBA(hex: 0x343434, alpha: 0.77)
+        static let paper = RGBA(hex: 0xCACACA, alpha: 0.80)
+        static let thread = RGBA(hex: 0x858585)
+        static let threadWidth: CGFloat = 1.5
+        static let selectionWidth: CGFloat = 2
+        static let selectionCore: CGFloat = 1
+        static let selectionRadius: CGFloat = 3
+        static let appearDuration = 0.12
+        static let windowDash: [NSNumber] = [6, 4]
+        static let gripPixel: CGFloat = 2
         static let caption = RGBA.white(0.80)
         static let input = RGBA.white(0.065)
         static let chip = RGBA.white(0.09)

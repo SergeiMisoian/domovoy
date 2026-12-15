@@ -150,14 +150,9 @@ final class HandController {
             return
         }
 
-        let reduced = presenter.reduceMotion
-        let label = target.map { window in
-            area == nil ? Strings.text("hand.refine", lang: store.lang) + " · " + window.app : window.app
-        }
         if let target, let screen { outline = HandOutline(window: target, screen: screen, hit: marked) }
         else { outline = nil }
-        overlay.update(origin: origin, pointer: point, target: area ?? outline?.area, label: label,
-                       precise: area != nil || marked?.bounds != nil, reduceMotion: reduced)
+        drawSelection(at: point)
         guard anchor == nil, let target, outline != nil, AXIsProcessTrusted() else { return }
         // Avoid sending accessibility messages for every pixel crossed.
         probe = Task { [weak self] in
@@ -165,15 +160,15 @@ final class HandController {
             let hit = await access.inspect(point, window: target)
             guard !Task.isCancelled, let self, self.tracking, self.allowed else { return }
             self.outline?.hit = hit
-            if hit.blocked {
-                self.overlay.update(origin: self.origin, pointer: point, target: target.frame,
-                                    label: "⊘ " + Strings.text("hand.protected", lang: self.store.lang),
-                                    precise: false, reduceMotion: reduced)
-                return
-            }
-            self.overlay.update(origin: self.origin, pointer: point, target: self.outline?.area,
-                                label: hit.bounds == nil ? label : target.app, precise: hit.bounds != nil, reduceMotion: reduced)
+            self.drawSelection(at: point)
         }
+    }
+
+    private func drawSelection(at point: CGPoint) {
+        let blocked = outline?.hit?.blocked == true
+        overlay.update(origin: origin, pointer: point, target: blocked ? nil : (area ?? outline?.area),
+                       warning: blocked ? "⊘ " + Strings.text("hand.protected", lang: store.lang) : nil,
+                       precise: area != nil || outline?.hit?.bounds != nil, reduceMotion: presenter.reduceMotion)
     }
 
     private func endDrag(animated: Bool) {
@@ -202,7 +197,7 @@ final class HandController {
             let box = region ?? HandOutline(window: target, screen: screen, hit: hit).area
             // A quick release can beat the debounced probe. Confirm the final, narrower outline before capture.
             if region == nil, marked?.bounds == nil, hit.bounds != nil, !hit.blocked {
-                self.overlay.update(origin: self.origin, pointer: point, target: box, label: target.app,
+                self.overlay.update(origin: self.origin, pointer: point, target: box,
                                     precise: true, reduceMotion: self.presenter.reduceMotion)
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                 self.overlay.hide(animated: true)
