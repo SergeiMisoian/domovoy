@@ -1,6 +1,6 @@
 ---
 name: domovoy
-description: Inspect and control «Домовой» (Domovoy), the bb notch companion, with `bb domovoy`. Use when the notch shows nothing, wrong or stale threads; when its native helper is down, crashing or failed to build; to read which agent requests are waiting for the user; to set Тишина (quiet) or Режим показа (presenting); or to play a demo scenario for visual QA.
+description: Inspect and control «Домовой» (Domovoy), the bb notch companion, with `bb domovoy`. Use for first installation and display fit on a new Mac, stale or missing threads, helper failures, pending requests, quiet or presenting mode, and demo scenarios.
 ---
 
 # «Домовой» (Domovoy) — notch companion
@@ -8,6 +8,14 @@ description: Inspect and control «Домовой» (Domovoy), the bb notch comp
 The plugin keeps a live model of bb threads (families, requests, ears) and serves it on contract `domovoy.v1` to a
 native macOS helper, `Domovoy.app`, that draws in the notch. `bb domovoy` reads that state and controls the helper.
 Every command answers within 2 s; nothing here waits for a build.
+
+## First installation or a different Mac
+
+Follow `docs/INSTALL.md` in the Domovoy source folder. For an existing installation, find its `rootDir` via
+`bb plugin list --json`. Run `npm run check:mac` there on the Mac hosting BB, then
+`npm run check:mac -- --verify` after the helper connects. AppKit measures the active display. Keep the automatic
+layout and report the actual mode, scale and camera reservation. Ask the owner to check the physical fit.
+Neither measurement needs a screenshot. Only install when the user has requested installation.
 
 ## Commands
 

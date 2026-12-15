@@ -23,6 +23,7 @@
   },
   "bbMarketplace": {},
   "scripts": {
+    "check:mac": "node --experimental-strip-types --no-warnings scripts/check-mac.ts",
     "build": "bb plugin build",
     "typecheck": "tsc --noEmit -p .",
     "test": "node --experimental-strip-types --no-warnings --test --test-reporter=spec 'test/**/*.test.ts'",

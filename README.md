@@ -1,8 +1,22 @@
-# bb-plugin-domovoy — «Домовой» (Domovoy)
+# Домовой · плагин для BB на macOS
 
-Setup → Домовой. [Утверждённые размеры и замеры](docs/GEOMETRY.md) · [Герой, полосы и демо](docs/PIXEL.md) · [Рука Домового, задачи BB и переписка](docs/HAND.md) · [Архив отдельного BB Island](docs/ISLAND-ARCHIVE.md).
+Домовой показывает работу агентов, вопросы и готовые ответы у камеры MacBook. Наведи указатель на героя, чтобы посмотреть треды, или потяни его к нужному месту на экране, чтобы поставить задачу в BB. На дисплее без выреза появится компактная капсула.
+
+## Первая установка с агентом
+
+На Mac с Apple Silicon и macOS 14 или новее открой BB и отправь агенту этот текст. Ему нужен доступ к репозиторию.
+
+> Установи Домового из https://github.com/SergeiMisoian/domovoy на этот Mac по инструкции docs/INSTALL.md. Сначала проверь компьютер и измерь все дисплеи через AppKit. Подбери режим для моего экрана, запусти плагин и сверь его геометрию с замером. Покажи, что получилось, и помоги проверить посадку у камеры.
+
+**[Инструкция для первой установки](docs/INSTALL.md)** · [Как рассчитывается геометрия](docs/GEOMETRY.md) · [Персонажи, сигналы и демо](docs/PIXEL.md) · [Снимки экрана, задачи и переписка](docs/HAND.md)
+
+Установка с агентом начинается с локального замера. При запуске Домовой сам читает параметры дисплея и пересчитывает положение при смене масштаба или монитора. Значения из примеров сохранять в настройках не нужно.
+
+## Управление
 
 Правый клик по островку или «⋯» в панели → **Персонаж** → **Марио** или **Веном**. [Как меняются сигналы](docs/PIXEL.md) и [как выбрать область](docs/HAND.md).
+
+## Architecture
 
 A native macOS notch companion for bb. The plugin server (TypeScript, this package) keeps a live model of your bb
 threads — families, requests, ears — and serves it on contract `domovoy.v1` to a native helper app (Swift,
@@ -111,6 +125,6 @@ helper service launches it.
 
 ## Install
 
-The local Setup → Домовой project uses the path plugin at `/Users/work/.bb/folder-hubs/Setup/Domovoy`.
-Check the source via `bb plugin list --json` and the connection via `bb domovoy status --json`.
-Building and testing the project do not switch the active plugin.
+Follow the [first-install guide](docs/INSTALL.md). Run `npm run check:mac` on the Mac running BB, then
+`npm run check:mac -- --verify` once the helper connects. Both checks are read-only.
+For the older, separate plugin see the [BB Island archive](docs/ISLAND-ARCHIVE.md).
