@@ -22,11 +22,14 @@ export function displayProfile(screens: Display[]) {
   for (const screen of screens) {
     const { builtIn, safeTop, leftEnd, rightStart } = screen
     if (!builtIn || safeTop <= 0 || leftEnd == null || rightStart == null || rightStart - leftEnd <= 40) continue
-    const notch = { w: rightStart - leftEnd, h: safeTop }
-    const lineHeight = Math.min(1, Math.max(0, screen.visibleTop - safeTop))
-    return { screen, mode: 'notch', notch, lineHeight }
+    // Mirror StageGeometry.init and compactBottom. Only physical space can host the strip.
+    const measuredNotch = { w: rightStart - leftEnd, h: safeTop }
+    const notch = { w: Math.min(measuredNotch.w, screen.w * 0.45), h: Math.min(64, Math.max(18, safeTop)) }
+    const menuBar = screen.visibleTop || Math.max(notch.h + 1, 24)
+    const lineHeight = Math.min(1, Math.max(0, screen.visibleTop - notch.h))
+    return { screen, mode: 'notch', measuredNotch, notch, menuBar, lineHeight }
   }
-  return { screen: primary, mode: 'capsule', notch: null, lineHeight: null }
+  return { screen: primary, mode: 'capsule', measuredNotch: null, notch: null, menuBar: primary.visibleTop || 24, lineHeight: null }
 }
 
 export type Report = Pick<Geometry, 'mode' | 'screen' | 'notch' | 'menuBar'>
@@ -42,12 +45,15 @@ export function verifyDisplay(profile: ReturnType<typeof displayProfile>, { help
     throw new Error('Нет подтверждённого подключения Домового. Проверь bb domovoy doctor и дождись завершения сборки.')
   }
   const actual = hello.geometry
-  const { screen, mode, notch } = profile
-  // A hidden menu has zero measured inset. The helper then reports a layout fallback.
-  if (actual.mode !== mode || actual.screen.w !== screen.w || actual.screen.h !== screen.h ||
-      actual.screen.scale !== screen.scale || actual.notch?.w !== notch?.w || actual.notch?.h !== notch?.h ||
-      (screen.visibleTop > 0 && actual.menuBar !== screen.visibleTop)) {
-    throw new Error('Замер AppKit расходится с данными при подключении. См. docs/INSTALL.md.')
+  const { screen, mode, notch, menuBar } = profile
+  const differences: string[] = []
+  if (actual.mode !== mode) differences.push('mode')
+  if (actual.screen?.w !== screen.w || actual.screen?.h !== screen.h) differences.push('screen')
+  if (actual.screen?.scale !== screen.scale) differences.push('scale')
+  if (notch ? actual.notch?.w !== notch.w || actual.notch?.h !== notch.h : actual.notch !== null) differences.push('notch')
+  if (actual.menuBar !== menuBar) differences.push('menuBar')
+  if (differences.length) {
+    throw new Error(`Данные при подключении расходятся с расчётом по AppKit (${differences.join(', ')}). См. docs/INSTALL.md.`)
   }
 }
 
@@ -69,14 +75,14 @@ function checkMac(args: string[]) {
   const bb = read('bb', '--version')
   const screens: Display[] = JSON.parse(read('xcrun', 'swift', fileURLToPath(new URL('./displays.swift', import.meta.url))))
   const profile = displayProfile(screens)
+  const { screen, ...layout } = profile
   console.log(JSON.stringify({
     model: read('sysctl', '-n', 'hw.model'), chip: read('sysctl', '-n', 'machdep.cpu.brand_string'),
-    macOS, bb, swift: swift.split('\n')[0], screens, selected: screens.indexOf(profile.screen),
-    mode: profile.mode, notch: profile.notch, lineHeight: profile.lineHeight,
+    macOS, bb, swift: swift.split('\n')[0], screens, selected: screens.indexOf(screen), ...layout,
   }, null, 2))
   if (args[0] === '--verify') {
     verifyDisplay(profile, JSON.parse(read('bb', 'domovoy', 'status', '--json')))
-    console.log('Домовой подключён. Геометрия при подключении совпадает с замером AppKit.')
+    console.log('Домовой подключён. Геометрия при подключении совпадает с расчётом по AppKit.')
   }
 }
 

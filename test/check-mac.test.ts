@@ -37,13 +37,36 @@ it('requires a running helper and a connected, current hello before accepting a 
   assert.throws(() => verifyDisplay(profile, { helper, bridge: { ...bridge, hello: { ...bridge.hello, helper: 'b' } } }))
 })
 
-it('rejects stale scale, notch, menu band or mode and accepts a real capsule and auto-hidden menu', () => {
-  const verify = (screen: Display, report: Report) =>
-    verifyDisplay(displayProfile([screen]), { helper, bridge: { ...bridge, hello: { ...bridge.hello, geometry: report } } })
+function verify(screen: Display, report: Report) {
+  verifyDisplay(displayProfile([screen]), { helper, bridge: { ...bridge, hello: { ...bridge.hello, geometry: report } } })
+}
+
+it('rejects stale dimensions, scale, notch, menu band or mode and accepts a real capsule', () => {
   for (const screen of [
     { ...laptop, scale: 1 }, { ...laptop, w: 1728 }, { ...laptop, leftEnd: 670 },
     { ...laptop, safeTop: 30 }, { ...laptop, visibleTop: 34 }, { ...laptop, builtIn: false },
   ]) assert.throws(() => verify(screen, geometry), /AppKit/)
-  verify({ ...laptop, visibleTop: 0 }, geometry)
   verify(external, { mode: 'capsule', screen: { w: 1920, h: 1080, scale: 1 }, notch: null, menuBar: 25 })
+})
+
+it('checks the reported layout fallback when the menu bar is hidden, without inventing room for a line', () => {
+  const hiddenExternal = { ...external, visibleTop: 0 }
+  const hiddenLaptop = { ...laptop, visibleTop: 0 }
+  const capsule = { mode: 'capsule' as const, screen: { w: 1920, h: 1080, scale: 1 }, notch: null, menuBar: 24 }
+  verify(hiddenExternal, capsule)
+  verify(hiddenLaptop, geometry)
+  assert.throws(() => verify(hiddenExternal, { ...capsule, menuBar: 25 }), /menuBar/)
+  assert.throws(() => verify(hiddenLaptop, { ...geometry, menuBar: 0 }), /menuBar/)
+  assert.throws(() => verify(hiddenLaptop, { ...geometry, menuBar: 120 }), /menuBar/)
+})
+
+it('keeps raw camera measurements separate from the limits checked in ShellGeometrySuite', () => {
+  const narrow = { ...laptop, w: 300, h: 400, leftEnd: 50, rightStart: 250, safeTop: 80, visibleTop: 30 }
+  const profile = displayProfile([narrow])
+  assert.deepEqual(profile.measuredNotch, { w: 200, h: 80 })
+  assert.deepEqual(profile.notch, { w: 135, h: 64 })
+  assert.equal(profile.lineHeight, 0)
+  const low = displayProfile([{ ...laptop, safeTop: 12, visibleTop: 0 }])
+  assert.equal(low.notch?.h, 18)
+  assert.equal(low.menuBar, 24)
 })

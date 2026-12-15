@@ -12,7 +12,8 @@ Every command answers within 2 s; nothing here waits for a build.
 ## First installation or a different Mac
 
 Follow `docs/INSTALL.md` in the Domovoy source folder. For an existing installation, find its `rootDir` via
-`bb plugin list --json`. Run `npm run check:mac` there on the Mac hosting BB, then
+`bb plugin list --json`. If that version predates `check:mac`, use a current checkout for both checks and leave the
+installed source in place. Run `npm run check:mac` on the Mac hosting BB, then
 `npm run check:mac -- --verify` after the helper connects. AppKit measures the active display. Keep the automatic
 layout and report the actual mode, scale and camera reservation. Ask the owner to check the physical fit.
 Neither measurement needs a screenshot. Only install when the user has requested installation.
