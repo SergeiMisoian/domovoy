@@ -97,8 +97,13 @@ final class StageCoordinator {
         }
         stage.panel.onEscape = { MainActor.assumeIsolated { presenter.handle(.escape) } }
         stage.panel.onKeyRelease = { code in MainActor.assumeIsolated { presenter.onKeyRelease?(code) ?? false } }
-        stage.panel.onKeyChange = { key in
-            if !key { MainActor.assumeIsolated { presenter.onFocusLoss?() } }
+        stage.panel.onKeyChange = { [weak hand] key in
+            if !key {
+                MainActor.assumeIsolated {
+                    hand?.lostFocus()
+                    presenter.onFocusLoss?()
+                }
+            }
         }
         stage.panel.onRightClick = { [weak self] event in
             MainActor.assumeIsolated {

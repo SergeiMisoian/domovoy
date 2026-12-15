@@ -30,6 +30,8 @@ enum StringTable {
         "keys.move", "keys.expand", "keys.open", "keys.undo", "keys.stop", "keys.back",
         // Compact VoiceOver and the pinned mark of a peek row.
         "strip.working", "strip.queued", "a11y.hero", "a11y.strip.pinned", "peek.pinned",
+        // Local character selection in the island and deck menus (docs/PIXEL.md).
+        "menu.character", "character.mario", "character.venom",
         "chat.title", "chat.user", "chat.agent", "chat.loading", "chat.earlier",
         "chat.refresh", "chat.bottom", "chat.empty", "chat.error", "chat.files",
         "chat.truncated", "chat.question", "chat.result", "chat.failure", "chat.queue",
@@ -352,6 +354,9 @@ enum StringTable {
         "err.hotkeyTaken": "Сочетание {chord} занято — выберите другое в настройках",
         "err.hotkeyReserved": "{chord} переключает раскладку — выберите другое",
         "menu.quiet": "Тишина",
+        "menu.character": "Персонаж",
+        "character.mario": "Марио",
+        "character.venom": "Веном",
         "quiet.hour": "На 1 час",
         "quiet.morning": "До утра",
         "quiet.off": "Выключить тишину",
@@ -686,6 +691,9 @@ enum StringTable {
         "err.hotkeyTaken": "{chord} is taken — pick another in Settings",
         "err.hotkeyReserved": "{chord} switches the input source — pick another",
         "menu.quiet": "Quiet",
+        "menu.character": "Character",
+        "character.mario": "Mario",
+        "character.venom": "Venom",
         "quiet.hour": "For 1 hour",
         "quiet.morning": "Until morning",
         "quiet.off": "Turn quiet off",

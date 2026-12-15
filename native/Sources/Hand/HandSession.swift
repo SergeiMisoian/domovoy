@@ -27,6 +27,7 @@ final class HandSession {
     private(set) var editable: Bool
     private(set) var phase: Phase = .ready
     private(set) var frames: [HandFrame] = []
+    private(set) var flashingFrame: UUID?
     private(set) var receipt: String?
     private(set) var threadId: String?
     private(set) var status: HandStatus = .working
@@ -97,7 +98,9 @@ final class HandSession {
         notice = t("protected")
     }
 
-    func read(_ selection: HandRegion, promptForAccess: Bool = true) {
+    func read(_ selection: HandRegion, promptForAccess: Bool = true, completion: (@MainActor (Bool) -> Void)? = nil) {
+        var started = false
+        defer { if !started { completion?(false) } }
         guard allowed(), canAdd else { return }
         let source = selection.window, display = selection.screen, area = selection.area
         let verifier = selection.verifier ?? access
@@ -114,7 +117,10 @@ final class HandSession {
             return
         }
         phase = .reading
+        started = true
         work = Task {
+            var captured = false
+            defer { completion?(captured) }
             do {
                 // Re-check protection at the pointer and across the frozen crop, even after a permission prompt.
                 let right = max(area.minX, area.maxX - 1), top = max(area.minY, area.maxY - 1)
@@ -134,7 +140,9 @@ final class HandSession {
                 phase = .ready
                 region = nil
                 if source != window || selection.automaticPoint != point { editable = false }
+                let count = frames.count
                 append(HandFrame(image, app: source.app, manual: selection.automaticPoint == nil))
+                captured = frames.count > count
             } catch {
                 guard !Task.isCancelled else { return }
                 notice = t("captureFailed")
@@ -149,6 +157,14 @@ final class HandSession {
         if frame.manual || !frames.isEmpty { editable = false }
         frames.append(frame)
         changedImages()
+    }
+
+    func flashCapture() {
+        guard let id = frames.last?.id else { return }
+        flashingFrame = id
+        DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Venom.flash) { [weak self] in
+            if self?.flashingFrame == id { self?.flashingFrame = nil }
+        }
     }
 
     func remove(_ id: UUID) {

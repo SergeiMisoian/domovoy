@@ -95,7 +95,7 @@ enum HelperMain {
 final class HelperAppDelegate: NSObject, NSApplicationDelegate {
     private let handshake: Handshake
     private let clock = LiveClock.shared
-    private let store = Store()
+    private let store = Store(characterDefaults: .standard)
     private let strings: Strings
     private lazy var presenter = Presenter(store: store, clock: clock)
     private let audio = AudioService()

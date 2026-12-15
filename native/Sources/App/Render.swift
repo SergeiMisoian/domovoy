@@ -38,10 +38,18 @@ enum Renderer {
     static func run(arguments: [String]) -> Int32 {
         var positional: [String] = []
         var geometryArg = "all"
+        var character = IslandCharacter.mario
         var modesArg: String?
         var index = 0
         while index < arguments.count {
             switch arguments[index] {
+            case "--character" where index + 1 < arguments.count:
+                guard let choice = IslandCharacter(rawValue: arguments[index + 1]) else {
+                    fail("expected --character mario|venom")
+                    return HelperExit.usage.rawValue
+                }
+                character = choice
+                index += 2
             case "--geometry" where index + 1 < arguments.count:
                 geometryArg = arguments[index + 1]
                 index += 2
@@ -54,7 +62,7 @@ enum Renderer {
             }
         }
         guard positional.count == 2 else {
-            fail("usage: --render <snapshot.json> <outdir> [--geometry thisMac|mbp14|mbp16|external|all] [--modes a,b]")
+            fail("usage: --render <snapshot.json> <outdir> [--geometry thisMac|mbp14|mbp16|external|all] [--modes a,b] [--character mario|venom]")
             return HelperExit.usage.rawValue
         }
         let fixtureURL = URL(fileURLWithPath: positional[0])
@@ -90,7 +98,7 @@ enum Renderer {
             for variant in variants(snapshot: snapshot, transients: transients, geometry: geometry)
             where selected(variant.slug, wanted) {
                 guard let image = render(snapshot: snapshot, geometry: geometry, variant: variant,
-                                         caption: "\(name) · \(geometryName) · \(variant.slug)") else {
+                                         caption: "\(name) · \(geometryName) · \(variant.slug)", character: character) else {
                     fail("render failed: \(variant.slug)")
                     return HelperExit.selfTestFailed.rawValue
                 }
@@ -239,10 +247,12 @@ enum Renderer {
     // MARK: Drawing
 
     static func render(snapshot base: Snapshot, geometry: StageGeometry, variant: Variant, caption: String,
-                       scale: CGFloat = 2, colorMode: ColorRenderingMode = .nonLinear) -> CGImage? {
+                       scale: CGFloat = 2, colorMode: ColorRenderingMode = .nonLinear,
+                       character: IslandCharacter = .mario) -> CGImage? {
         var snapshot = base
         variant.edit?(&snapshot)
         let store = Store(snapshot: snapshot)
+        store.character = character
         let captured = snapshot.now.date ?? Date()
         store.now = { captured }
         if variant.offline { store.conn = .stale(since: captured.addingTimeInterval(-120)) }

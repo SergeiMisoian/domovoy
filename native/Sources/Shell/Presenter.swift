@@ -320,12 +320,28 @@ final class Presenter {
     /// Keep the pointed thread in the peek while crossing into the row, including the detached capsule gap.
     private(set) var pointedID: String?
     private var alertStart: Date?
-    private var resultStart: Date?
+    private(set) var resultStart: Date?
+    private(set) var venomEntry: Date?
+    // A baseline or muted update skips the one-shot, but must still anchor future reminders.
+    private(set) var venomCycle: Date?
+    private(set) var previousPose: ThreadStrip.Status?
+    private(set) var venomGesture = VenomGesture.idle
+    @ObservationIgnored private var swallowTimer: ShellTimer?
+
+    func showVenomGesture(_ gesture: VenomGesture) {
+        guard gesture != venomGesture else { return }
+        swallowTimer?.cancel()
+        swallowTimer = nil
+        venomGesture = gesture
+        if case .swallowing = gesture {
+            swallowTimer = clock.schedule(after: Tokens.Venom.swallow) { [weak self] in self?.showVenomGesture(.idle) }
+        }
+    }
     @ObservationIgnored private var previousBadge: ThreadStrip.Status?
     private(set) var badgeStart: Date?
 
     var heroJump: HeroJump {
-        guard motionAllowed else { return .rest }
+        guard store.character == .mario, motionAllowed else { return .rest }
         if let alertStart { return .repeating(alertStart) }
         if let resultStart { return .once(resultStart) }
         return .rest
@@ -1050,6 +1066,9 @@ final class Presenter {
         // One entrance per change of symbol, even when snapshots repeat or the view is remounted.
         let badge = store.knownSignal.primaryStatus
         if badge != previousBadge {
+            previousPose = previousBadge
+            venomCycle = clock.now
+            venomEntry = (badge == .working || badge == nil ? motionAllowed : badgeMotionAllowed) ? venomCycle : nil
             previousBadge = badge
             switch badge {
             case .request: badgeStart = clock.now
@@ -1068,6 +1087,7 @@ final class Presenter {
 
         // Consume results even during an alert or in quiet mode. Removing the last alert must not replay them.
         let canCelebrate = alertStart == nil && motionAllowed && store.settings.signals == .all
+            && (store.character == .mario || venomGesture == .idle)
         if !canCelebrate { endResultJump() }
         let results = store.knownSignal.results
         if previousResults == nil || store.awaitingBaseline { baselineDate = store.snap.now.date }
@@ -1079,7 +1099,8 @@ final class Presenter {
         let arrivals = results.subtracting(previousResults).subtracting(recentResults)
         guard arrivals.contains(where: { ($0.since.date ?? .distantPast) >= (baselineDate ?? .distantPast) }) else { return }
         resultStart = clock.now
-        resultTimer = clock.schedule(after: Tokens.Pixel.jumpDuration) { [weak self] in self?.endResultJump() }
+        let duration = store.character == .venom ? Tokens.Venom.celebration : Tokens.Pixel.jumpDuration
+        resultTimer = clock.schedule(after: duration) { [weak self] in self?.endResultJump() }
     }
 
     private func endResultJump() {

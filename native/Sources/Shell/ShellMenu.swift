@@ -2,7 +2,7 @@ import AppKit
 
 // The ⋯ menu (SPEC §4.7 band, §5.1 «Right-click → ⋯ menu» in every state): Тишина ▸ (На 1 час · До утра · Выключить
 // тишину) · Режим показа · Не закрывать · Открыть bb. Every item leaves as a contract intent through the bus, except
-// «Открыть bb» (activation only). Owned by WP-3; WP-6's band `⋯` button can call `ShellMenu.show(at:in:)` too.
+// «Персонаж» (local appearance) and «Открыть bb» (activation only).
 // «Пересобрать помощник» and «Журнал» need a contract intent the plugin does not have yet (see the WP-3 report), so
 // they are not offered in P0.
 
@@ -51,6 +51,15 @@ final class ShellMenu: NSObject {
         menu.addItem(pin)
 
         menu.addItem(.separator())
+        let character = NSMenuItem(title: strings.t("menu.character"), action: nil, keyEquivalent: "")
+        let choices = NSMenu()
+        for option in IslandCharacter.allCases {
+            let entry = item(strings.t(option.titleKey)) { $0.store.character = option }
+            entry.state = store.character == option ? .on : .off
+            choices.addItem(entry)
+        }
+        character.submenu = choices
+        menu.addItem(character)
         menu.addItem(item(strings.t("menu.openBb")) { $0.actions.openBB() })
         return menu
     }

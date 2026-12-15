@@ -408,6 +408,13 @@ enum Tokens {
         static let dotGap: CGFloat = 3
         static let dotPeriod: TimeInterval = 1.8
         static let dotMinOpacity = 0.38
+
+        static func wave(_ index: Int, at seconds: TimeInterval?, minimum: Double) -> Double {
+            guard let seconds else { return 1 }
+            let phase = seconds / dotPeriod - Double(index) / Double(dotCount)
+            let value = (1 + cos(phase * 2 * .pi)) / 2
+            return minimum + (1 - minimum) * value * value
+        }
         static let questionPeriod: TimeInterval = 1.5
         static let questionHop: TimeInterval = 0.52
         static let shakeStep: TimeInterval = 0.065

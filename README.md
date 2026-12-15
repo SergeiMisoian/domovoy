@@ -2,6 +2,8 @@
 
 Setup → Домовой. [Утверждённые размеры и замеры](docs/GEOMETRY.md) · [Герой, полосы и демо](docs/PIXEL.md) · [Рука Домового, задачи BB и переписка](docs/HAND.md) · [Архив отдельного BB Island](docs/ISLAND-ARCHIVE.md).
 
+Правый клик по островку или «⋯» в панели → **Персонаж** → **Марио** или **Веном**. [Как меняются сигналы](docs/PIXEL.md) и [как выбрать область](docs/HAND.md).
+
 A native macOS notch companion for bb. The plugin server (TypeScript, this package) keeps a live model of your bb
 threads — families, requests, ears — and serves it on contract `domovoy.v1` to a native helper app (Swift,
 `native/`) that draws the notch. Base design: `docs/SPEC.md` and `docs/final-mockup.html`; decisions of

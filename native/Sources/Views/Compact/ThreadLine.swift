@@ -4,6 +4,7 @@ import SwiftUI
 struct ThreadLine: View {
     let strips: [ThreadStrip]
     let animate: Bool
+    var glint: CGFloat?
     @Environment(\.displayScale) private var scale
 
     var body: some View {
@@ -44,6 +45,13 @@ struct ThreadLine: View {
                 let end = dense ? span.upperBound : (span.upperBound * scale).rounded() / scale
                 let rect = CGRect(x: x, y: 0, width: end - x, height: size.height)
                 context.fill(Path(rect), with: .color(color))
+                if let glint {
+                    let pad = Tokens.Venom.glintOvershoot, radius = Tokens.Venom.glintRadius
+                    let x = -pad + glint * (size.width + 2 * pad)
+                    let gradient = Gradient(colors: [.clear, .white.opacity(Tokens.Venom.glintOpacity), .clear])
+                    context.fill(Path(rect), with: .linearGradient(gradient, startPoint: CGPoint(x: x - radius, y: 0),
+                                                                    endPoint: CGPoint(x: x + radius, y: 0)))
+                }
             }
         }
     }

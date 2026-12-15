@@ -149,6 +149,14 @@ struct DeckMenu: View {
                         model.send(.pin(on: on))
                     }))
                 Divider()
+                Picker(text.t("menu.character"), selection: Binding(
+                    get: { model.store.character }, set: { model.store.character = $0 })) {
+                    ForEach(IslandCharacter.allCases, id: \.self) { character in
+                        Text(text.t(character.titleKey)).tag(character)
+                    }
+                }
+                .pickerStyle(.menu)
+                Divider()
                 Button(text.t("menu.rebuild")) { model.rebuildHelper() }
                     .disabled(model.bbCLI == nil || model.offline)
                 Button(text.t("menu.log")) { model.showLog() }

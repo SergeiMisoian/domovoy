@@ -30,8 +30,12 @@ struct HandDrag {
         }
     }
 
-    static func origin(in g: StageGeometry) -> CGPoint {
+    static func origin(in g: StageGeometry, character: IslandCharacter = .mario) -> CGPoint {
         let x = g.hasNotch ? g.notchRect.minX - Tokens.Pixel.ear / 2 : g.cx
+        if character == .venom {
+            let top = g.hasNotch ? 0 : g.compactBottom - Tokens.Geometry.capsuleHeight
+            return CGPoint(x: x, y: g.screen.frame.maxY - top - Tokens.Venom.mouthY * g.venomScale)
+        }
         let y = g.hasNotch ? g.notch.height * 0.62 : g.compactBottom - Tokens.Geometry.capsuleHeight / 2
         return CGPoint(x: x, y: g.screen.frame.maxY - y)
     }
@@ -50,7 +54,11 @@ struct HandDrag {
 struct HandAim {
     private(set) var point: CGPoint
     private(set) var outline: HandOutline
-    private(set) var gripTime: TimeInterval
+    private let elementDwell: TimeInterval
+    private var sampledAt: TimeInterval
+    private var elementReady: TimeInterval?
+    private var stillAt: TimeInterval
+    var gripTime: TimeInterval { elementReady ?? stillAt }
     private var motionBounds: CGRect
     private var inspected: CGPoint?
     private var protectedPoint: CGPoint?
@@ -58,10 +66,12 @@ struct HandAim {
     private static let dwell: TimeInterval = 0.075
     private static let jitter: CGFloat = 3
 
-    init(point: CGPoint, window: HandWindow, screen: ScreenInfo, now: TimeInterval) {
+    init(point: CGPoint, window: HandWindow, screen: ScreenInfo, now: TimeInterval, elementDwell: TimeInterval = 0) {
         self.point = point
+        self.elementDwell = elementDwell
+        sampledAt = now
         motionBounds = CGRect(origin: point, size: .zero)
-        gripTime = now + Self.dwell
+        stillAt = now + Self.dwell
         outline = HandOutline(window: window, screen: screen)
     }
 
@@ -69,25 +79,28 @@ struct HandAim {
 
     func preview(at now: TimeInterval) -> CGRect? {
         guard let hit = outline.hit, !hit.blocked else { return nil }
+        if let elementReady, now < elementReady { return nil }
         // Never flash the entire window between controls while crossing it.
         return hit.bounds != nil || now >= gripTime ? outline.area : nil
     }
 
     mutating func move(to point: CGPoint, now: TimeInterval) {
         self.point = point
+        sampledAt = now
         // Repeated jitter stays inside the same small envelope. Even a slow sweep keeps extending it.
         let sample = CGRect(origin: point, size: .zero)
         let extent = motionBounds.union(sample)
         if max(extent.width, extent.height) > Self.jitter {
             motionBounds = sample
-            gripTime = now + Self.dwell
+            stillAt = now + Self.dwell
         } else if extent != motionBounds {
             motionBounds = extent
-            if now < gripTime { gripTime = now + Self.dwell }
+            if now < stillAt { stillAt = now + Self.dwell }
         }
         if !outline.area.contains(point) || (outline.hit?.bounds == nil && !near(protectedPoint ?? inspected)) {
             if outline.hit?.bounds != nil || outline.hit?.blocked == true { leftControl = true }
             outline.hit = nil
+            elementReady = nil
             inspected = nil
             protectedPoint = nil
         }
@@ -108,6 +121,11 @@ struct HandAim {
         // A transient AX miss must not replace a still-valid control with an entire window.
         if !hit.blocked, hit.bounds == nil, outline.hit?.bounds?.contains(point) == true {
             return
+        }
+        // Dwell starts at the inspected point, not when the AX reply arrives. Movement inside
+        // the same element never restarts it. This only gates the drawing, not release validation.
+        if elementDwell > 0 && hit.bounds != outline.hit?.bounds {
+            elementReady = hit.bounds == nil ? nil : request.sampledAt + elementDwell
         }
         outline.hit = hit
     }

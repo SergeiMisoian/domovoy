@@ -2,8 +2,8 @@ import AppKit
 import QuartzCore
 
 // «Рука Домового», the drawing (docs/HAND.md). While the user drags from the hero at the notch to a window, a
-// transparent, click-through layer shows one pixel glove on a thin thread. It stays by the pointer and can settle
-// on a nearby corner without leaving the cursor behind. Only a protected field gets a caption. The frame is hollow and monochrome.
+// transparent, click-through layer shows either Mario's glove or Venom's tongue. Both use the same selection
+// and the same display link. The character never decides what to capture.
 // On release the thread snaps back into the hero (a short fade under Reduce Motion). Input is global AppKit
 // coordinates (y up). One panel per screen the drawing touches, at the
 // level of the system drag image; panels never take the mouse, key or main status and are ordered out when hidden.
@@ -20,12 +20,15 @@ final class HandOverlay {
         var duration: CFTimeInterval
         /// The last live frame, frozen at release.
         var frame: HandOverlayFrame
+        var retraction: VenomTongue.Return?
     }
 
     private var phase = Phase.hidden
     private var panels: [CGDirectDisplayID: HandOverlayPanel] = [:]
     private var pointer = CGPoint.zero
     private var live = HandOverlayFrame()
+    private var tongue: VenomTongue?
+    var gestureChanged: (VenomGesture) -> Void = { _ in }
     private var grip = HandOverlayGlide()
     private var reduceMotion = false
     private var scale: CGFloat = 2
@@ -33,6 +36,7 @@ final class HandOverlay {
     private var spring = HandOverlaySpring(position: .zero)
     private var leaving: Leaving?
     private var leaveToken = 0
+    private var pendingCapture: UUID?
     private var link: CADisplayLink?
     private var linkDisplay: CGDirectDisplayID?
     private var lastTick: CFTimeInterval?
@@ -40,15 +44,43 @@ final class HandOverlay {
 
     init() {}
 
+    /// A fresh press always interrupts the previous return, including an outstanding capture callback.
+    func begin(_ character: IslandCharacter, mouth: CGPoint, faceScale: CGFloat, contrast: Bool) {
+        pendingCapture = nil
+        if phase != .hidden || tongue != nil { finish() }
+        if character == .venom {
+            tongue = VenomTongue(mouth: mouth, faceScale: faceScale, contrast: contrast)
+            gestureChanged(.pressed)
+        }
+    }
+
     /// A solid line marks an element or Shift selection, dashes mark a whole window.
     func update(origin: CGPoint, pointer: CGPoint, target: CGRect?, warning: String? = nil,
-                precise: Bool, reduceMotion: Bool, following: Bool = false) {
+                precise: Bool, reduceMotion: Bool, following: Bool = false,
+                app: String? = nil, anchor: CGPoint? = nil) {
         guard origin.x.isFinite, origin.y.isFinite, pointer.x.isFinite, pointer.y.isFinite else { return }
         self.pointer = pointer
         self.reduceMotion = reduceMotion
         let screens = NSScreen.screens
         let display = Self.screen(at: pointer, in: screens)
         scale = display?.backingScaleFactor ?? scale
+        if tongue != nil {
+            live = HandOverlayFrame()
+            let box = target.flatMap(HandOverlayGeometry.usable)
+            live.outline = box.map { HandOverlayGeometry.outline($0, precise: precise, screen: display?.frame) }
+            if let text = (warning ?? (box == nil ? nil : app)).flatMap(HandOverlayGeometry.caption) {
+                let size = HandOverlayArt.captionSize(text)
+                let pad = CGRect(x: pointer.x - 8, y: pointer.y + 5, width: 16, height: 16)
+                let rect = HandOverlayGeometry.captionFrame(size: size, glove: pad, right: pointer.x >= origin.x,
+                                                            within: display?.frame, scale: scale)
+                live.caption = HandOverlayFrame.Caption(text: text, frame: rect)
+            }
+            tongue?.aim(at: pointer, outline: live.outline, anchor: anchor, blocked: warning != nil,
+                        settledOnElement: !following, now: CACurrentMediaTime())
+            phase = .live
+            drawLive(screens: screens)
+            return
+        }
         let previous = phase == .live ? live : nil
         live = .live(origin: origin, pointer: pointer, target: target, warning: warning,
                      precise: precise, scale: scale, screen: display?.frame,
@@ -59,6 +91,13 @@ final class HandOverlay {
     }
 
     private func drawLive(screens: [NSScreen], dt: CGFloat = 0) {
+        if tongue != nil {
+            live.tongue = tongue?.frame(dt: dt, reduced: reduceMotion)
+            trackTip(live.tongue)
+            present(live, screens: screens)
+            if tongue?.settled == true { stopLink() } else { startLink(screens) }
+            return
+        }
         if dt > 0 { grip.step(dt: dt) }
         live.place(at: grip.current, scale: scale, displays: screens.count > 1 ? screens.map(\.frame) : [])
         guard let cuff = live.thread?.last else { return }
@@ -72,17 +111,59 @@ final class HandOverlay {
         if rest && grip.settled { stopLink() } else { startLink(screens) }
     }
 
+    private func trackTip(_ stroke: VenomStroke?) {
+        if let stroke { gestureChanged(.aiming(stroke.gaze)) }
+    }
+
+    /// Only show the chip and swallow if a screenshot was actually appended. A slow or
+    /// cancelled read must never leave the overlay up or finish a later gesture.
+    func captureConfirmation(onLateCapture: @escaping @MainActor () -> Void) -> (@MainActor (Bool) -> Void)? {
+        guard tongue != nil, phase == .live else { return nil }
+        let id = UUID()
+        pendingCapture = id
+        // Bound how long the pointer can stay up without guessing the outcome of the read.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
+            guard let self, self.pendingCapture == id else { return }
+            self.hide(animated: true, cancelled: true)
+        }
+        return { [weak self] captured in
+            guard let self, self.pendingCapture == id else { return }
+            self.pendingCapture = nil
+            if self.phase == .live {
+                self.hide(animated: true, cancelled: !captured)
+            } else if captured {
+                // A slow capture can finish after the tongue has returned. Flash the card instead
+                // of bringing the target overlay back on top of another window.
+                onLateCapture()
+                if !self.reduceMotion {
+                    if self.phase != .hidden { self.finish() }
+                    self.gestureChanged(.swallowing(Date()))
+                }
+            }
+        }
+    }
+
     /// Release or cancel. Animated: the thread snaps back into the hero (a fade under Reduce Motion); otherwise every
     /// panel is ordered out at once.
-    func hide(animated: Bool) {
-        guard phase != .hidden else { return }
+    func hide(animated: Bool, cancelled: Bool = false) {
+        if !animated { pendingCapture = nil }
+        guard phase != .hidden else {
+            if tongue != nil { finish() }
+            return
+        }
         guard animated else { return finish() }
         guard phase == .live else { return }
         let screens = NSScreen.screens
         let last = live
         let reach = last.thread.map { hypot($0[3].x - $0[0].x, $0[3].y - $0[0].y) } ?? 0
-        let duration = reduceMotion ? Tokens.Motion.reducedCrossfade : 0.16 + 0.12 * Double(min(1, reach / 900))
-        let leaving = Leaving(start: CACurrentMediaTime(), duration: duration, frame: last)
+        let retraction = tongue?.retract(captured: !cancelled, reduced: reduceMotion)
+        let duration: TimeInterval
+        if let retraction {
+            duration = max(retraction.duration, cancelled ? 0 : Tokens.Venom.flash)
+        } else {
+            duration = reduceMotion ? Tokens.Motion.reducedCrossfade : 0.16 + 0.12 * Double(min(1, reach / 900))
+        }
+        let leaving = Leaving(start: CACurrentMediaTime(), duration: duration, frame: last, retraction: retraction)
         self.leaving = leaving
         phase = reduceMotion ? .fading : .retracting
         leaveToken &+= 1
@@ -91,7 +172,7 @@ final class HandOverlay {
         DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.25) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.leaveToken == token, self.leaving != nil else { return }
-                self.finish()
+                self.finish(captured: self.leaving?.retraction?.captured == true && !self.reduceMotion)
             }
         }
         present(leavingFrame(leaving, 0), screens: screens)
@@ -111,13 +192,21 @@ final class HandOverlay {
         case .retracting, .fading:
             guard let leaving else { return finish() }
             let t = CGFloat((now - leaving.start) / leaving.duration)
-            guard t < 1 else { return finish() }
-            present(leavingFrame(leaving, max(0, t)), screens: screens)
+            guard t < 1 else { return finish(captured: leaving.retraction?.captured == true && !reduceMotion) }
+            present(leavingFrame(leaving, max(0, t), dt: CGFloat(dt)), screens: screens)
         }
     }
 
-    private func leavingFrame(_ leaving: Leaving, _ t: CGFloat) -> HandOverlayFrame {
+    private func leavingFrame(_ leaving: Leaving, _ t: CGFloat, dt: CGFloat = 0) -> HandOverlayFrame {
         var frame = leaving.frame
+        if var retraction = leaving.retraction {
+            retraction.elapsed = t * leaving.duration
+            frame.caption = nil
+            if !retraction.captured { frame.outline = nil }
+            frame.tongue = tongue?.frame(dt: dt, reduced: reduceMotion, returning: retraction)
+            trackTip(frame.tongue)
+            return frame
+        }
         if phase == .fading {
             frame.opacity = (1 - t) * (1 - t) // Ease out to transparent without moving the hand.
             return frame
@@ -135,8 +224,11 @@ final class HandOverlay {
         return frame
     }
 
-    private func finish() {
+    private func finish(captured: Bool = false) {
         stopLink()
+        leaveToken &+= 1
+        if tongue != nil { gestureChanged(captured ? .swallowing(Date()) : .idle) }
+        tongue = nil
         leaving = nil
         phase = .hidden
         CATransaction.begin()
@@ -287,6 +379,7 @@ struct HandOverlayFrame: Equatable {
     var threadAlpha: CGFloat = 1
     /// The sprite's origin is on the device pixel grid.
     var glove: CGRect?
+    var tongue: VenomStroke?
     fileprivate private(set) var home = CGPoint.zero
     fileprivate private(set) var screen: CGRect?
     fileprivate private(set) var pointer = CGPoint.zero
@@ -303,6 +396,7 @@ struct HandOverlayFrame: Equatable {
         var area = CGRect.null
         if let thread { area = area.union(HandOverlayGeometry.hull(thread).insetBy(dx: -2, dy: -2)) }
         if let glove { area = area.union(glove) }
+        if let tongue { area = area.union(tongue.bounds) }
         if let outline { area = area.union(outline.rect.insetBy(dx: -2, dy: -2)) }
         if let caption { area = area.union(caption.frame) }
         return area
@@ -733,6 +827,7 @@ final class HandOverlayLayers {
     private let thread = CAShapeLayer()
     private let glove = CALayer()
     private let caption = CALayer()
+    private var venom: VenomLayers?
     private var origin = CGPoint.zero
     private var scale: CGFloat = 0
     private var outline: HandOverlayFrame.Outline?
@@ -766,9 +861,20 @@ final class HandOverlayLayers {
             self.scale = scale
             for layer in [root, rim, line, thread, glove, caption] { layer.contentsScale = scale }
         }
-        if offset != origin || outline != frame.outline {
+        let border = frame.tongue == nil ? frame.outline : nil
+        if offset != origin || outline != border {
             origin = offset
-            setOutline(frame.outline)
+            setOutline(border)
+        }
+        if let tongue = frame.tongue {
+            if venom == nil {
+                let layers = VenomLayers()
+                root.insertSublayer(layers.root, below: caption)
+                venom = layers
+            }
+            venom?.apply(tongue, selection: frame.outline, offset: offset, scale: scale)
+        } else {
+            venom?.root.isHidden = true
         }
         setThread(frame.thread, alpha: frame.threadAlpha)
         if let rect = frame.glove {
@@ -791,6 +897,7 @@ final class HandOverlayLayers {
         root.removeAllAnimations()
         root.opacity = 1
         setOutline(nil)
+        venom?.root.isHidden = true
         thread.path = nil
         glove.isHidden = true
         caption.isHidden = true

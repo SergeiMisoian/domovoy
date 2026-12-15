@@ -184,6 +184,13 @@ struct HandCard: View {
                     }
                 }.buttonStyle(.plain)
             }
+            .overlay {
+                if let id = model.flashingFrame, model.frames.last?.id == id {
+                    RoundedRectangle(cornerRadius: Style.buttonRadius)
+                        .strokeBorder(mint, lineWidth: Tokens.Hand.selectionWidth)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
         }
     }
 

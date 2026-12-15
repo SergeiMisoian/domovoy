@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class HandController {
     private let overlay = HandOverlay()
+    private var character = IslandCharacter.mario
     private let store: Store
     private let presenter: Presenter
     private var drag: HandDrag?
@@ -34,6 +35,17 @@ final class HandController {
     init(store: Store, presenter: Presenter) {
         self.store = store
         self.presenter = presenter
+        overlay.gestureChanged = { [weak presenter] gesture in presenter?.showVenomGesture(gesture) }
+    }
+
+    private func prepareOverlay(_ geometry: StageGeometry) {
+        character = store.character
+        origin = HandDrag.origin(in: geometry, character: character)
+        overlay.begin(character, mouth: origin, faceScale: geometry.venomScale, contrast: presenter.accessibility.increaseContrast)
+    }
+
+    private var reduceOverlayMotion: Bool {
+        character == .venom ? !presenter.motionAllowed : presenter.reduceMotion
     }
 
     var connected: Bool { store.hasLiveSnapshot && !store.presenting && !presenter.away }
@@ -50,7 +62,7 @@ final class HandController {
         dismiss()
         presenter.forceCollapse()
         guard allowed else { return }
-        origin = HandDrag.origin(in: geometry)
+        prepareOverlay(geometry)
         monitorInput()
         onArm()
         drop(at: point, target: target, screen: screen,
@@ -76,7 +88,7 @@ final class HandController {
             panel?.orderOut(nil)
         } else { dismiss() }
         drag = HandDrag(start: point, in: geometry)
-        origin = HandDrag.origin(in: geometry)
+        prepareOverlay(geometry)
         screens = ScreenInfo.current()
         access = HandAccess(primaryHeight: screens.first?.frame.maxY ?? geometry.screen.frame.maxY)
         monitorInput()
@@ -114,8 +126,15 @@ final class HandController {
         }
     }
 
+    func lostFocus() {
+        guard character == .venom, tracking else { return }
+        endDrag(animated: true, cancelled: true)
+        // Restore a previous draft without taking focus back from the user's new window.
+        panel?.orderFrontRegardless()
+    }
+
     private func abortDrag() {
-        endDrag(animated: false)
+        endDrag(animated: character == .venom, cancelled: true)
         panel?.orderFrontRegardless()
         panel?.makeKey()
     }
@@ -157,7 +176,7 @@ final class HandController {
             let changed = area.map { $0 != shownArea } ?? (shownArea?.contains(point) != true)
             if aim?.point != point, changed, drag?.coversProtectedPoint(area, in: target) != true {
                 overlay.update(origin: origin, pointer: point, target: area, precise: area != nil,
-                               reduceMotion: presenter.reduceMotion, following: true)
+                               reduceMotion: reduceOverlayMotion, following: true, app: target.app, anchor: anchor?.0)
                 shownArea = area
             }
             drop(at: point, target: target, screen: screen, access: access, region: area, marked: aim)
@@ -167,7 +186,8 @@ final class HandController {
         if let target, let screen {
             if aim?.outline.window != target || aim?.outline.screen != screen || shift != wasManual {
                 stopProbe()
-                aim = HandAim(point: point, window: target, screen: screen, now: now)
+                let dwell = character == .venom && !reduceOverlayMotion ? Tokens.Venom.elementDwell : 0
+                aim = HandAim(point: point, window: target, screen: screen, now: now, elementDwell: dwell)
             } else {
                 aim?.move(to: point, now: now)
             }
@@ -224,13 +244,14 @@ final class HandController {
         let box = anchor == nil ? aim?.preview(at: now) : manualArea(at: point, target: target)
         let blocked = hit?.blocked == true || drag?.coversProtectedPoint(box, in: target) == true
         shownArea = blocked ? nil : box
-        overlay.update(origin: origin, pointer: point, target: shownArea,
+        let highlighted = blocked && character == .venom ? target?.frame : shownArea
+        overlay.update(origin: origin, pointer: point, target: highlighted,
                        warning: blocked ? "⊘ " + Strings.text("hand.protected", lang: store.lang) : nil,
-                       precise: anchor != nil || hit?.bounds != nil, reduceMotion: presenter.reduceMotion,
-                       following: following || anchor != nil)
+                       precise: !blocked && (anchor != nil || hit?.bounds != nil), reduceMotion: reduceOverlayMotion,
+                       following: following || anchor != nil, app: target?.app, anchor: anchor?.0)
     }
 
-    private func endDrag(animated: Bool) {
+    private func endDrag(animated: Bool, cancelled: Bool = false, pendingImage: Bool = false) {
         let active = tracking
         stopProbe()
         pendingDrop?.cancel()
@@ -247,7 +268,7 @@ final class HandController {
         windows = []
         lastWindowRead = 0
         drag = nil
-        overlay.hide(animated: animated)
+        if !pendingImage { overlay.hide(animated: animated, cancelled: cancelled) }
         if active { onRelease() }
     }
 
@@ -275,12 +296,21 @@ final class HandController {
             // Show a late target once, then retract once. Keep Escape active throughout the hand-off.
             if current != nil, region == nil, self.shownArea != box, !hit.blocked {
                 self.overlay.update(origin: self.origin, pointer: point, target: box,
-                                    precise: hit.bounds != nil, reduceMotion: self.presenter.reduceMotion)
+                                    precise: hit.bounds != nil, reduceMotion: self.reduceOverlayMotion, app: target.app)
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                 guard self.allowed, HandWindow.live(at: point) == target else { self.abortDrag(); return }
             }
             self.pendingDrop = nil
-            self.endDrag(animated: true)
+            if self.character == .venom, !hit.blocked, current != nil {
+                // The last drag event may precede mouse-up. Anchor both tongue and feedback to the final crop.
+                self.overlay.update(origin: self.origin, pointer: point, target: box,
+                                    precise: region != nil || hit.bounds != nil, reduceMotion: self.reduceOverlayMotion,
+                                    app: target.app, anchor: self.anchor?.0)
+            }
+            let confirm = hit.blocked || current == nil ? nil : self.overlay.captureConfirmation { [weak self] in
+                self?.session?.flashCapture()
+            }
+            self.endDrag(animated: true, cancelled: confirm == nil, pendingImage: confirm != nil)
             guard self.allowed else { return }
             let selection = HandRegion(area: box, window: target, screen: screen,
                                        automaticPoint: region == nil ? point : nil, verifier: access)
@@ -296,7 +326,7 @@ final class HandController {
                 model.notice = model.t("captureFailed")
                 return
             }
-            model.read(selection, promptForAccess: adding)
+            model.read(selection, promptForAccess: adding, completion: confirm)
         }
     }
 

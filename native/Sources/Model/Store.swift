@@ -50,9 +50,22 @@ struct Flash: Hashable, Sendable, Identifiable {
     static let errorDuration: TimeInterval = 4
 }
 
+/// Appearance belongs to this Mac, independently of the connected BB session.
+enum IslandCharacter: String, CaseIterable, Sendable {
+    case mario, venom
+    static let defaultsKey = "island.character"
+    var titleKey: String { "character." + rawValue }
+}
+
 @MainActor
 @Observable
 final class Store {
+    @ObservationIgnored private var characterDefaults: UserDefaults?
+    var character: IslandCharacter = .mario {
+        didSet {
+            if character != oldValue { characterDefaults?.set(character.rawValue, forKey: IslandCharacter.defaultsKey) }
+        }
+    }
     /// The plugin's truth. Never edited by views. Reading `snap` re-renders on every patch; prefer the slices below.
     private(set) var snap: Snapshot = .empty
     /// Fine-grained slices of `snap`, assigned only when they really change, so a view that reads `store.ears`
@@ -110,7 +123,13 @@ final class Store {
     static let highlightDuration: TimeInterval = 1.2
     static let recentTransients = 16
 
-    init() {}
+    /// Only the supervised app attaches persistent defaults. Previews and tests are isolated.
+    init(characterDefaults: UserDefaults? = nil) {
+        if let raw = characterDefaults?.string(forKey: IslandCharacter.defaultsKey) {
+            character = IslandCharacter(rawValue: raw) ?? .mario
+        }
+        self.characterDefaults = characterDefaults
+    }
 
     init(snapshot: Snapshot) {
         replace(snapshot)
