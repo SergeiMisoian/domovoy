@@ -54,6 +54,20 @@ extension Tokens {
         static let hairline = RGBA.white(0.10)
 
         // Header tools and destination crumbs.
+        enum Symbol {
+            static let protectedField = "lock.shield"
+            static let accessibility = "accessibility"
+            static let addArea = "plus.viewfinder"
+            static let capture = "viewfinder"
+            static let locked = "lock.fill"
+            static let close = "xmark"
+            static let send = "arrow.up"
+            static let queue = "clock"
+            static let thread = "bubble.left"
+            static let project = "folder"
+            static let newThread = "plus"
+        }
+
         static let toolSize: CGFloat = 26
         static let hoverRadius: CGFloat = 7
         static let fieldRadius: CGFloat = 10

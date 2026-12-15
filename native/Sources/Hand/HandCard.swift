@@ -86,7 +86,7 @@ struct HandCard: View {
                     HandEditor(frame: frame, model: model)
                 } else if model.blocked {
                     Spacer()
-                    Label(model.t("protected"), systemImage: "lock.shield").foregroundStyle(Tokens.Palette.amber.color)
+                    Label(model.t("protected"), systemImage: Style.Symbol.protectedField).foregroundStyle(Tokens.Palette.amber.color)
                         .padding(.horizontal, Style.fieldX)
                     Text(model.t("noRead")).foregroundStyle(Style.caption.color)
                         .padding(.horizontal, Style.fieldX)
@@ -118,7 +118,7 @@ struct HandCard: View {
                 Spacer(minLength: Style.border)
                 if !model.trusted {
                     Button(action: model.requestAccess) {
-                        Image(systemName: "accessibility").font(Style.option)
+                        Image(systemName: Style.Symbol.accessibility).font(Style.option)
                             .frame(width: Style.toolSize, height: Style.toolSize).contentShape(Rectangle())
                     }.buttonStyle(HandHover()).foregroundStyle(ice)
                         .help(model.t("accessHelp")).accessibilityLabel(model.t("access"))
@@ -126,7 +126,7 @@ struct HandCard: View {
                 // A pending capture is the next step, so only then does the tool take the accent.
                 Button(action: model.addArea) {
                     HStack(spacing: Style.fieldX) {
-                        Image(systemName: model.region == nil ? "plus.viewfinder" : "viewfinder")
+                        Image(systemName: model.region == nil ? Style.Symbol.addArea : Style.Symbol.capture)
                         if model.region != nil || !narrow { Text(model.t(model.region == nil ? "add" : "readArea")) }
                     }.font(Style.option).lineLimit(1).padding(.horizontal, Style.compact)
                         .frame(height: Style.toolSize).contentShape(Rectangle())
@@ -134,14 +134,14 @@ struct HandCard: View {
                     .disabled(!model.canAdd).help(model.t("areaHelp") + "  ⇧⌘A")
                     .accessibilityLabel(model.t(model.region == nil ? "area" : "readArea"))
             } else {
-                Image(systemName: model.blocked ? "lock.fill" : "viewfinder").font(Style.option)
+                Image(systemName: model.blocked ? Style.Symbol.locked : Style.Symbol.capture).font(Style.option)
                     .foregroundStyle(Style.subtle.color).padding(.leading, Style.fieldX)
                 Text(model.frames.first(where: { $0.id == model.editing })?.app ?? model.window.app)
                     .font(Style.destination).lineLimit(1)
                 Spacer()
             }
             Button(action: model.close) {
-                Image(systemName: "xmark").font(Style.option)
+                Image(systemName: Style.Symbol.close).font(Style.option)
                     .frame(width: Style.toolSize, height: Style.toolSize).contentShape(Rectangle())
             }.buttonStyle(HandHover()).foregroundStyle(Style.subtle.color)
                 .accessibilityLabel(model.t(model.editing == nil ? "close" : "back")).disabled(model.phase == .sending)
@@ -200,7 +200,7 @@ struct HandCard: View {
             Button(action: model.start) {
                 HStack(spacing: Style.compact) {
                     if narrow {
-                        Image(systemName: "arrow.up").font(Style.sendIcon)
+                        Image(systemName: Style.Symbol.send).font(Style.sendIcon)
                     } else {
                         Text(model.t("launch"))
                         Text("⌘↩").font(Style.keyCaps).opacity(Style.keyHint)
@@ -221,16 +221,16 @@ struct HandCard: View {
         if thread != nil || project != nil || hint != nil {
             HStack(spacing: Style.gap) {
                 if let thread {
-                    Label(model.t(thread.busy ? "willQueue" : "history"), systemImage: thread.busy ? "clock" : "bubble.left")
+                    Label(model.t(thread.busy ? "willQueue" : "history"), systemImage: thread.busy ? Style.Symbol.queue : Style.Symbol.thread)
                         .foregroundStyle(ice).lineLimit(2).layoutPriority(1)
                 }
                 if let project {
                     Button { model.route.chooseProject(project.id) } label: {
-                        Label(project.name, systemImage: "folder").lineLimit(1)
+                        Label(project.name, systemImage: Style.Symbol.project).lineLimit(1)
                     }.help(model.t("project") + " · " + project.name)
                 } else if let hint {
                     Button { model.route.chooseThread(hint.id) } label: {
-                        Label(hint.title, systemImage: "bubble.left").lineLimit(1)
+                        Label(hint.title, systemImage: Style.Symbol.thread).lineLimit(1)
                     }.help(model.t("thread") + " · " + hint.title)
                 }
             }.buttonStyle(.plain).foregroundStyle(mint).font(Style.label).padding(.horizontal, Style.fieldX)
@@ -260,7 +260,7 @@ struct HandCard: View {
                         Text(frame.app).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 0)
                         if model.editable { Text(model.t("empty")).font(Style.small).foregroundStyle(mint).lineLimit(1) }
-                        Image(systemName: "pencil")
+                        Image(systemName: Tokens.Symbol.edit)
                     }.font(Style.option).frame(height: Style.previewCaption).contentShape(Rectangle())
                 }.buttonStyle(HandHover()).foregroundStyle(Style.subtle.color)
                     .help(model.t("editHint") + " · " + frame.app)
@@ -280,7 +280,7 @@ struct HandCard: View {
                                     Text(model.t("empty")).font(Style.small).foregroundStyle(mint).lineLimit(1)
                                 }
                             }
-                            Label(model.t("markup"), systemImage: "pencil")
+                            Label(model.t("markup"), systemImage: Tokens.Symbol.edit)
                                 .font(Style.label).foregroundStyle(Style.subtle.color).lineLimit(1)
                         }.padding(.horizontal, Style.fieldX).frame(height: Style.fragmentHeight).contentShape(Rectangle())
                     }.buttonStyle(HandHover()).help(model.t("editHint"))
@@ -310,7 +310,7 @@ struct HandCard: View {
             // The badge stays inside the image, so the scrolling draft never clips it.
             .overlay(alignment: .topTrailing) {
                 Button { model.remove(frame.id) } label: {
-                    Image(systemName: "xmark").font(Style.removeIcon)
+                    Image(systemName: Style.Symbol.close).font(Style.removeIcon)
                         .frame(width: Style.removeSize, height: Style.removeSize).foregroundStyle(Style.silver.color)
                         .background(Style.background.color, in: Circle()).overlay(Circle().strokeBorder(rim))
                         .padding(Style.removeInset).contentShape(Rectangle())

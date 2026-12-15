@@ -25,7 +25,7 @@ struct HandDestinationBar: View {
             HStack(spacing: Style.menuInset) {
                 Text(title).font(Style.destination).foregroundStyle(tone.color)
                     .lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.down").font(Style.chevron)
+                Image(systemName: Tokens.Symbol.collapse).font(Style.chevron)
                     .foregroundStyle(Style.faint.color)
             }.padding(.horizontal, Style.fieldX).frame(height: Style.toolSize).contentShape(Rectangle())
         }.buttonStyle(HandHover()).help(title)
@@ -75,11 +75,11 @@ struct HandDestinationPicker: View {
         let names = Dictionary(grouping: items, by: \.title)
         HStack(spacing: Style.compact) {
             Button { model.picker = nil } label: {
-                Image(systemName: "chevron.left").font(Style.option)
+                Image(systemName: Tokens.Symbol.back).font(Style.option)
                     .frame(width: Style.toolSize, height: Style.toolSize).contentShape(Rectangle())
             }.buttonStyle(HandHover()).foregroundStyle(Style.subtle.color).accessibilityLabel(model.t("back"))
             HStack(spacing: Style.padding) {
-                Image(systemName: "magnifyingglass").font(Style.option).foregroundStyle(Style.faint.color)
+                Image(systemName: Tokens.Symbol.search).font(Style.option).foregroundStyle(Style.faint.color)
                 TextField(model.t(projects ? "findProject" : "findThread"), text: $query)
                     .textFieldStyle(.plain).focused($focused)
                     .onSubmit { if items.count == 1 { choose(items[0].id) } }
@@ -89,10 +89,10 @@ struct HandDestinationPicker: View {
         if !projects {
             Button { choose(nil) } label: {
                 HStack(spacing: Style.padding) {
-                    Image(systemName: "plus").font(Style.option)
+                    Image(systemName: Style.Symbol.newThread).font(Style.option)
                     Text(model.t("new"))
                     Spacer(minLength: 0)
-                    if selected == nil { Image(systemName: "checkmark").font(Style.option) }
+                    if selected == nil { Image(systemName: Tokens.Symbol.markRead).font(Style.option) }
                 }.padding(Style.padding).contentShape(Rectangle())
             }.buttonStyle(HandHover()).foregroundStyle(Style.ice.color)
         }
@@ -112,7 +112,7 @@ struct HandDestinationPicker: View {
                                 Text(item.id.suffix(5)).font(Style.counter).foregroundStyle(Style.faint.color)
                             }
                             if selected == item.id {
-                                Image(systemName: "checkmark").font(Style.option).foregroundStyle(Style.mint.color)
+                                Image(systemName: Tokens.Symbol.markRead).font(Style.option).foregroundStyle(Style.mint.color)
                             }
                         }.padding(Style.padding).contentShape(Rectangle())
                     }.buttonStyle(HandHover()).help(item.title)
@@ -134,7 +134,7 @@ struct HandOptions: View {
                 .padding(.horizontal, Style.optionInset)
         } else if route.failed {
             Button { route.reload() } label: {
-                Label(model.t("reload"), systemImage: "arrow.clockwise").font(Style.option).lineLimit(1)
+                Label(model.t("reload"), systemImage: Tokens.Symbol.retry).font(Style.option).lineLimit(1)
             }.buttonStyle(.plain).foregroundStyle(Tokens.Palette.amber.color)
                 .padding(.horizontal, Style.optionInset)
         } else if route.project == nil {
@@ -152,7 +152,8 @@ struct HandOptions: View {
     }
 
     private func name(_ speed: HandSpeed) -> String {
-        speed.id == HandSpeed.standardID ? model.t("normalSpeed") : speed.label
+        if speed.id == HandSpeed.standardID { return model.t("normalSpeed") }
+        return speed.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? speed.id : speed.label
     }
 
     private func choices(indicators: Bool = false, effortLabel: Bool = true, speedLabel: Bool = true) -> some View {
@@ -182,20 +183,20 @@ struct HandOptions: View {
 
     private func modelItems() -> [HandMenuItem] {
         var items = route.models.map { item in
-            HandMenuItem(title: item.provider + " · " + item.name, checked: route.modelKey == item.key) {
+            HandMenuItem.option(title: item.provider + " · " + item.name, checked: route.modelKey == item.key) {
                 if route.modelKey != item.key { route.chooseModel(item.key) }
             }
         }
         if route.manual {
             items.append(HandMenuItem.divider)
-            items.append(HandMenuItem(title: model.t("auto")) { route.suggest(override: true) })
+            items.append(HandMenuItem.option(title: model.t("auto")) { route.suggest(override: true) })
         }
         return items
     }
 
     private func effortItems(_ levels: [String]) -> [HandMenuItem] {
         levels.map { level in
-            HandMenuItem(title: level.capitalized, checked: route.effort == level) {
+            HandMenuItem.option(title: level.capitalized, checked: route.effort == level) {
                 if route.effort != level { route.chooseEffort(level) }
             }
         }
@@ -204,13 +205,13 @@ struct HandOptions: View {
     func speedItems() -> [HandMenuItem] {
         let selected = route.speed?.id
         var items = route.speeds.map { speed in
-            HandMenuItem(title: name(speed), checked: selected == speed.id, hint: speed.description) {
+            HandMenuItem.option(title: name(speed), checked: selected == speed.id, hint: speed.description) {
                 if route.speed?.id != speed.id { route.chooseSpeed(speed.id) }
             }
         }
         items.append(HandMenuItem.divider)
         // An inactive line keeps the cost of a faster tier next to the choice itself.
-        items.append(HandMenuItem(title: model.t("speedHelp")))
+        items.append(HandMenuItem.option(title: model.t("speedHelp")))
         return items
     }
 }
@@ -275,20 +276,9 @@ struct HandMeter: View {
     }
 }
 
-struct HandMenuItem {
-    let title: String
-    let checked: Bool
-    let hint: String?
-    let action: (@MainActor () -> Void)?
-
-    init(title: String, checked: Bool = false, hint: String? = nil, action: (@MainActor () -> Void)? = nil) {
-        self.title = title
-        self.checked = checked
-        self.hint = hint
-        self.action = action
-    }
-
-    static var divider: HandMenuItem { HandMenuItem(title: "") }
+enum HandMenuItem {
+    case divider
+    case option(title: String, checked: Bool = false, hint: String? = nil, action: (@MainActor () -> Void)? = nil)
 }
 
 /// SwiftUI's borderless Menu flattens its label to a title and an image. A pixel-labelled chooser presents AppKit's menu.
@@ -311,14 +301,14 @@ final class HandMenuHost: NSObject {
         menu.appearance = NSAppearance(named: .darkAqua)
         actions = []
         for item in items {
-            guard !item.title.isEmpty else {
+            guard case let .option(title, checked, hint, action) = item else {
                 menu.addItem(NSMenuItem.separator())
                 continue
             }
-            let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
-            entry.state = item.checked ? .on : .off
-            entry.toolTip = item.hint
-            if let action = item.action {
+            let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            entry.state = checked ? .on : .off
+            entry.toolTip = hint
+            if let action {
                 entry.target = self
                 entry.action = #selector(pick(_:))
                 entry.tag = actions.count
@@ -372,7 +362,7 @@ private struct HandChoice: View {
                     Text(value).font(Style.option).lineLimit(1).truncationMode(.middle)
                 }
                 if indicator {
-                    Image(systemName: "chevron.down").font(Style.chevron).foregroundStyle(Style.faint.color)
+                    Image(systemName: Tokens.Symbol.collapse).font(Style.chevron).foregroundStyle(Style.faint.color)
                 }
             }
             .padding(.horizontal, Style.optionInset).frame(height: Style.menuHeight)

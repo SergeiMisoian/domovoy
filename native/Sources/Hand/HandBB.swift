@@ -70,6 +70,20 @@ struct HandModel: Codable, Sendable {
     var key: String { providerId + "/" + id }
 }
 
+extension HandModel {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        providerId = try c.decode(String.self, forKey: .providerId)
+        provider = try c.decode(String.self, forKey: .provider)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        efforts = try c.decode(LossyArray<String>.self, forKey: .efforts).elements
+        defaultEffort = try c.decode(String.self, forKey: .defaultEffort)
+        isDefault = try c.decode(Bool.self, forKey: .isDefault)
+        serviceTiers = c.lossyOptional(.serviceTiers)
+    }
+}
+
 struct HandReply: Codable, Sendable {
     let ok: Bool
     var code: String?

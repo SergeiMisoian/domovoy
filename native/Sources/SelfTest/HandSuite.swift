@@ -136,9 +136,18 @@ final class HandSuite: SelfTestSuite {
         let future = #"{"ok":true,"state":"future","projects":[{},{"id":"p","name":"Inbox"}]}"#
         let tolerant = try? JSONDecoder().decode(HandReply.self, from: Data(future.utf8))
         t.check(tolerant?.state == .open && tolerant?.projects?.map(\.id) == ["p"], "unknown states and corrupted rows")
+        let mixedTiers = #"""
+        {"ok":true,"models":[{"id":"sol","name":"Sol","providerId":"codex","provider":"Codex",
+          "efforts":["high"],"isDefault":true,"defaultEffort":"high",
+          "serviceTiers":[{},{"id":"default","label":"Default"},{"id":"fast","label":"Fast"}]}]}
+        """#
+        let decoded = try? JSONDecoder().decode(HandReply.self, from: Data(mixedTiers.utf8))
+        t.equal(decoded?.models?.first?.serviceTiers?.map(\.id), ["default", "fast"],
+                "one corrupt tier does not hide a model or its valid speeds")
         let standard = HandSpeed(id: "default", label: "Default", description: nil)
         let fast = HandSpeed(id: "fast", label: "Fast", description: "2x")
         let ultra = HandSpeed(id: "ultrafast", label: "Ultrafast", description: nil)
+        let unlabeled = HandSpeed(id: "fast", label: "", description: nil)
         let sol = HandModel(providerId: "codex", provider: "Codex", id: "gpt-6.2-sol", name: "Sol",
                             efforts: ["medium", "high"], defaultEffort: "medium", isDefault: true,
                             serviceTiers: [fast, standard, ultra])
@@ -146,7 +155,7 @@ final class HandSuite: SelfTestSuite {
                               efforts: ["high"], defaultEffort: "high", isDefault: false)
         let opus = HandModel(providerId: "claude-code", provider: "Claude", id: "claude-opus-5-5", name: "Opus",
                              efforts: ["high", "max"], defaultEffort: "high", isDefault: false,
-                             serviceTiers: [standard, fast])
+                             serviceTiers: [standard, unlabeled])
         let catalog = HandReply(ok: true, threads: [thread], models: [opus, sol, astra])
         var sent: [HandRequest] = []
         let card = HandSession(window: win, point: point, screen: g.screen, access: HandAccess(primaryHeight: 900),
@@ -186,6 +195,8 @@ final class HandSuite: SelfTestSuite {
         card.route.chooseSpeed("fast")
         t.check(card.route.speeds.isEmpty && card.route.speed == nil && card.canStart, "catalog without speed controls")
         card.route.chooseModel(opus.key)
+        t.check(chooser.build(options.speedItems()).item(withTitle: "fast")?.isEnabled == true,
+                "use the tier identifier when the provider omits a readable label")
         card.route.chooseSpeed("ultrafast")
         t.equal(card.route.speed?.id, "default", "model change resets the tier and rejects unavailable choices")
         card.route.chooseSpeed("fast")
