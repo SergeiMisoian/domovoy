@@ -416,11 +416,12 @@ a 90 ms delay.
 - **Rows:** up to 3 rows of 32 pt, in this order:
   1. requests, oldest first;
   2. failures;
-  3. stalled families, then running families by latest activity;
+  3. stalled families, then running families by run start, newest first;
   4. done unread.
 
   Each row shows: glyph · title (12.5 semibold, ≤ 170 pt) · status phrase (11 secondary, flexible: the question, the
-  command, «Сейчас» or Итог) · age (11 mono). A fourth line «ещё N» appears if more rows exist.
+  command, «Думает…» or Итог) · age (11 mono). The full panel keeps the operation detail.
+  A fourth line «ещё N» appears if more rows exist.
 - **Fuel footer:** while the fuel line is lit, a 22 pt footer shows «Лимит Codex: неделя 91 % · сброс 17 дек.».
 - **Read-only.** The peek never opens bb, never marks read, never takes focus. Hover-to-open does not exist.
 - **Clicks:**
@@ -451,7 +452,7 @@ Top to bottom:
 3. **Sections**, sentence case, 11 pt semibold, tertiary:
    - **Ждут вас.** Request rows, oldest first, then failed families, newest first. Sticky: up to 3 rows never scroll
      away. Row height 46, or 72 with an inline chip line (§6.3).
-   - **В работе.** Families with any live member. Stalled first (longest silence), then by latest activity. Row height 46;
+   - **В работе.** Families with any live member. Stalled first (longest silence), then by newest run start. Row height 46;
      expanded children 40.
    - **Готово.** Unread completed families, newest first. «Отметить все» is in the header, with `⇧E` on a header.
    - **Спят.** One line: «Спят: 12 тредов · показать». A click expands the 10 most recent idle roots. The hygiene count
@@ -786,7 +787,7 @@ and `retryQueued`.
   | requests | oldest `createdAt` first |
   | failed families | newest failure first |
   | stalled | longest silence first |
-  | running | latest activity first |
+  | running | newest family run start first, unaffected by item events |
   | queued | oldest first |
   | done | newest first |
   | idle | `updatedAt` descending |

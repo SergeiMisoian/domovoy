@@ -355,6 +355,7 @@ const FAM_JUDGE: Family = {
   rank: 0,
   state: 'needs',
   rootState: 'running',
+  rootSince: ago(6),
   lane: 'working',
   now: { verb: 'waitChildren', n: 3 },
   rollup: { total: 24, done: 18, live: 2, needs: 1, failed: 1, queued: 2 },

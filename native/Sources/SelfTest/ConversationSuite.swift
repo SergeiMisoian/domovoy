@@ -55,6 +55,24 @@ final class ConversationSuite: SelfTestSuite {
         let model = DeckModel.attach(presenter: presenter, store: store, bus: bus, strings: Strings(lang: .ru))
         t.equal(store.family("thr_judge")?.conversationState("thr_judge"), .running, "child question does not hide root steer")
         t.equal(store.family(child.familyId)?.conversationState(child.threadId), .needs, "use the child state")
+        t.equal(running.state.compactWorkKey, "now.think", "one quiet label throughout active work")
+        var next = running
+        next.now = NowLine(verb: .write)
+        t.equal(next.conversationRunStart(next.id), running.since, "progress does not reload the conversation")
+        next.since = "2026-12-14T12:00:00.000Z"
+        t.check(next.conversationRunStart(next.id) != running.since, "a new run is visible even without an idle frame")
+        if let parent = store.family("thr_judge"), let start = parent.rootSince {
+            t.check(start != parent.since, "a child may keep the family clock running")
+            t.equal(parent.conversationRunStart(parent.id), start, "root chat follows its own clock from BB")
+        } else {
+            t.check(false, "missing root clock in busy fixture")
+        }
+        t.equal(FamilyState.queued.compactWorkKey, "strip.queued", "queue is not active work")
+        for state in [FamilyState.needs, .failed, .done, .stalled, .idle, .unknown] {
+            t.check(state.compactWorkKey == nil, "work label must not replace \(state)")
+        }
+        let text = DeckText(strings: Strings(lang: .ru), store: store)
+        t.check(!text.requestDetail(child).isEmpty, "show the pending decision in the conversation")
         let target = PeekView.conversation(.request(child))
         presenter.open(.peek)
         presenter.open(.card(target))

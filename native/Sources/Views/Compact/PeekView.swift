@@ -49,13 +49,8 @@ struct PeekView: View {
         .onTapGesture {
             if presenter.mode == .peek { presenter.open(.panel(lane: .all, selection: nil), source: .click) }
         }
-        .onChange(of: peek.rows, initial: true) { _, rows in
-            viewport?.report(surface: .peek, familyIds: rows.map { row in
-                switch row {
-                case .request(let request): return request.familyId
-                case .family(let family): return family.id
-                }
-            })
+        .onChange(of: peek.rows.map { Self.familyId($0) }, initial: true) { _, ids in
+            viewport?.report(surface: .peek, familyIds: ids)
         }
         .accessibilityElement(children: .contain)
     }
@@ -308,11 +303,9 @@ private struct PeekRowView: View {
         switch row {
         case .request(let request): return strings.t(Tokens.State.request(request.kind).key)
         case .family(let family):
-            switch family.state {
-            case .queued: return strings.t("strip.queued")
-            case .running, .needs: return strings.t("strip.working")
-            default: return strings.t(Tokens.State.family(family.state).key, ["n": 1])
-            }
+            if let key = family.state.compactWorkKey { return strings.t(key) }
+            if family.state == .needs { return strings.t("strip.working") }
+            return strings.t(Tokens.State.family(family.state).key, ["n": 1])
         }
     }
 
@@ -352,6 +345,9 @@ private struct PeekRowView: View {
                 return line(Format.oneLine(f.error?.text ?? strings.t("card.failed")))
             case .done:
                 return line(f.result?.line ?? "")
+            case .running, .needs:
+                // The state word already describes the work. Retain the outbound indicator.
+                return line("", outbound: NowText.render(f.now, lang: lang, presenting: presenting).outbound)
             default:
                 let line = NowText.render(f.now, lang: lang, presenting: presenting)
                 var text = line.text

@@ -6,6 +6,7 @@
 // No timers, no I/O. Owned by WP-1.
 import type { FileChange, NowLine, NowLineCore } from '../contract/v1.ts'
 import type { ListRow, PendingInteraction, ThreadChangedMessage, ThreadResponse } from '../shared/sdk-types.ts'
+import { hasRunningWork } from './classify.ts'
 
 export type StatusChange = NonNullable<NonNullable<ThreadChangedMessage['metadata']>['statusChange']>
 
@@ -41,6 +42,8 @@ export class ThreadStore {
 
   readonly interactions = new Map<string, InteractionEntry>()
   readonly lastItemAt = new Map<string, number>()
+  /** Members still working since the last published snapshot. An idle edge can be shorter than a flush. */
+  readonly continuingWork = new Set<string>()
   readonly lastSettle = new Map<string, { outcome: 'completed' | 'failed'; at: number }>()
   readonly retryQueued = new Map<string, boolean>()
   readonly failures = new Map<string, FailureInfo>()
@@ -157,6 +160,7 @@ export class ThreadStore {
   /** Drops a row and everything the plugin remembers about it. `tombstone` keeps stale reads from resurrecting it. */
   remove(id: string, tombstone: boolean): void {
     this.rows.delete(id)
+    this.continuingWork.delete(id)
     if (tombstone) this.tombstones.add(id)
     else this.absent.add(id)
     this.trim(this.absent)
@@ -221,6 +225,7 @@ export class ThreadStore {
 
   /** Records the plugin-side facts of a display-status transition (turn start for durations). */
   private noteDisplay(next: ListRow, previous: ListRow | undefined): void {
+    if (!previous || !hasRunningWork(previous) || !hasRunningWork(next)) this.continuingWork.delete(next.id)
     if (next.runtime.displayStatus === 'active' && previous?.runtime.displayStatus !== 'active') {
       // a new turn: forget the last settle; the stall clock starts at the turn start at the latest
       this.lastSettle.delete(next.id)

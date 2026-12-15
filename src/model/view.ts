@@ -60,7 +60,7 @@ export interface FamilyInfo {
   /** has a live member (running, stalled or queued) */
   live: boolean
   liveStalled: boolean
-  /** candidate run start: min statusChangedAt of live members */
+  /** start of the uninterrupted family run, or queue time when nobody is running */
   liveSince: number
   /** settle time: newest statusChangedAt of the family */
   settledAt: number
@@ -225,19 +225,20 @@ export function derive(input: DeriveInput): Derived {
     const liveStalled = allLiveStalled(allStates)
     const familyRequests = requestsByFamily.get(rootId) ?? []
     const familyThreads = [rootId, ...memberIds].map((id) => rows.get(id)).filter((r): r is ListRow => r !== undefined)
-    const liveRows = familyThreads.filter((r) => isLive(stateOf(r.id)) || stateOf(r.id) === 'queued')
-    const liveSince = liveRows.length > 0 ? Math.min(...liveRows.map((r) => r.statusChangedAt)) : root.statusChangedAt
+    const running = familyThreads.filter((r) => isLive(stateOf(r.id)))
+    const liveRows = running.length ? running : familyThreads.filter((r) => stateOf(r.id) === 'queued')
+    const continued = running.some((r) => store.continuingWork.has(r.id))
+    const previousStart = continued ? input.runStart.get(rootId) : undefined
+    const liveSince = previousStart ?? (liveRows.length ? Math.min(...liveRows.map((r) => r.statusChangedAt)) : root.statusChangedAt)
     const settledAt = Math.max(...familyThreads.map((r) => r.statusChangedAt))
     const failedAt = store.failures.get(rootId)?.at ?? root.statusChangedAt
     const oldestRequestAt = familyRequests.length > 0 ? Math.min(...familyRequests.map((r) => Date.parse(r.createdAt))) : null
     const silentRows = familyThreads.filter((r) => stateOf(r.id) === 'stalled')
     const lastItem = silentRows.length > 0 ? Math.max(...silentRows.map((r) => lastItemOf(store, r, input.startedAt))) : now
-    const lastActivityAt =
-      liveRows.length > 0 ? Math.max(...liveRows.map((r) => Math.max(store.lastItemAt.get(r.id) ?? 0, r.statusChangedAt))) : root.updatedAt
 
-    // age anchor (SPEC §6.3 «Age»)
+    // The same anchor drives age and running order. Item timestamps only measure silence.
     let since: number
-    if (lane === 'working') since = input.runStart.get(rootId) ?? liveSince
+    if (lane === 'working') since = liveSince
     else if (state === 'needs') since = oldestRequestAt ?? root.statusChangedAt
     else if (state === 'failed') since = failedAt
     else if (state === 'done') since = settledAt
@@ -311,6 +312,7 @@ export function derive(input: DeriveInput): Derived {
       rank: 0,
       state,
       ...(rootState !== state && { rootState }),
+      ...(rootState === 'running' && root.statusChangedAt !== since && { rootSince: iso(root.statusChangedAt) }),
       lane,
       title: titleOf(root),
       project: projectRef(root.projectId, store.projects),
@@ -351,7 +353,6 @@ export function derive(input: DeriveInput): Derived {
       oldestRequestAt,
       failedAt,
       lastItemAt: lastItem,
-      lastActivityAt,
       since,
       updatedAt: root.updatedAt,
     })

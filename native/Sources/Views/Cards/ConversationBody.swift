@@ -50,7 +50,7 @@ struct ConversationBody: View {
                                 link("chat.earlier") { query = Query(cursor: older) }
                                     .disabled(loading)
                             }
-                            if history.messages.isEmpty && !failed {
+                            if history.messages.isEmpty && !failed && (loading || (state.compactWorkKey == nil && pending == nil)) {
                                 Text(verbatim: text.t(loading || !history.loaded ? "chat.loading" : "chat.empty"))
                                     .font(Tokens.Typography.resultLine.font)
                                     .foregroundStyle(text.ink.secondary)
@@ -76,8 +76,15 @@ struct ConversationBody: View {
                         }
                     }.frame(height: Tokens.Size.fieldHeight)
                 } else if let pending {
-                    DeckButton(title: text.t("chat.question"), kind: .primary, symbol: Tokens.Conversation.symbol) {
-                        model.openCard(.request(pending.id))
+                    HStack(spacing: Layout.messageInset) {
+                        Text(verbatim: text.requestDetail(pending))
+                            .font(Tokens.Typography.resultLine.font)
+                            .foregroundStyle(text.ink.secondary)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                        DeckButton(title: text.t("chat.question"), kind: .primary, symbol: Tokens.Conversation.symbol) {
+                            model.openCard(.request(pending.id))
+                        }
                     }
                 } else {
                     composer
@@ -89,6 +96,7 @@ struct ConversationBody: View {
             }
         }
         .onChange(of: state) { query = Query() }
+        .onChange(of: family?.conversationRunStart(threadId)) { query = Query() }
         .onChange(of: pending?.id) { query = Query() }
         .onChange(of: model.sendingReply) { _, sending in if !sending { query = Query() } }
         .onChange(of: available) { _, live in if !live { clear() } }

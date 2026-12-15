@@ -28,6 +28,12 @@ export function hasActivity(row: Pick<ListRow, 'activity'>): boolean {
   )
 }
 
+/** Background work outlives the foreground turn, but waiting in the queue does not start a run. */
+export function hasRunningWork(row: Pick<ClassifyRow, 'runtime' | 'activity'>): boolean {
+  const display = row.runtime.displayStatus
+  return RUNNING_DISPLAY.has(display) || (display === 'idle' && hasActivity(row))
+}
+
 export interface ClassifyInput {
   row: ClassifyRow
   /** normalised pending requests of this thread */
@@ -63,7 +69,7 @@ export function classifyThread(input: ClassifyInput): ThreadState {
   if (isErrored(row, input.lastSettle) && !input.retryQueued && isUnread(row)) return 'failed'
   if (QUEUED_DISPLAY.has(display)) return 'queued'
   if (isStalled(input)) return 'stalled'
-  if (RUNNING_DISPLAY.has(display) || (display === 'idle' && hasActivity(row)) || row.queuedWork === 'waiting') {
+  if (hasRunningWork(row) || row.queuedWork === 'waiting') {
     return 'running'
   }
   if (display === 'idle' && isUnread(row)) return 'done'

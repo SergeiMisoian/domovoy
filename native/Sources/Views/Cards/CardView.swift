@@ -280,13 +280,7 @@ struct CardHeader: View {
 
     private var kindKey: String {
         if confirmed { return "kind.done" }
-        if inConversation, request == nil {
-            switch conversationState {
-            case .running: return "strip.working"
-            case .queued: return "strip.queued"
-            default: break
-            }
-        }
+        if inConversation, request == nil, let key = conversationState.compactWorkKey { return key }
         return style.key
     }
 

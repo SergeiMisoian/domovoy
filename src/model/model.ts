@@ -13,7 +13,7 @@ import { DetailScheduler, viewportThreads, type DetailKind } from '../detail/vie
 import { ReadBudget } from '../detail/budget.ts'
 import { KeyedThrottle, realTimers, sleep, type Timers } from '../shared/schedule.ts'
 import type { PendingInteraction, RealtimeConnectionMessage, ThreadChangedMessage, ThreadResponse } from '../shared/sdk-types.ts'
-import { hasActivity, isUnread, type ThreadState } from './classify.ts'
+import { hasActivity, isLive, isUnread, type ThreadState } from './classify.ts'
 import { currentItem, coreOf, sameLine, smooth, type CurrentItem, type ItemEventLike } from './now.ts'
 import { fileChangeItemId, fileChangesFromItem } from './requests.ts'
 import { extractResult } from './result.ts'
@@ -87,7 +87,6 @@ export class Model implements DomovoyModel {
   private flushTimer: unknown = null
   private lastFlushAt = Number.NEGATIVE_INFINITY
   private readonly runStart = new Map<string, number>()
-  private readonly wasLive = new Set<string>()
 
   /** startup / reconnect quiet baseline: nothing found by a sweep alerts */
   private baseline = true
@@ -489,13 +488,10 @@ export class Model implements DomovoyModel {
   }
 
   private trackRuns(d: Derived): void {
+    this.store.continuingWork.clear()
+    for (const [id, state] of d.states) if (isLive(state)) this.store.continuingWork.add(id)
     for (const [id, family] of d.info) {
-      if (family.live) {
-        if (!this.wasLive.has(id)) {
-          this.wasLive.add(id)
-          this.runStart.set(id, family.liveSince)
-        }
-      } else this.wasLive.delete(id)
+      if (family.live) this.runStart.set(id, family.liveSince)
     }
     for (const id of this.runStart.keys()) if (!d.info.has(id)) this.runStart.delete(id)
   }

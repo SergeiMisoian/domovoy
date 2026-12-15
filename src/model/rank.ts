@@ -4,7 +4,7 @@
 //   requests         oldest request first
 //   failed families  newest failure first
 //   stalled          longest silence first
-//   running          latest activity first
+//   running          newest run first, stable during the run
 //   queued           oldest first
 //   done             newest first
 //   idle             updatedAt descending
@@ -23,9 +23,7 @@ export interface RankFacts {
   failedAt: number
   /** newest item of the silent members (stalled): older = longer silence */
   lastItemAt: number
-  /** newest activity of a live member (running) */
-  lastActivityAt: number
-  /** queued since (queued) / settled at (done) */
+  /** run start (running) / queued since (queued) / settled at (done) */
   since: number
   updatedAt: number
 }
@@ -39,10 +37,9 @@ export function sortKey(f: RankFacts): number {
       return -f.failedAt
     case 'stalled':
       return f.lastItemAt
-    case 'running':
-      return -f.lastActivityAt
     case 'queued':
       return f.since
+    case 'running':
     case 'done':
       return -f.since
     default:

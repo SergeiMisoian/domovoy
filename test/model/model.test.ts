@@ -501,6 +501,84 @@ describe('event paths beyond the lifecycle (robustness)', () => {
 })
 
 describe('patches (SPEC §10.4 «Patches», §10.6 revisions)', () => {
+  for (const gap of [10, 300]) it(`a new run ranks first even with only ${gap} ms between runs`, async () => {
+    const w = await start({ rows: [active('older'), active('newer', { statusChangedAt: NOW - 5_000 })] })
+    const order = () => snapshotOf(w).families.map((f) => f.id)
+    assert.deepEqual(order(), ['newer', 'older'])
+    for (const id of ['older', 'newer', 'older']) {
+      w.realtime({ id, changes: [], metadata: { eventTypes: ['item/completed'] } })
+      await w.timers.advance(300)
+      assert.deepEqual(order(), ['newer', 'older'])
+    }
+    for (const displayStatus of ['idle', 'active'] as const) {
+      const t = w.timers.now()
+      const row = w.setRow('older', { displayStatus, statusChangedAt: t, updatedAt: t })
+      w.realtime({ id: row.id, changes: ['status-changed'], metadata: { statusChange: row } })
+      await w.timers.advance(displayStatus === 'idle' ? gap : 300)
+    }
+    assert.deepEqual(order(), ['older', 'newer'])
+    assert.equal(snapshotOf(w).families[0]?.since, new Date(w.timers.now() - 300).toISOString())
+  })
+
+  it('starts the running clock when a queued thread begins work', async () => {
+    const w = await start({ rows: [
+      makeRow('waiting', { displayStatus: 'pending', statusChangedAt: NOW - 90_000 }),
+      active('other'),
+    ] })
+    const t = w.timers.now()
+    const row = w.setRow('waiting', { displayStatus: 'active', statusChangedAt: t, updatedAt: t })
+    w.realtime({ id: row.id, changes: ['status-changed'], metadata: { statusChange: row } })
+    await w.timers.advance(300)
+    assert.equal(snapshotOf(w).families[0]?.id, 'waiting')
+    assert.equal(snapshotOf(w).families[0]?.since, new Date(t).toISOString())
+  })
+
+  it('keeps the family clock during background work but gives the root chat its own update', async () => {
+    const w = await start({ rows: [active('parent'), active('other', { statusChangedAt: NOW - 10_000 })] })
+    const t = w.timers.now()
+    const row = w.setRow('parent', { displayStatus: 'idle', activity: { activeBackgroundAgentCount: 1 },
+      statusChangedAt: t, updatedAt: t })
+    w.realtime({ id: row.id, changes: ['status-changed'], metadata: { statusChange: row } })
+    await w.timers.advance(300)
+    const families = snapshotOf(w).families
+    assert.deepEqual(families.map(f => f.id), ['other', 'parent'])
+    assert.equal(families[1]?.since, new Date(NOW - 60_000).toISOString())
+    assert.equal(families[1]?.rootSince, new Date(t).toISOString())
+  })
+
+  it('refreshes a new root turn while a child keeps the family in place', async () => {
+    const w = await start({ rows: [
+      active('parent'), active('child', { parentThreadId: 'parent', statusChangedAt: NOW - 20_000 }),
+      active('other', { statusChangedAt: NOW - 10_000 }),
+    ] })
+    for (const displayStatus of ['idle', 'active'] as const) {
+      const t = w.timers.now()
+      const row = w.setRow('parent', { displayStatus, statusChangedAt: t, updatedAt: t })
+      w.realtime({ id: row.id, changes: ['status-changed'], metadata: { statusChange: row } })
+      await w.timers.advance(displayStatus === 'idle' ? 10 : 300)
+    }
+    const families = snapshotOf(w).families
+    assert.deepEqual(families.map(f => f.id), ['other', 'parent'])
+    assert.equal(families[1]?.since, new Date(NOW - 60_000).toISOString())
+    assert.equal(families[1]?.rootSince, new Date(w.timers.now() - 300).toISOString())
+  })
+
+  it('keeps a family in place while a child finishes and restarts beside a running parent', async () => {
+    const w = await start({ rows: [
+      active('parent'), active('child', { parentThreadId: 'parent', statusChangedAt: NOW - 20_000 }),
+      active('other', { statusChangedAt: NOW - 10_000 }),
+    ] })
+    for (const displayStatus of ['idle', 'active'] as const) {
+      const t = w.timers.now()
+      const row = w.setRow('child', { displayStatus, statusChangedAt: t, updatedAt: t })
+      w.realtime({ id: row.id, changes: ['status-changed'], metadata: { statusChange: row } })
+      await w.timers.advance(300)
+      const families = snapshotOf(w).families
+      assert.deepEqual(families.map(f => f.id), ['other', 'parent'])
+      assert.equal(families[1]?.since, new Date(NOW - 60_000).toISOString())
+    }
+  })
+
   it('rev-numbered, consecutive, ≤ 4 Hz under an event storm; snapshot().rev === rev', async () => {
     const rows: ListRow[] = [makeRow('root')]
     for (let i = 0; i < 24; i += 1) rows.push(active(`c${i}`, { parentThreadId: 'root' }))
@@ -587,7 +665,7 @@ describe('viewport-driven detail reads (SPEC §10.5)', () => {
       await w.timers.advance(1_000)
     }
     await w.timers.advance(10_000)
-    // the warm set (top 3 running) moves with activity; r20…r39 are never on screen nor near the top
+    // The warm set (top 3 running) stays in start order. r20…r39 are never on screen nor near the top.
     assert.ok(readThreads.size > 0)
     assert.ok(readThreads.size <= 16, `≤ 16 threads read (got ${readThreads.size})`)
     for (const id of viewport.familyIds) assert.ok(readThreads.has(id), `${id} is on screen and read`)

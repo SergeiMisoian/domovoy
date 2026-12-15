@@ -297,6 +297,8 @@ export const Family = z.strictObject({
   state: FamilyState,
   /** Own state when descendants change the family's status. */
   rootState: FamilyState.optional(),
+  /** Root status boundary when a child or background job keeps the family clock running. */
+  rootSince: Instant.optional(),
   lane: Lane,
   title: Title,
   project: ProjectRef,

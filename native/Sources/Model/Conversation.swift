@@ -1,9 +1,27 @@
 import Foundation
 
+extension FamilyState {
+    /// The compact surfaces show a steady label. The full panel keeps operation details.
+    var compactWorkKey: String? {
+        switch self {
+        case .running: return "now.think"
+        case .queued: return "strip.queued"
+        default: return nil
+        }
+    }
+}
+
 extension Family {
     func conversationState(_ threadId: String) -> FamilyState {
         if threadId == id { return rootState ?? state }
         return members.first { $0.id == threadId }?.state ?? .unknown
+    }
+
+    /// A quick completion followed by a queued task can arrive in one update, still running.
+    func conversationRunStart(_ threadId: String) -> Instant? {
+        guard conversationState(threadId) == .running else { return nil }
+        if threadId == id { return rootSince ?? since }
+        return members.first { $0.id == threadId }?.since
     }
 }
 
@@ -72,7 +90,7 @@ struct ConversationHistory {
             messages = items.filter { !known.contains($0.id) } + messages
             older = page.older == cursor ? nil : page.older
         } else if let first = items.first, let index = messages.firstIndex(where: { $0.id == first.id }) {
-            // Replace overlapping rows, including a streaming answer whose id hasn't changed.
+            // A final answer can arrive after its prompt while the card stays open.
             messages = Array(messages.prefix(index)) + items
             if index == 0 { older = page.older }
         } else {

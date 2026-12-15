@@ -183,7 +183,21 @@ describe('quiet completion and failure rules', () => {
 })
 
 describe('rank order (SPEC §6.2)', () => {
-  it('requests (oldest) > failed (newest) > stalled (longest silence) > running (latest activity) > queued (oldest) > done (newest) > idle', () => {
+  it('keeps running threads in start order while they and their children report progress', () => {
+    const s = store([
+      active('first', { statusChangedAt: NOW - 40_000 }),
+      active('second', { statusChangedAt: NOW - 10_000 }),
+      active('child', { parentThreadId: 'first', statusChangedAt: NOW - 1_000 }),
+    ])
+    for (const id of ['child', 'first', 'second', 'first']) {
+      s.lastItemAt.set(id, NOW)
+      assert.deepEqual(run(s).families.map((f) => f.id), ['second', 'first'])
+    }
+    s.setInteraction(interactions.question('q', 'child'))
+    assert.deepEqual(run(s).families.map((f) => f.id), ['first', 'second'])
+  })
+
+  it('requests (oldest) > failed (newest) > stalled (longest silence) > running (latest start) > queued (oldest) > done (newest) > idle', () => {
     const rows: ListRow[] = [
       row('idle1', { updatedAt: NOW - 10_000 }),
       row('idle2', { updatedAt: NOW - 1_000 }),
