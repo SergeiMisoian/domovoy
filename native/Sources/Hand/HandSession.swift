@@ -1,6 +1,21 @@
 import AppKit
 import Observation
 
+enum HandDestination { case project, thread }
+
+enum HandQuickAction: String, CaseIterable {
+    case reply, explain, translate, fill
+
+    var symbol: String {
+        switch self {
+        case .reply: "arrowshape.turn.up.left"
+        case .explain: "lightbulb"
+        case .translate: "character.bubble"
+        case .fill: "square.and.pencil"
+        }
+    }
+}
+
 /// Preserve how the pending crop was chosen across the Screen Recording prompt and a possible retry.
 struct HandRegion {
     let area: CGRect
@@ -34,6 +49,8 @@ final class HandSession {
     private(set) var label = ""
     private(set) var recognized = ""
     var editing: UUID?
+    var picker: HandDestination?
+    private var lastAction: HandQuickAction?
     var context: String
     var instruction = ""
     var answer = ""
@@ -70,10 +87,33 @@ final class HandSession {
         instruction.utf16.count > HandRequest.instructionLimit || context.utf16.count > HandRequest.contextLimit
     }
     var canStart: Bool {
-        !blocked && phase == .ready && editing == nil && region == nil && !tooLong && route.ready &&
+        composing && region == nil && !tooLong && route.ready &&
             !instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
-    var canAdd: Bool { !blocked && phase == .ready && editing == nil && frames.count < HandRequest.maxImages }
+    var composing: Bool { !blocked && phase == .ready && editing == nil && picker == nil }
+    var canAdd: Bool { composing && frames.count < HandRequest.maxImages }
+
+    // A shortcut owns only its unchanged first line. Never infer a template from text the user typed.
+    var activeAction: HandQuickAction? {
+        guard let lastAction else { return nil }
+        let prompt = t(lastAction.rawValue + "Task")
+        return instruction == prompt || instruction.hasPrefix(prompt + "\n") ? lastAction : nil
+    }
+
+    func apply(_ action: HandQuickAction) {
+        guard composing else { return }
+        let previous = activeAction
+        var tail = instruction
+        if previous != nil { tail = String(tail.drop(while: { $0 != "\n" }).dropFirst()) }
+        lastAction = previous == action ? nil : action
+        let prompt = lastAction.map { t($0.rawValue + "Task") } ?? ""
+        instruction = [prompt, tail].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    func addArea() {
+        guard canAdd else { return }
+        if let region { read(region) } else { selectArea() }
+    }
     private var source: String {
         ([instruction, context, recognized, window.app] + frames.map(\.app)).joined(separator: "\n")
     }
@@ -306,6 +346,8 @@ final class HandSession {
         route.clear()
         context = ""
         instruction = ""
+        lastAction = nil
+        picker = nil
         frames = []
         editing = nil
         recognized = ""

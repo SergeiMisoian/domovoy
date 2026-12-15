@@ -75,7 +75,7 @@ final class HandController {
               presenter.mode.isCompact || presenter.mode == .peek,
               HandDrag.canStart(at: point, in: geometry) else { return false }
         if tracking { abortDrag() }
-        if session?.busy == true || session?.editing != nil || !selectors.isEmpty { return true }
+        if session?.busy == true || session?.editing != nil || session?.picker != nil || !selectors.isEmpty { return true }
         if event.modifierFlags.contains(.option), let last = jobs.last {
             if session?.phase == .ready { return true }
             dismiss()
@@ -83,7 +83,7 @@ final class HandController {
             return true
         }
         if let draft = session, draft.phase == .ready,
-           !draft.frames.isEmpty || !draft.instruction.isEmpty {
+           !draft.frames.isEmpty || !draft.instruction.isEmpty || !draft.context.isEmpty {
             guard draft.canAdd else { return true }
             panel?.orderOut(nil)
         } else { dismiss() }
@@ -335,6 +335,7 @@ final class HandController {
         model.close = { [weak self, weak model] in
             guard let self, let model, self.session === model else { return }
             if model.editing != nil { model.editing = nil; return }
+            if model.picker != nil { model.picker = nil; return }
             guard model.phase != .sending else { return }
             self.dismiss()
         }
@@ -380,15 +381,21 @@ final class HandController {
                       display: ScreenInfo? = nil, focus: Bool = true) {
         panel?.orderOut(nil)
         session = model
-        let frame = HandLayout.card(near: point, avoiding: box, visible: (display ?? model.screen).visibleFrame)
+        let visible = (display ?? model.screen).visibleFrame
+        let frame = HandLayout.card(near: point, avoiding: box, visible: visible)
         let window = HandPanel(frame: frame)
-        let host = NSHostingView(rootView: HandCard(model: model))
+        let host = NSHostingView(rootView: HandCard(model: model) { [weak window] expanded in
+            let next = HandLayout.card(near: point, avoiding: box, visible: visible, expanded: expanded)
+            if window?.frame != next { window?.setFrame(next, display: true) }
+        })
         host.sizingOptions = []
         host.frame = CGRect(origin: .zero, size: frame.size)
         host.autoresizingMask = [.width, .height]
         window.contentView = host
         window.onCancel = model.close
         window.onRun = { [weak model] in model?.start() }
+        window.onQuickAction = { [weak model] in model?.apply($0) }
+        window.onAddArea = { [weak model] in model?.addArea() }
         panel = window
         window.orderFrontRegardless()
         if focus { window.makeKey() }
@@ -397,7 +404,7 @@ final class HandController {
                 MainActor.assumeIsolated {
                     guard let self, let model = self.session else { return }
                     if model.phase == .tracking || model.phase == .result ||
-                        (model.phase == .ready && model.frames.isEmpty && model.instruction.isEmpty && model.region == nil) {
+                        (model.composing && model.frames.isEmpty && model.instruction.isEmpty && model.context.isEmpty && model.region == nil) {
                         self.dismiss()
                     }
                 }

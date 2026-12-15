@@ -53,9 +53,10 @@ struct HandOutline {
 
 enum HandLayout {
     /// Prefer the nearest gap below or above the selection. On small displays fall back to a clamped frame.
-    static func card(near p: CGPoint, avoiding target: CGRect, visible: CGRect) -> CGRect {
+    static func card(near p: CGPoint, avoiding target: CGRect, visible: CGRect, expanded: Bool = false) -> CGRect {
         let safe = visible.insetBy(dx: 10, dy: 10)
-        let w = min(Tokens.Hand.frame.width, safe.width), h = min(Tokens.Hand.frame.height, safe.height)
+        let w = min(Tokens.Hand.frame.width, safe.width)
+        let h = min(expanded ? Tokens.Hand.expandedHeight : Tokens.Hand.frame.height, safe.height)
         func fit(_ x: CGFloat, _ y: CGFloat) -> CGRect {
             CGRect(x: max(safe.minX, min(x, safe.maxX - w)), y: max(safe.minY, min(y, safe.maxY - h)),
                    width: w, height: h).integral

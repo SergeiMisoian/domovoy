@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 final class HandSuite: SelfTestSuite {
     override class var name: String { "hand" }
@@ -151,6 +152,29 @@ final class HandSuite: SelfTestSuite {
         card.route.reload()
         for _ in 0..<50 where card.route.loading { await Task.yield() }
         t.check(card.route.ready && !card.canStart, "no implicit task")
+        t.begin("hand.composer")
+        card.instruction = "В четверг в 16:00"
+        card.apply(.reply)
+        t.equal(card.instruction, card.t("replyTask") + "\nВ четверг в 16:00", "shortcut preserves the user's draft")
+        card.apply(.translate)
+        t.equal(card.instruction, card.t("translateTask") + "\nВ четверг в 16:00", "switch just the template")
+        card.apply(.translate)
+        t.equal(card.instruction, "В четверг в 16:00", "toggle returns to the original draft")
+        card.apply(.fill)
+        card.instruction = "Исправленная просьба"
+        card.apply(.explain)
+        t.check(card.instruction.hasSuffix("Исправленная просьба"), "never overwrite an edited template")
+        card.picker = .thread
+        let preserved = card.instruction
+        card.apply(.reply)
+        card.start()
+        t.check(!card.canStart && !card.canAdd && card.instruction == preserved && sent.isEmpty,
+                "no submit, template or capture during search")
+        card.picker = nil
+        t.check(card.canStart && card.canAdd && sent.isEmpty, "returning to a draft has no side effects")
+        let compact = HandLayout.card(near: point, avoiding: crop, visible: visible)
+        let large = HandLayout.card(near: point, avoiding: crop, visible: visible, expanded: true)
+        t.check(compact.height < 360 && large.height == 510 && visible.contains(large), "compact prompt and full markup canvas")
         card.instruction = "Переведи"
         // Both crops are outside the test display, so neither can reach the screen capture service.
         card.read(HandRegion(area: crop, window: win, screen: g.screen, automaticPoint: nil), promptForAccess: false)
@@ -327,5 +351,27 @@ final class HandSuite: SelfTestSuite {
         t.equal(result?.size, CGSize(width: 240, height: 61), "keyboard selection with precision resizing")
         t.equal(result?.midX, panel.frame.midX + 12, "selection is returned in screen coordinates")
         t.check(panel.styleMask.contains(.nonactivatingPanel) && !panel.canBecomeMain, "keep the target app active")
+
+        var templates: [HandQuickAction] = []
+        var added = 0, started = 0
+        panel.onQuickAction = { templates.append($0) }
+        panel.onAddArea = { added += 1 }
+        panel.onRun = { started += 1 }
+        func command(_ code: UInt16, _ flags: NSEvent.ModifierFlags = .command, repeated: Bool = false) {
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                           windowNumber: panel.windowNumber, context: nil, characters: "ф",
+                                           charactersIgnoringModifiers: "ф", isARepeat: repeated, keyCode: code) {
+                _ = panel.performKeyEquivalent(with: event)
+            }
+        }
+        for code in KeyRouter.Code.digits.prefix(4) { command(code) }
+        command(KeyRouter.Code.digits[0], repeated: true)
+        command(UInt16(kVK_ANSI_A), [.command, .shift])
+        command(UInt16(kVK_ANSI_A), [.command, .shift], repeated: true)
+        t.equal(templates, [.reply, .explain, .translate, .fill], "physical shortcuts match chip order, ignoring repeats")
+        t.check(added == 1 && started == 0, "quick actions and adding an area never send")
+        command(KeyRouter.Code.ret)
+        command(KeyRouter.Code.ret, repeated: true)
+        t.equal(started, 1, "Command Return handles only the original press")
     }
 }
