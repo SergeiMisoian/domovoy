@@ -1,6 +1,7 @@
-# «Домовой» (Domovoy): FINAL SPEC of the bb notch companion
+# Domovoy · Original BB notch specification
 
-Status: **final design spec, ready to build** (nothing built, installed or enabled). Date: 2026-12-11.
+> **Archive · December 11, 2026.** This specification predates implementation. The Russian strings below document the localized interface. See [today’s guides](README.md) for current behavior.
+
 Supersedes the three concepts in `concepts/` (calm «Кивок», deck «Мостик», live «Тук»).
 Base: calm. Grafts from deck and live follow both judges' verdicts. The decision log is in §13.
 Mockup: `final-mockup.html`, next to this file (1512×982, static, inline CSS/SVG, no JS, no network).
@@ -16,32 +17,17 @@ to learn what users value and what fails.
 
 ---
 
-## 0. Кратко (RU)
+## 0. Original proposal
 
-- **Имя: «Домовой» (Domovoy).** Домовой — хранитель дома: его не видно, пока всё в порядке, он следит за хозяйством и
-  стучит, когда что-то не так. Чёлка у него закрывает глаза. Отсюда знак: тёмная «чёлка» и два глаза под ней. Поверхность
-  на экране по-прежнему называется «чёлка»: «Домовой живёт в чёлке». CLI `bb domovoy`, плагин `bb-plugin-domovoy`.
-- **Принцип: невидим, пока ничего не важно.** Ушки появляются, только когда есть факт. Левое ушко — «вам»: значок самого
-  старого запроса и счёт (янтарь), иначе сбой (коралл), иначе непрочитанное готовое (мята). Правое ушко — «работа»: число
-  работающих тредов-семей и статичное кольцо прогресса без цвета. В ушках ничего не движется.
-- **Только три цвета несут смысл:** янтарь — нужно вам, коралл — ход умер, мята — готово и не прочитано. Работа без цвета.
-  У каждого состояния своя форма значка.
-- **Правило «горлышка».** Всё, что появляется само (сигнал, итог, сводка, взгляд), в полосе строки меню не шире ушек и
-  расширяется только ниже неё. Строку меню и статус-иконки не закрывает. «Плечи» над строкой меню занимает только панель,
-  которую вы открыли сами.
-- **Кивок.** Новый запрос: чёлка один раз опускается на 6 pt с янтарным бликом по кромке, затем «сигнал» с ответом прямо
-  в нём. Запрос не теряется: он остаётся в ушке, пока на него не ответят.
-- **Клавиатура (по физическим клавишам, работает в ЙЦУКЕН):** ⌃⌥K открывает самый старый запрос. Дальше: y — да,
-  n — нет, 1–9 — вариант, r — ответить, o — открыть в bb, e — прочитано, ⇧E — в архив, ⌘Z — отменить. ⏎ никогда не
-  разрешает. Стоп — ⌘. дважды. Опасные команды и внешние отправки — удерживать y 600 мс.
-- **Семья — одна строка.** Корень и до 24 детей — одна строка с «лесенкой» сегментов и счётом «18/24 · 1 ждёт · 1 сбой».
-  Вопрос ребёнка или внука поднимается в «Ждут вас» с путём. О завершении семья сообщает один раз, дети не звенят.
-- **«Сейчас» по-русски, без ИИ:** «Asana: переносит „Счёт Kalinka“», «Slack: отправляет ↗ в #ops», «Ждёт 3 дочерних»,
-  «Молчит 9 мин · последнее: …». **«Итог»** вместо «готово»: строка результата и факты (время, 24/24, PR).
-- **Тишина, блокировка, режим показа.** Тишина на час / до утра: ушки остаются, звуков и сигналов нет. После блокировки
-  или тишины — одна сводка «Пока вас не было · 47 мин», без повтора всех событий. «Режим показа» скрывает тексты.
-- **P0** — вертикальный срез: ведущий (контракт и токены) и 7 пакетов с раздельными файлами. Голос не делаем, но для него зарезервированы
-  слот в левом ушке и горлышке, шина намерений и единый аудиосервис.
+- **Name.** In Slavic folklore, a domovoy looks after a house and knocks when something calls for attention. The first icon placed two eyes below a dark fringe. The plugin name was `bb-plugin-domovoy` and the command was `bb domovoy`.
+- **Quiet by default.** With no activity the display stayed clear. The left side showed the oldest request, otherwise a failure or an unread result. Amber meant a decision, coral a failure and mint a result. Distinct symbols kept the states readable without color. The right side counted working families with a static, neutral progress ring.
+- **Menu bar clearance.** Automatic notices, results, digests and previews kept the compact width through the menu bar. They widened only below it. A panel deliberately opened by the user could use extra width.
+- **New requests.** A single 6 pt nod and an amber edge introduced a card with an inline answer. The indicator persisted until the request was resolved.
+- **Keys.** Control + Option + K opened the oldest request. Hardware key codes kept Y and N, choices 1–9, R for reply, O for BB, E for read, Shift + E for archive and Command + Z for undo available on a Russian layout. Return could never approve. Stopping took two Command + period presses. Dangerous actions and external sends required holding Y for 600 ms.
+- **Families.** A parent and up to 24 children shared a segmented row. A child’s or grandchild’s request rose to the top with a breadcrumb. The family announced completion once.
+- **Activity.** Deterministic summaries described the current action, waiting children or minutes since the last event. A result included the output and facts such as time, count or pull request.
+- **Interruptions.** Quiet mode kept indicators visible while muting alerts for an hour or until morning. A single digest covered time away. Presentation mode hid text.
+- **Scope.** A lead package defined the contract and tokens for seven implementation packages. The design reserved space and interfaces for voice in a later version.
 
 ---
 

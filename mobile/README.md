@@ -1,33 +1,44 @@
-# Домовой на iPhone 15 Pro Max
+# Domovoy on iPhone
 
-Веб-панель работает отдельно от плагина Mac. Нативный проект для iOS 17 и новее добавляет Live Activity. Установка и работа на устройстве требуют проверки в Xcode.
+[Back to the Mac plugin](../README.md)
 
-## С телефона
+The optional phone companion shows a read-only summary of BB activity. It is separate from the macOS plugin. The web view works in Safari. The experimental native project adds a Live Activity on iOS 17 and later. It still needs a signed build and verification on a physical iPhone.
 
-Открой личную ссылку BB Connect в Safari, где выполнен вход в BB. Нажатие на заголовок списка сворачивает его. «Показать пример» локально перебирает вымышленные статусы. Для выхода нажми «Вернуться к моим тредам». Пример не меняет треды или плагин.
+## Open the status page
 
-Веб-страница показывает статусы и не рисует островок. Системное отображение доступно только через нативную Live Activity.
+Use your own BB Connect link in a signed-in Safari session. Tap the list heading to collapse it. The example mode cycles through fictional states locally. Return to your own threads to exit. The demo leaves the plugin and your real threads unchanged.
 
-Белый означает работу, жёлтый — вопрос или разрешение, красный — ошибку, зелёный — непрочитанный результат. Номер обозначает позицию в текущем списке. При изменении состава она может поменяться. В режиме показа все треды скрыты.
+White means working, yellow means a question or permission request, red means failure and green means an unread result. The number is a position in the current list and may change when membership changes. Presenting hides all threads. Only the native Live Activity can use the system Dynamic Island.
 
-## На Mac
+## Run the companion service
 
-При уже запущенном сервере используй его существующий адрес. Для нового запуска нужны Node 22.15+, команда bb и действующий Домовой. Из корня проекта запусти `node mobile/server.mjs`, затем `bb connect expose PORT` с выведенным номером порта. Ссылка доступна в сессии владельца. Чтобы сохранить адрес при повторном запуске, используй `PORT=номер node mobile/server.mjs`. При остановке закрой соответствующий порт через `bb connect unexpose PORT`. Если поменялся адрес, перегенерируй проект.
+Use the existing service URL if one is already running. A new service needs Node.js 22.15+, the `bb` CLI and a running Domovoy on the Mac. From the repository root, start it with the following command.
 
-Сервер слушает только 127.0.0.1. При видимой странице раз в восемь секунд она запрашивает сводку. Внутри Mac используется `bb domovoy snapshot --json`. На телефон передаются только состояния и признаки тишины и приватности. Прямых действий с тредами нет. При отключении BB данные скрываются. Сервис, Mac и BB Connect должны оставаться доступными.
+```sh
+node mobile/server.mjs
+```
 
-## Нативная установка
+To make the service available to your BB Connect session, run `bb connect expose PORT` with the port printed by the server. To keep the port stable across restarts, set `PORT` when launching the service. Close the share with `bb connect unexpose PORT` when finished. Regenerate the Xcode project if the URL changes.
 
-В готовом архиве открой `Domovoy.xcodeproj` в полном Xcode. При сборке из репозитория сначала выполни `node mobile/project.mjs https://АДРЕС` с фактическим адресом выделенной страницы BB Connect. Генератор записывает этот адрес в локальный проект. Для пересборки пиксельных ресурсов доступен `node mobile/art.mjs`.
+The service listens on loopback. A visible page polls every eight seconds. The Mac runs `bb domovoy snapshot --json` locally. Only state and quiet or privacy flags travel to the phone. The service offers no thread actions. If BB disconnects, the page hides the data. Keep the Mac, service and BB Connect reachable.
 
-1. В Xcode добавь свой Apple Account. Выбери одну команду в Signing & Capabilities для Domovoy и Island, оставь автоматическую подпись.
-2. Подключи разблокированный iPhone к Mac, заверши сопряжение и при запросе iOS включи режим разработчика. Выбери схему Domovoy, iPhone и Run.
-3. Открой приложение. При необходимости войди в свою сессию BB внутри приложения. После загрузки данных нажми «Включить Dynamic Island». Удержание островка раскрывает сводку. «Остановить» завершает показ.
+## Build the native app
 
-Виджет не получает веб-сеанс и тексты тредов. Активность обновляется из открытого приложения. Через минуту без обновлений вместо статусов видны часы. Обновления из фона через Apple Push Notification service не подключены. На конкретном iPhone нужно проверить вход через BB Connect в WebKit, подпись, виджеты и расположение относительно датчиков. Веб-авторизация Safari и WKWebView может различаться.
+Open `Domovoy.xcodeproj` from a generated archive in full Xcode. From a source checkout, first run `node mobile/project.mjs https://YOUR-BB-CONNECT-HOST` with the actual URL of your dedicated page. This stores the address in the local project. To rebuild the pixel resources, use `node mobile/art.mjs`.
 
-## Проверки
+1. Add your Apple Account to Xcode. In Signing & Capabilities choose the same team for Domovoy and Island. Keep automatic signing enabled.
+2. Pair an unlocked iPhone with the Mac. Enable Developer Mode if prompted. Select the Domovoy scheme and device, then click Run.
+3. Open the app and sign in to your BB session if needed. After the data loads, start the Live Activity. Long-press the island for a summary and use the stop control to end it.
 
-- `node --test mobile/test/phone.test.mjs` проверяет сводку и HTTP.
-- `swiftc mobile/ios/Shared/Signal.swift mobile/test/main.swift -o /tmp/domovoy-phone-test && /tmp/domovoy-phone-test` проверяет ограничения данных виджета.
-- После генерации проекта `python3 mobile/test/project.py` проверяет состав обеих целей. Эта проверка не заменяет сборку iOS.
+The widget receives neither session credentials nor thread text. The open app supplies updates. After one minute without updates it falls back to a clock. Background delivery through Apple Push Notification service is outside this prototype. Verify signing, WebKit login, widget layout and sensor clearance on your device. Safari and WKWebView can have separate login sessions.
+
+## Check the implementation
+
+```sh
+node --test mobile/test/phone.test.mjs
+swiftc mobile/ios/Shared/Signal.swift mobile/test/main.swift -o /tmp/domovoy-phone-test
+/tmp/domovoy-phone-test
+python3 mobile/test/project.py
+```
+
+The tests cover HTTP, the summary, widget payload limits and the two generated targets. Run the final command after generating the project. A real iOS build is a separate check.

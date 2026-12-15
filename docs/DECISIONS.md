@@ -1,5 +1,7 @@
 # «Домовой»: decisions of WP-0 (lead) — the frozen base for WP-1 … WP-7
 
+> **Engineering archive.** This file describes the initial development cycle. See [the documentation index](README.md) for current instructions.
+
 Date: 2026-12-11. Author: WP-0 (contract, tokens, skeleton). Read with `SPEC.md` (§10 architecture, §11 delivery).
 Nothing here was installed, enabled, reloaded or run live; Slice 0 belongs to the integrator (see D-12).
 

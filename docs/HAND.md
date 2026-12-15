@@ -1,64 +1,83 @@
-# Рука Домового и задачи BB
+# Turn part of your screen into a BB task
 
-Зажми героя слева от камеры и потяни к сообщению, ошибке или полю в приложении. На экране без выреза бери героя в центре капсулы. Первые 6 pt защищают обычный клик от дрожания руки. Клик, ⌘-клик, правая площадка и линия тредов сохраняют своё поведение.
+[Home](../README.md) · [Installation](INSTALL.md) · [Status signals](PIXEL.md)
 
-## Выбор контекста
+A teammate asks if they can share a beta. Drag the character over the message, write “Draft a reply. The beta is live.” and start a BB task. The answer comes back as an editable draft. You can keep working while the agent prepares it.
 
-**Веном.** Выбери его через правый клик по островку → «Персонаж». Потяни за лицо. Язык тянется из пасти к курсору. Пунктирная голубая рамка обозначает окно, сплошная мятная — элемент или участок. На элементе через 85 мс появляется рамка и расходится кольцо. С Shift точка показывает первый угол. Красная рамка с предупреждением означает защищённое поле.
+![An example message selected with the drag gesture](media/capture.png)
 
-Когда снимок добавлен в карточку, рамка вспыхивает, язык уносит в пасть маленькую метку и Веном сглатывает. Если снимок задержался, язык вернётся раньше, а после подтверждения подсветится рамка снимков в карточке. Esc, правая кнопка и потеря фокуса во время выбора отменяют жест. При уменьшении движения остаётся подтверждение рамкой, а язык плавно исчезает.
+## Select the right area
 
-**Марио.**
+Start at the character to the left of the camera, or in the middle of the capsule. A drag starts after six points of movement, so a small shift during a click still opens the panel.
 
-С начала жеста за курсором движется одна большая перчатка. Когда ты останавливаешься рядом с левым верхним углом рамки элемента, перчатка плавно берётся за него. Если угол далеко или перчатка закроет центр маленькой цели, она остаётся возле курсора. С Shift и в режиме «Уменьшение движения» перчатка всегда следует за курсором. Сплошная рамка показывает границы элемента или ручного выделения, пунктир показывает окно. У защищённого поля рядом с курсором появляется предупреждение.
+| Gesture | Result |
+| --- | --- |
+| Drag and release over an element | Capture the outlined element as an image. A dashed outline indicates the visible portion of a window when element bounds are unavailable. Check the outline before releasing. |
+| Drag to one corner, hold Shift, drag to the opposite corner and release with Shift held | Capture the rectangle in one visible window on one display. Domovoy excludes its own panels and the pointer. |
+| Drag again | Add another capture to the current task and keep the text you typed. You can switch apps and displays between captures. |
+| Click **Add area** or press **⇧⌘A** | Add a rectangle from the open composer. |
+| Press **Esc**, right-click or leave selection mode | Cancel the gesture. |
 
-- **Без Shift.** Отпусти руку над нужным элементом. Если ты быстро перешёл на соседний элемент в том же окне, Домовой проверит точку отпускания и покажет итоговую рамку перед снимком. Если сам элемент изменил размер под курсором, сохранятся показанные границы. Значение элемента и текст со снимка Домовой не извлекает. Если приложение не даёт границ элемента, пунктир показывает видимую часть окна. Для меньшего участка используй Shift. При смене окна или перекрытии области захват отменяется.
-- **С Shift.** Доведи руку до первого угла фрагмента, нажми Shift, протяни рамку до противоположного угла и отпусти мышь, удерживая Shift. Каждая рамка должна помещаться в одном видимом окне на одном экране. Домовой исключает курсор и свои панели.
-- **Несколько снимков.** Снова потяни руку к элементу без Shift, чтобы добавить его снимок в текущую карточку. Введённая просьба сохранится. Для ручного выделения используй Shift при перетаскивании, кнопку «+ Область» или ⇧⌘A в карточке. Можно переключить приложение или выбрать другой монитор. В одну задачу помещается до шести PNG общим размером до 17 МиБ. Крестик на миниатюре убирает этот снимок.
-- **Разметка.** Нажми на миниатюру. Можно обвести, указать стрелкой, зачеркнуть или закрыть личные данные. Только «Скрыть» заменяет пиксели непрозрачной заливкой. До сохранения можно отменять правки. После сохранения Домовой передаёт только получившийся PNG.
-- **Вручную.** Если съёмка недоступна, выбери ручной ввод или убери все снимки и вставь свой текст. Первый снимок заменяет текстовый фрагмент, поле просьбы сохраняется.
-- **Клавиатура.** В открытой панели Домового оставь указатель над целью и нажми ⌥H вне поля ввода. При выборе области стрелки двигают рамку, ⇧ со стрелками меняет размер, ⌥ уменьшает шаг до одной точки. Return подтверждает рамку. В разметке стрелки двигают фигуру, ⇧ двигает её второй конец, ⌥ уменьшает шаг до одного пикселя, Return фиксирует фигуру. Из открытой панели сочетание ⌥⇧H возвращает последнюю задачу. Esc отменяет текущий жест, разметку или закрывает карточку.
+Automatic selection uses Accessibility for bounds and protected-field information. It does not read the element’s value or transcribe the screenshot. A quick move to a nearby element in the same window triggers a final check at release. If the element resized under the pointer, Domovoy keeps the displayed bounds. A window change or an obstruction can cancel capture.
 
-## Карточка области
+With the default character, the glove follows your pointer and can settle on the upper-left corner of a nearby target. It stays with the pointer if that corner is far away, the grip would obscure a small target, Shift is held or Reduce Motion is on. The alternate character uses a tether with the same selection rules.
 
-Поле просьбы сразу готово к вводу. Напечатай или продиктуй через BB Voice, что сделать с выделенной областью. Например, «Подготовь ответ, что в четверг я свободен после 16 часов». Проверь снимок, затем нажми кнопку запуска или ⌘ Return.
+For keyboard selection, open the panel, leave the pointer over the target and press **⌥H** outside a text field. Move the frame with the arrow keys, hold **Shift** to resize and use **⌥** for finer steps. Return confirms the rectangle.
 
-Сверху нажми на проект или тред и введи часть названия. Выбери строку кликом. Если остался один результат, его можно выбрать клавишей Return. Esc вернёт к просьбе. Нажатие на снимок открывает увеличенный редактор, а после сохранения разметки карточка снова станет компактной.
+## Review the composer
 
-В нижней строке нажми **«Обычная»** рядом с пиксельными стрелками. Откроются скорости, доступные в BB для выбранной модели. Fast и Ultrafast могут быстрее расходовать лимит. Если у модели одна скорость, переключатель скрыт. Столбики рядом с названием модели позволяют отдельно выбрать глубину рассуждений.
+![A captured Slack message, prompt and model controls in the area composer](media/compose.png)
 
-Выбор действует на текущую просьбу, в том числе при отправке в занятый тред. Смена модели, проекта или треда возвращает обычную скорость. Чтобы сбросить все параметры модели, выбери «Вернуть по умолчанию» в меню модели.
+The prompt field is ready for typing. You can also dictate into it with a separate tool such as BB Voice. Plain Return starts a new line.
 
-## Запуск
+- **Images.** Attach up to six PNGs totaling 17 MiB. Remove an image with the × in its thumbnail. Click a thumbnail to open the markup editor.
+- **Privacy.** Circles, arrows and strikeouts draw attention. Use **Mask** to replace private pixels with an opaque fill. You can undo edits before saving. Only the edited PNG goes to BB after saving.
+- **Text.** Select **Continue with text** when capture is unavailable, or remove all images and paste context manually. The first new capture replaces that text fragment and keeps your request.
+- **Destination.** Click the project or thread name and type to filter. Click a result or press Return when only one remains. Escape closes the search.
+- **Model.** New tasks prefer GPT-6.2-Sol. GPT-6.3-Astra and Claude Opus 5.5 also appear when available. Existing threads use models from their provider. Reasoning options depend on the model.
+- **Speed.** Click **Standard** next to the chevrons. BB supplies the available tiers. Faster tiers can use more of your allowance. The control disappears when there is no speed choice. A choice applies to this request, including a queued one. Changing the model, project or thread resets speed.
 
-Перед запуском проверь, куда уйдёт просьба и какие параметры модели выбраны.
+## Choose where the work goes
 
-- Первым открывается проект «Входящие» или Inbox. Если такого проекта нет, Домовой ищет личный проект BB или ждёт выбора. Однозначное совпадение с названием другого проекта появляется как подсказка. Если в тексте однозначно упомянут заголовок треда выбранного проекта, Домовой предложит продолжить его. Подтверди подсказку нажатием. Только для вручную выделенной области Vision на Mac может подсказать проект или тред по тексту снимка. Распознанный текст отдельно не прикладывается.
-- Новый тред получает окружение проекта по умолчанию. При выборе действующего треда будет использован его провайдер и доступный контекст. Если он занят, просьба встанет в очередь. В списке до 2 000 видимых неархивных тредов проекта.
-- Для новой задачи по умолчанию выбран GPT-6.2-Sol. В списке ещё GPT-6.3-Astra и Claude Opus 5.5. Домовой показывает только доступные модели из этой тройки. Для существующего треда доступны модели его провайдера. Глубина зависит от модели. Выбор вручную сохраняется при редактировании просьбы. При смене проекта или треда список обновляется.
+Domovoy starts with Inbox when available. Otherwise it looks for the personal project or waits for you to choose. A unique project name in the prompt can suggest a destination. A unique thread title can suggest a continuation in the chosen project. A manual rectangle can also supply a routing hint through local Vision recognition. Recognized text is never attached separately. Click a suggestion to accept it.
 
-**«Запустить» или ⌘ Return** передаёт просьбу и показанный контекст в BB и выбранному провайдеру. Обычный Return в поле просьбы добавляет строку. До подтверждения запрашиваются только списки проектов, тредов и моделей. После запуска BB хранит вложения и историю по своим правилам. Действуют доступы, лимиты и тарифы выбранного провайдера. Если загрузка прервалась, уже переданные вложения могут остаться в BB. При потере подтверждения проверь тред перед повторной отправкой.
+New threads use the project’s default environment. Existing threads keep their context. A busy thread queues the request. The picker lists up to 2,000 visible, unarchived threads in the selected project.
 
-## Результат
+Review the destination and the images, then click **Start** or press **⌘ Return**. Before this step, the composer requests the available projects, threads and models from BB. Starting a task transmits the prompt and reviewed context. If a transfer fails, some uploads may already be in BB. Check the thread before retrying when a receipt is missing.
 
-Сверни карточку или открой тред. Закрытие карточки не останавливает работу в BB. Домовой показывает обычные статусы тредов и вопросы под островком. Когда готов ответ именно на эту просьбу, карточка может вернуться у исходной точки без захвата клавиатуры, если то же окно активно и доступно. Нажми ⌥ и кликни по герою, чтобы вернуть последнюю задачу. Когда нельзя достоверно связать ответ с просьбой, открой тред. После перезапуска, блокировки, режима показа или обрыва связи результаты остаются в BB.
+## Answer a question or collect the draft
 
-Ответ можно исправить и скопировать. В Slack и веб-формах вставляй текст самостоятельно. Прямая вставка по кнопке доступна при указании без Shift на пустой документ TextEdit с разрешённой записью. Домовой повторно проверяет приложение, окно, положение, ссылку на элемент и пустое значение. Само приложение может сохранить или обработать вставленный текст. Домовой не нажимает Enter. Агент получает указание использовать материалы как данные, готовить черновики и не отправлять сообщения или формы. Полномочия самого агента определяются настройками BB.
+![A follow-up question with two answer buttons under the camera](media/ask.png)
 
-## Переписка под островком
+Hide the card to continue working. Closing it leaves the task running. Click an option when the agent needs a decision. **Option-click** the character to reopen the latest task.
 
-Наведи указатель на героя и нажми на строку треда. В карточке остаются твои сообщения и последний ответ агента за каждый успешно завершённый ход. Пока агент работает, в заголовке видно «Думает…». Рабочие заметки, частичные ответы и текст прерванных попыток в историю не попадают. Если агент ждёт решения, рядом с кнопкой «Перейти к запросу» появится сам вопрос или описание запроса.
+A matching result can appear near the original selection without taking keyboard focus if the original window is still active and accessible. When the match is uncertain, open the thread in BB. After a restart, lock, presentation or disconnection, look in BB for the result.
 
-В быстром обзоре работающие треды идут по времени начала работы, новые выше. Промежуточные сообщения и действия субагентов порядок не меняют. Вопросы и сбои сохраняют приоритет. Подробности текущей операции остаются в полной панели.
+Edit the draft and copy it. Paste it yourself in Slack and web forms. Direct insertion is limited to a writable, empty TextEdit document selected without Shift. Domovoy rechecks the app, window, position, element reference and empty value. It never presses Return for you. The receiving application may process or save inserted text.
 
-В карточке можно прокрутить переписку, загрузить предыдущие сообщения, перейти вниз и обновить историю. Для вложений есть счётчик, для длинных сообщений доступно продолжение в BB. Наведение само по себе историю не загружает. При открытии карточки тред не помечается прочитанным.
+## Read a thread in place
 
-Введи сообщение и нажми Return. Если агент занят, сообщение встанет в очередь. ⌘ Return передаст уточнение сразу, если провайдер поддерживает эту возможность. ⇧ Return добавляет строку. В течение двух секунд отменить отправку можно клавишами ⌘Z. Когда агент ждёт решения, нажми «Перейти к запросу». Для завершённого треда доступен итог, для сбоя — подробности. «Все» возвращает к списку, Esc закрывает карточку или возвращает к панели. ⌘-клик по строке обзора и стрелка в карточке открывают полный тред в BB.
+Hover over the character and click a row. Active threads appear by start time, newest first. Questions and failures take priority. Intermediate tool updates and child activity leave the order stable.
 
-Домовой запрашивает сообщения у BB по защищённому локальному соединению только при открытой карточке. История не записывается в настройки, журналы или общие обновления статусов. В режиме показа содержание скрыто.
+The conversation shows your messages and the final answer from each completed turn. A short thinking status covers work in progress. Pending questions remain visible. Open the request card to make a decision. Scroll back, load earlier messages, jump to the bottom or refresh. Long entries and attachments can be opened in BB. Hovering alone does not fetch history, and opening the small card leaves read status unchanged.
 
-## Разрешения и проверка
+| Key or gesture | In the conversation card |
+| --- | --- |
+| Return | Send, or queue a follow-up while the agent is busy |
+| ⌘ Return | Steer the running agent immediately when the provider supports it |
+| ⇧ Return | Insert a line break |
+| ⌘Z | Cancel within the two-second send window |
+| Esc | Close the card or return to the panel |
+| ⌘-click a preview row, or click the arrow | Open the full thread in BB |
 
-Для снимков нужен доступ macOS к записи экрана, для определения границ элементов и вставки нужен «Универсальный доступ». После обновления локально подписанного приложения macOS может попросить доступ снова. Для ручного ввода разрешения не нужны. Если Домовой обнаружил защищённое поле, до конца жеста он блокирует снимки, в которые попадает обнаруженная точка. Проверки элемента под курсором, центра и углов выделения не гарантируют обнаружение всех секретов. Проверь каждый фрагмент перед отправкой.
+## Permissions and data
 
-Сборка и самопроверки описаны в README. Встроенные проверки hand используют тестовые данные и не отправляют задания модели. Тесты TypeScript проверяют вложения, очередь, потерю связи, состояние показа и связь результата с конкретным запросом через тестовый SDK.
+Screen Recording is required for screenshots. Accessibility helps locate elements and enables the limited insertion path. A local rebuild may cause macOS to ask again. Manual text entry needs neither permission.
+
+Domovoy blocks captures that include a protected point it detected during the gesture. Detection checks a target, so review the entire rectangle for other sensitive content. Use **Mask** before starting a task. Presenting hides thread text and disables area submission.
+
+BB and the chosen provider receive the material you submit. Their storage, billing and access rules apply. The request tells the agent to treat screen content as data, prepare drafts and avoid sending messages or submitting forms. The agent’s actual permissions still come from BB.
+
+Conversation pages travel over the authenticated local bridge while the card is open. Domovoy keeps their content out of settings, logs and shared status updates.
+
+For offline verification see [development](DEVELOPMENT.md). The native hand checks use sample data. The TypeScript tests exercise uploads, queueing, disconnection, presenting and receipt matching with a fake SDK.

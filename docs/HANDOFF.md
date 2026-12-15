@@ -1,5 +1,7 @@
 # Handoff — «Домовой» (Domovoy), paused 2026-12-11 ~18:45 (+04)
 
+> **Engineering archive.** This file describes the initial development cycle. See [the documentation index](README.md) for current instructions.
+
 Paused at the user's request (Claude usage limit reached). Resume from here.
 
 ## Goal

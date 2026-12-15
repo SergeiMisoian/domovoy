@@ -8,13 +8,13 @@ Not consulted: the existing third-party island plugin's code (studied separately
 
 ---
 
-## Кратко (RU)
+## Findings from the original survey
 
-- Рынок «умных чёлок» разделился. С одной стороны — универсальные утилиты: NotchNook, Boring Notch, Alcove, DynamicLake, Atoll, MediaMate (музыка, полка файлов, HUD громкости). С другой — 15+ «агентских» чёлок 2025–2026: Vibe Island, CodeIsland, Notchi, Ping Island, ClaudeNotch, Claude Island/Vibe Notch, AgentPeek и др. Почти все агентские повторяют одно ядро: статус каждого агента, ответ на апрув/вопрос/план прямо в чёлке, точный прыжок в нужное окно, звуки по событиям, учёт лимитов.
-- Ценят пользователи четыре вещи: (1) **отвечать на месте**, а не только видеть статус, (2) **точный прыжок** в нужный тред, (3) **тишину**: не будить из-за того, что уже на экране, и «скрываться в полноэкранном режиме», (4) **нативность и экономию батареи**. Ругают: случайные раскрытия при наведении, перекрытие меню и полноэкранного видео, «фальшивую чёлку» на внешнем мониторе, разряд батареи от постоянной анимации, глобальные хоткеи, которые ломают привычные сочетания клавиш, и интерфейс, который со временем надоедает.
-- Модель Apple (HIG Live Activities) задаёт словарь: compact (leading + trailing) → minimal (несколько активностей) → expanded. Фон чёрный и непрозрачный, контент «прижат» к сенсору, анимации не дольше 2 с, алерты только для важного, авто-скрытие через 15–30 мин.
-- Для bb это значит следующее. Пустая чёлка невидима. Слева показывается «нужно тебе» (счётчик и тип), справа — «работает» (N). При наведении открывается peek с однострочными сводками, по клику или свайпу вниз — карточки с ответами. Дочерние треды сворачиваются под родителя, блокеры любой глубины всплывают наверх.
-- Техника (проверено на этом Mac): чёлка шириной 166 pt и высотой 29 pt, строка меню 30 pt, первый статус-айтем справа на 55 pt от чёлки. Нужна `NSPanel` (borderless + nonactivating) на уровне `statusBar+1 = 26`, то есть под всплывающими меню (101). Наведение ловим глобальным монитором мыши (без Accessibility), хоткеи — через Carbon (без Accessibility). Форма — своя `Shape` с вогнутыми «плечами». Тело чёлки чисто чёрное, Liquid Glass только для отделённых пузырей.
+The review grouped products into general Mac utilities for media, files and volume, and more than 15 developer tools for monitoring agents. Agent tools typically showed status, answered requests, jumped to a specific window and tracked limits.
+
+People valued quick replies, reliable navigation, quiet full-screen use and low energy consumption. Frequent complaints concerned accidental hover activation, menu overlap, false cutouts on external screens, endless animation and shortcut conflicts. The review used Apple’s compact, minimal and expanded presentations as a reference.
+
+For BB, the proposed approach kept the camera clear at rest, separated requests from running work, grouped children under the parent and surfaced blockers at any depth. The original Mac had a 166 × 29 pt cutout and a 30 pt menu bar. Use the [current display guide](../GEOMETRY.md) for measurements on another machine.
 
 ---
 

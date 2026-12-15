@@ -1,130 +1,66 @@
-# Домовой · плагин для BB на macOS
+# Domovoy
 
-Домовой показывает работу агентов, вопросы и готовые ответы у камеры MacBook. Наведи указатель на героя, чтобы посмотреть треды, или потяни его к нужному месту на экране, чтобы поставить задачу в BB. На дисплее без выреза появится компактная капсула.
+**Your BB agents, one glance away.** Domovoy puts live thread status on either side of your MacBook camera. Answer an agent’s question, check a result or drag a piece of your screen into a new task without leaving the app you’re in.
 
-## Первая установка с агентом
+[![Watch the 24-second Domovoy demo. A BB agent asks whether to include a preview link in a draft.](docs/media/cover.png)](docs/media/domovoy.mp4?raw=true)
 
-На Mac с Apple Silicon и macOS 14 или новее открой BB и отправь агенту этот текст. Ему нужен доступ к репозиторию.
+[Watch in widescreen](docs/media/domovoy.mp4?raw=true) · [Get the phone version](docs/media/domovoy-vertical.mp4?raw=true) · [Install on your Mac](docs/INSTALL.md) · [MIT license](LICENSE)
 
-> Установи Домового из https://github.com/SergeiMisoian/domovoy на этот Mac по инструкции docs/INSTALL.md. Сначала проверь компьютер и измерь все дисплеи через AppKit. Подбери режим для моего экрана, запусти плагин и сверь его геометрию с замером. Покажи, что получилось, и помоги проверить посадку у камеры.
+## Try it with your own Mac
 
-**[Инструкция для первой установки](docs/INSTALL.md)** · [Как рассчитывается геометрия](docs/GEOMETRY.md) · [Персонажи, сигналы и демо](docs/PIXEL.md) · [Снимки экрана, задачи и переписка](docs/HAND.md)
+You’ll need an Apple silicon Mac running macOS 14 or later, BB 0.52+, Xcode Command Line Tools and Node.js with npm. A display without a notch gets a small floating capsule.
 
-Установка с агентом начинается с локального замера. При запуске Домовой сам читает параметры дисплея и пересчитывает положение при смене масштаба или монитора. Значения из примеров сохранять в настройках не нужно.
+**Ask your BB agent to install it.** Paste the following into a thread that can access the repository and run commands on the Mac.
 
-## Управление
+> Install Domovoy from https://github.com/SergeiMisoian/domovoy on this Mac. Read docs/INSTALL.md first. Check the toolchain and measure the displays with AppKit. Preserve my existing plugin settings. Start Domovoy and verify the live geometry against this Mac. Tell me which display it picked and what I should check around the camera.
 
-Правый клик по островку или «⋯» в панели → **Персонаж** → **Марио** или **Веном**. [Как меняются сигналы](docs/PIXEL.md) и [как выбрать область](docs/HAND.md).
+Prefer the terminal? Follow the [manual installation and verification guide](docs/INSTALL.md). To use the English interface, choose **English** in the plugin settings or run `bb plugin config domovoy set language en`.
 
-## Architecture
+## Take a message from screen to draft
 
-A native macOS notch companion for bb. The plugin server (TypeScript, this package) keeps a live model of your bb
-threads — families, requests, ears — and serves it on contract `domovoy.v1` to a native helper app (Swift,
-`native/`) that draws the notch. Base design: `docs/SPEC.md` and `docs/final-mockup.html`; decisions of
-the base: `docs/DECISIONS.md`. This local variant uses [Искра](docs/PIXEL.md) and a single equal-width thread strip row.
-The helper derives both from the ordinary snapshot. The previous compact design is archived in [BARON.md](docs/BARON.md).
+**1. Point to the message.** Drag the character from the camera to a message, error or document. Hold **Shift** to draw your own rectangle.
 
-```
-bb server
- └─ server.ts (plugin, thin wiring)
-     ├─ settings          src/settings.ts            12 P0 settings (§9.1): RU labels, EN in the description, zod
-     ├─ runtime state     src/actions/session.ts     kv quietUntil / presenting / pinned; quiet ends by itself
-     ├─ model service     src/model/**               DomovoyModel (src/contract/seams.ts): sweeps + subscribe + events
-     │                                               → families → ears → patches + transients  (WP-1)
-     ├─ usage service     src/usage/meters.ts        provider-usage-local getUsage (force:false), 5 / 15 min → model.setUsage
-     ├─ bridge            src/bridge/http.ts         GET /v1/snapshot · POST /v1/intent · GET /v1/health (token)
-     │                    src/bridge/conversation.ts  POST /v1/conversation (token, no-store)
-     │                    src/hand/tasks.ts           POST /v1/hand (token, no-store)
-     │                    src/bridge/stream.ts       WS /v1/stream: hello + contract check, client messages
-     │                    src/bridge/outbox.ts       per-connection ≤ 4 Hz pacing, merged patches, transient order
-     ├─ actions           src/actions/intents.ts     intents → SDK (guarded resolve, deny + send, reply modes, …)
-     │                    src/actions/{resolve,undo,requests}.ts   grants from the stored interaction · 8 s ⌘Z · races
-     ├─ helper service    src/helper/**              preflight → swiftc build (hash cache, log) → signed .app →
-     │                                               spawn (stdin handshake) + supervise (exit codes, backoff, budget)
-     ├─ demo (seam)       server.ts DemoWiring       `bb domovoy demo`: WP-7 plugs its scenarios in (src/demo/**)
-     └─ CLI               src/cli.ts                 bb domovoy status|doctor|logs|restart|rebuild|snapshot|quiet|present|demo
- └─ child: ~/.bb/plugins/domovoy/files/native/<hash>/Domovoy.app   (LSUIElement, ad-hoc signed, local.domovoy.helper)
-```
+![A pixel glove highlights a message from Maya asking if she can share the beta.](docs/media/capture.png)
 
-The plugin is headless (no `bb.app`). The wire contract is `src/contract/v1.ts` (zod, single source of truth);
-fixtures in `src/contract/fixtures/`; the Swift mirror is `native/Sources/Model/Contract.swift`.
+**2. Tell the agent what to do.** Review the screenshot, mask anything private and type a request. Choose a project or existing thread. Pick the model and, where available, reasoning effort and speed. Press **⌘ Return**.
 
-## Bridge
+![The composer shows the selected message, a request to draft a reply and the model settings.](docs/media/compose.png)
 
-Base URL `http://127.0.0.1:<port>/api/v1/plugins/domovoy/http`, header `x-bb-plugin-token: <token>` on every
-request (bb checks it; the handlers check it again).
+**3. Answer the follow-up.** If the agent needs a decision, choose an option right under the camera. The finished draft comes back for you to edit and copy. You decide when to send it.
 
-| Route | Purpose |
+![Domovoy offers two answers to the question about including the preview link.](docs/media/ask.png)
+
+[Explore screen capture, markup and replies →](docs/HAND.md)
+
+## See what needs you
+
+Hover over the character for a quick look. Click a row to read the conversation. Press **Control + Option + K** to open the oldest pending request, or the panel when nothing is waiting.
+
+![The panel separates requests, active tasks and finished work.](docs/media/threads.png)
+
+| Signal | Meaning |
 | --- | --- |
-| `GET /v1/snapshot` | full `Snapshot` |
-| `WS /v1/stream` | server → helper: `hello`, `snapshot`, `patch`, `transient`, `bye`, `pong`; helper → server: `hello`, `viewport`, `presence`, `resync`, `log`, `ping` |
-| `POST /v1/intent` | one `Intent` → `IntentResult` (≤ 128 KB, zod-validated) |
-| `POST /v1/hand` | Projects, provider catalogs, explicit task submission with PNGs or text, and result by receipt. Authenticated JSON up to 24 MiB. See [HAND](docs/HAND.md). |
-| `GET /v1/health` | `{ok, rev, helper}` |
+| Yellow question mark | An agent needs your input |
+| Red warning | A task failed |
+| Green check | A result is waiting to be read |
+| Silver dots | Work is in progress |
 
-Patches reach each helper connection at most every 250 ms: bursts are merged and the wire `rev` stays consecutive
-per connection (a snapshot resets it); a transient waits behind the patch that carries its request.
+Each strip segment represents one parent thread and its agents. Right-click the character to change its appearance, silence cues or hide thread text while presenting.
 
-The helper gets `{baseUrl, token, pluginId, contract, lang, logLevel}` as the first stdin line and exits on stdin
-EOF. Exit codes (`EXIT_CODES` in the contract):
+[Characters and controls](docs/PIXEL.md) · [How the notch fits](docs/GEOMETRY.md) · [Experimental iPhone companion](mobile/README.md)
 
-| Code | Meaning | Supervisor |
-| --- | --- | --- |
-| 65 | contract mismatch (`bye {reason:"contract"}`) | rebuild from the current sources, respawn |
-| 66 | 401 from the bridge | respawn at once with a fresh token |
-| 0 | normal exit | no respawn (phase `stopped`) until `bb domovoy restart`, `rebuild` or an `enabled` change |
-| 64 | bad handshake | no respawn (phase `error`) until a request |
-| 73 | `files/helper.lock` held by another helper | phase `error`; tries again after 60 s or on a request |
-| other, signal | crash | respawn with backoff 1 s → 60 s; > 5 restarts in 60 s → `error` until a request (or 10 min) |
+## What leaves your Mac
 
-A missing toolchain (`xcode-select -p` fails, or no `swiftc`) marks the plugin `needs-configuration` with «Нужны
-Command Line Tools: xcode-select --install» and parks the service. Stop = stdin EOF + SIGTERM, SIGKILL after 3 s
-(inside bb's 5 s budget). Helper stderr is JSON `{"lvl","area","msg"}`, re-logged as `[domovoy:helper] <area>: <msg>`;
-plugin lines read `[domovoy] <area>: <msg>` (debug lines only with `debugLog`); `bb domovoy logs` reads the helper
-lines back from bb's plugin log.
+Checking the display uses AppKit and takes no screenshots. Screen capture is optional. When you start an area task, BB and the selected model provider receive your request and the context shown in the composer. Provider limits and data policies apply. [Read the permission details](docs/HAND.md#permissions-and-data).
 
-Intents (SPEC §5.4, §10.7) re-read the stored interaction before every resolve (`already_resolved` / `expired`),
-rebuild grants from it, run `deny` + `send(auto)` for a reason or a plan revision, pick the reply mode from the
-thread's state, stop a family deepest first, and hand back an 8 s undo token for mark-read and archive. `open` does
-not mark the thread read (bb does when it shows it).
+The film and screenshots use native Domovoy views with fictional data on a staged desktop. The sequence is edited for time. The proposed voice assistant is [on the roadmap](docs/ROADMAP.md).
 
-## Native helper
+## Build and test
 
-```
-native/Sources/
-  App/        main (modes), Lifecycle (handshake, lock, EOF), Log, Brand, Render (--render)     WP-3
-  Shell/      ScreenGeometry, NotchShape (+ ShapeSpec, bandWidth, NeckRule), Presenter, StageLayout,
-              KeyRouter, HotKey, Activation, StageWindow                                         WP-3
-  Design/     Tokens (SPEC §7), Mark                                                             WP-0
-  Model/      Contract (WP-0) · Store, BridgeClient, IntentBus, ViewportReporter                 WP-4
-              WorkSignal (thread slots, attention identities and click zones — docs/PIXEL.md)
-  Audio/ Strings/ Voice/                                                                         WP-4
-  Views/Compact/ (StageRoot …)                                                                   WP-5
-  Views/Deck/ Views/Cards/                                                                       WP-6
-  SelfTest/                                                                                      WP-7
-native/Legacy/   v0 foundation code, not compiled (reference for porting)
-```
+Domovoy pairs a TypeScript plugin with a SwiftUI and AppKit helper. The plugin compiles the helper locally on first launch.
 
-## Develop
+[Development guide](docs/DEVELOPMENT.md) · [Verification](docs/ACCEPTANCE.md) · [Documentation index](docs/README.md)
 
-```sh
-npm test                    # node:test (contract fixtures are regenerated here), incl. real swiftc helper tests
-npm run test:fast           # without the swiftc tests
-npx tsc --noEmit
-bb plugin build             # dist/ only; installs nothing
-native/build.sh             # .build/Domovoy.app (prints the warning count; --werror fails on warnings)
-.build/Domovoy.app/Contents/MacOS/Domovoy --selftest
-.build/Domovoy.app/Contents/MacOS/Domovoy --render src/contract/fixtures/snapshot-busy.json /tmp/domovoy-render --geometry all
-.build/Domovoy.app/Contents/MacOS/Domovoy --selftest --only pixel
-.build/Domovoy.app/Contents/MacOS/Domovoy --render src/contract/fixtures/snapshot-busy.json /tmp/domovoy-pixel --geometry all --modes pixel
-scripts/pixel-preview.sh    # standalone .build/PixelPreview.app, synthetic data and DryRunTransport
-```
+## License
 
-Offscreen modes never show a window and never need bb. Do not run the helper without arguments by hand: the plugin's
-helper service launches it.
-
-## Install
-
-Follow the [first-install guide](docs/INSTALL.md). Run `npm run check:mac` on the Mac running BB, then
-`npm run check:mac -- --verify` once the helper connects. Both checks are read-only.
-For the older, separate plugin see the [BB Island archive](docs/ISLAND-ARCHIVE.md).
+[MIT](LICENSE) © 2026 Sergei Misoian. Third-party characters, names and trademarks belong to their respective owners.

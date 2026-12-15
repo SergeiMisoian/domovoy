@@ -23,26 +23,13 @@ Tags: **[SDK]** backed by `sdk.md`; **[ASSUMED]** must be checked in the first b
 
 ---
 
-## Кратко (RU)
+## Concept summary
 
-- **Мостик** — «капитанский мостик» для агентов bb. Он живёт в чёлке и буквально перекидывает мостик между
-  двумя половинами строки меню. Это колода для разбора с клавиатуры: открывается по ⌃⌥Space, j/k выбирают строку,
-  y/n отвечают «да»/«нет», 1–9 выбирают вариант ответа, r — ответить, o — открыть в bb, e — прочитано,
-  ⌘Z — отменить. Клавиши работают и в русской раскладке.
-- **Единица — семья, а не тред.** Родитель и его дети (до 24) показываются одной строкой с «лесенкой»
-  (24 сегмента разной формы) и счётом «18/24». Вопрос внука всплывает к корню вместе с путём к нему.
-  Завершение объявляется один раз на всю семью. Дети не звенят.
-- **Два силуэта.** Колоду вызываете вы сами, и только ей можно занимать «плечи» строки меню: там стоят
-  счётчики полос и лимиты подписок. Всё, что появляется само (подсказка, сигнал, тост), идёт через
-  «горлышко» шириной с ушки и расширяется только ниже строки меню. Строку меню оно не закрывает.
-- **Ушки.** Левое ушко «вам»: тип самого срочного запроса и общее число. Правое ушко «работа»: число живых
-  семей с кольцом общего прогресса. Если какой-то лимит подписки занят на 85 % и больше, под правым ушком
-  появляется янтарная «топливная полоска».
-- Чёрный корпус, у каждого состояния своя форма значка (рука, облачко, планшет, восьмиугольник, кольцо,
-  галочка), три коротких звука, тишина в полноэкранном режиме и при блокировке. После разблокировки вместо
-  пачки уведомлений приходит одна «сводка возвращения».
-- В P0 входит всё, что нужно для ежедневной работы: колода, карточки, клавиатура, семьи, лимиты, звуки
-  и RU/EN. В P1 — режим показа экрана, Focus, прогноз лимита и удержание для опасных команд. В P2 — голос.
+Mostik means a ship’s bridge. It groups a parent and up to 24 children into one row with a stepped progress display. Only the full deck opened by the user can take the extra width of the menu bar. Automatic notices widen below it.
+
+The left side names the most urgent request type and gives a count. The right side shows working families and overall progress. At 85% subscription usage an amber bar appears below it. Distinct silhouettes and three short sounds distinguish events. Full-screen mode and lock keep it quiet. Returning brings up one digest.
+
+The first milestone covered the deck, keyboard, cards, families, usage, sound and English and Russian copy. Later proposals added presentation mode, Focus, forecasts, held confirmations for risky commands and eventually voice.
 
 ---
 

@@ -1,5 +1,7 @@
 # WP-0 report — «Домовой» base: contract, tokens, skeleton
 
+> **Engineering archive.** This file describes the initial development cycle. See [the documentation index](README.md) for current instructions.
+
 The base for the seven packages is ready. Every exit criterion passes: `npx tsc --noEmit` is clean, `npm test` 113/113, `bb plugin build` OK, `native/build.sh` 29 files with 0 warnings, `--selftest` PASS 418 checks including every fixture, and `--render` produced 195 PNGs. Nothing was committed, installed, enabled or reloaded, and the helper was never launched live. git only has the `git mv` renames staged; the rest is unstaged or untracked for you to commit.
 
 ## What was delivered

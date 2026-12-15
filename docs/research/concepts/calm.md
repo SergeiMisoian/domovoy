@@ -9,15 +9,13 @@ Nothing here derives from the island plugin's code, assets, names, metrics or co
 
 ---
 
-## 0. Кратко (RU)
+## 0. Concept summary
 
-- **Название: «Кивок» (Kivok).** Чёлка кивает один раз, когда ты нужен, и ты отвечаешь «одним кивком», то есть одной клавишей. «Чёлкой» остаётся место на экране: «Кивок живёт в чёлке».
-- **Принцип: невидим, пока ничего не важно.** Если ничего не ждёт и ничего не работает, сверх «железа» не рисуется ни одного пикселя. Если что-то есть, по бокам появляются «ушки» шириной 28 pt с одним фактом: слева значок, справа число. Цветом выделяется только «ждёт тебя» (янтарь), сбой (коралл) и готово (мята). Работа показывается без цвета.
-- **Лестница состояний:** Покой → Ушки → Кивок и Полоска (новый запрос) → Взгляд (наведение 150 мс, 3 строки) → Панель (клик, свайп вниз или ⌃⌥K) → Карточка (ответ). Завершение показывается «морганием» на 4 с. После блокировки, полноэкранного режима или тишины приходит одна сводка «Пока тебя не было».
-- **Ответ одним нажатием.** ⌃⌥K открывает самый старый запрос с фокусом. Дальше одна клавиша: 1–9 выбирает вариант, ⏎ разрешает или утверждает, ⌘⌫ отклоняет, R отвечает текстом. Фокус не крадётся, наведение ничего не открывает и не отмечает прочитанным.
-- **Семья одной строкой.** Родитель и до 24 детей показываются как одна строка с сегментным кольцом. Блокер ребёнка или внука поднимается наверх с «хлебными крошками». О завершении семья сообщает один раз: «Готово: 12/12 · 1 с ошибкой». Дети не звенят.
-- **Пульс по событиям.** Точка на «орбите» сдвигается только тогда, когда агент сделал шаг. Зависший агент виден сразу, а в покое нет ни одной анимации и ни одного таймера.
-- **P0** собирают 4 агента за одну длинную сессию: плагин (состояние семей, мост, действия, сборка) и помощник на Swift (окно, форма, движения, ушки, полоска, взгляд, панель, карточки, клавиши, RU/EN, 3 звука). Лимиты, стекло, дифф, авто-«режим показа» и Focus переходят в P1. Голос — в P2. Место под голос оставлено: HUD-слот в левом ушке, шина намерений и общий аудиосервис.
+Kivok means a nod. The camera stays clear while idle. Activity brings up compact indicators. A request produces a single nod and a narrow strip. Hover for 150 ms to peek, then open the panel or a card for details.
+
+Control + Option + K takes you to the oldest request. A physical key selects an answer on either keyboard layout. A parent and up to 24 children share a row and segment ring, with unresolved questions brought to the top. The activity dot advances when the agent takes a step. A stalled thread can therefore be distinguished from one that is moving.
+
+The first proposal split the plugin, native shell, compact layout and detailed controls across four contributors. The rest of this document preserves the proposed behavior and example strings.
 
 ---
 

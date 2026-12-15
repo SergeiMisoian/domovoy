@@ -18,7 +18,7 @@ export interface Display {
 
 export function displayProfile(screens: Display[]) {
   const primary = screens[0]
-  if (!primary) throw new Error('NSScreen не видит дисплеев. Запусти проверку в графическом сеансе на целевом Mac.')
+  if (!primary) throw new Error('NSScreen found no displays. Run this in a graphical session on the target Mac.')
   for (const screen of screens) {
     const { builtIn, safeTop, leftEnd, rightStart } = screen
     if (!builtIn || safeTop <= 0 || leftEnd == null || rightStart == null || rightStart - leftEnd <= 40) continue
@@ -42,7 +42,7 @@ export function verifyDisplay(profile: ReturnType<typeof displayProfile>, { help
   const hello = bridge?.hello
   if (helper?.phase !== 'running' || bridge?.sockets !== 1 || !hello?.geometry ||
       hello.contract !== 'domovoy.v1' || !helper.build?.hash || hello.helper !== helper.build.hash) {
-    throw new Error('Нет подтверждённого подключения Домового. Проверь bb domovoy doctor и дождись завершения сборки.')
+    throw new Error('Domovoy has not connected yet. Check bb domovoy doctor and wait for the build to finish.')
   }
   const actual = hello.geometry
   const { screen, mode, notch, menuBar } = profile
@@ -53,7 +53,7 @@ export function verifyDisplay(profile: ReturnType<typeof displayProfile>, { help
   if (notch ? actual.notch?.w !== notch.w || actual.notch?.h !== notch.h : actual.notch !== null) differences.push('notch')
   if (actual.menuBar !== menuBar) differences.push('menuBar')
   if (differences.length) {
-    throw new Error(`Данные при подключении расходятся с расчётом по AppKit (${differences.join(', ')}). См. docs/INSTALL.md.`)
+    throw new Error(`The connected helper and AppKit disagree on display geometry (${differences.join(', ')}). See docs/INSTALL.md.`)
   }
 }
 
@@ -65,13 +65,13 @@ function checkMac(args: string[]) {
   if (args.length && (args.length !== 1 || args[0] !== '--verify')) {
     throw new Error('npm run check:mac [-- --verify]')
   }
-  if (process.platform !== 'darwin') throw new Error('Запусти проверку на Mac, где работает сервер BB.')
+  if (process.platform !== 'darwin') throw new Error('Run this check on the Mac hosting the BB server.')
   const macOS = read('sw_vers', '-productVersion')
   if (parseInt(macOS, 10) < Number(MIN_MACOS) || read('sysctl', '-n', 'hw.optional.arm64') !== '1') {
-    throw new Error(`Домовой требует Apple Silicon и macOS ${MIN_MACOS} или новее.`)
+    throw new Error(`Domovoy requires Apple silicon and macOS ${MIN_MACOS} or later.`)
   }
   const swift = read('xcrun', 'swiftc', '--version')
-  if (!swiftVersionOk(swift)) throw new Error('Нужны Command Line Tools со Swift 5.10 или новее.')
+  if (!swiftVersionOk(swift)) throw new Error('Install Xcode Command Line Tools with Swift 5.10 or later.')
   const bb = read('bb', '--version')
   const screens: Display[] = JSON.parse(read('xcrun', 'swift', fileURLToPath(new URL('./displays.swift', import.meta.url))))
   const profile = displayProfile(screens)
@@ -82,7 +82,7 @@ function checkMac(args: string[]) {
   }, null, 2))
   if (args[0] === '--verify') {
     verifyDisplay(profile, JSON.parse(read('bb', 'domovoy', 'status', '--json')))
-    console.log('Домовой подключён. Геометрия при подключении совпадает с расчётом по AppKit.')
+    console.log('Domovoy is connected. The reported display geometry matches AppKit.')
   }
 }
 
@@ -90,7 +90,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     checkMac(process.argv.slice(2))
   } catch (error) {
-    console.error(error instanceof Error ? error.message : 'Не удалось проверить Mac.')
+    console.error(error instanceof Error ? error.message : 'The Mac check failed.')
     process.exitCode = 1
   }
 }

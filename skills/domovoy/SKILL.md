@@ -26,11 +26,11 @@ Neither measurement needs a screenshot. Only install when the user has requested
 | `bb domovoy snapshot [--json] [--limit 1..60]` | Read exactly what the helper sees: the ears, pending requests (oldest first, with request ids, breadcrumbs of hoisted child requests and danger flags) and ranked families. `--json` prints the `Snapshot` the helper receives. |
 | `bb domovoy doctor` | Check Command Line Tools and Swift, the build and its log, the helper process, contract, socket, hotkey registration, notch geometry, provider-usage-local, bb events, and whether island or bb banners also notify. Exit 1 when a check fails. It only recommends. |
 | `bb domovoy logs [-n 200] [--build]` | The last helper lines (`[domovoy:helper] …`) from bb's plugin log, or the newest build log. The full plugin log is `bb plugin logs domovoy`. |
-| `bb domovoy quiet 1h\|morning\|off` | Тишина: no sounds, nods, alerts or toasts; the ears keep updating; «morning» is 09:00. |
-| `bb domovoy present on\|off` | Режим показа: thread texts in the notch are hidden and cues are muted. |
+| `bb domovoy quiet 1h\|morning\|off` | Quiet mode mutes sounds, nods, alerts and toasts. Indicators keep updating. `morning` means 09:00. |
+| `bb domovoy present on\|off` | Presentation mode hides thread text and mutes cues. |
 | `bb domovoy restart` | Respawn the helper (it rebuilds only if its sources changed). |
 | `bb domovoy rebuild` | Force a fresh Swift compile, then restart; prints the build log path. Follow with `status`. |
-| `bb domovoy demo <scenario>\|off` | QA only: the helper shows a scripted scenario (`fan-out-6`, `fanout-24`, `question`, `approval-danger`, `plan`, `failure`, `toast-batch`, `away`) on a fake bb; real threads are never touched. `off` returns to real data. A build without the scenarios answers «Демо-сценарии не подключены в этой сборке». |
+| `bb domovoy demo <scenario>\|off` | For QA, the helper shows a scripted scenario (`fan-out-6`, `fanout-24`, `question`, `approval-danger`, `plan`, `failure`, `toast-batch`, `away`) on a simulated BB host. Real threads stay untouched. `off` returns to real data. A build without the scenarios reports that demo scenarios are unavailable. |
 
 ## Procedure: the notch looks wrong
 

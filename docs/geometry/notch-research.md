@@ -1,28 +1,19 @@
-# Чёлка MacBook Pro 14″ и Домовой
+# Camera housing measurements
 
-> Архив замеров до исправления, версия `6683a1d`. [Утверждённая геометрия и текущее поведение](../GEOMETRY.md).
+This historical note concerns one MacBook Pro. The [current layout guide](../GEOMETRY.md) explains how to measure other Macs.
 
-12 декабря 2026 года. Измерение выполнено на встроенном дисплее при текущих настройках. Координаты отсчитаны от левого верхнего угла вправо и вниз.
+## What the display reports
 
-## Что удалось проверить
+The [hardware record](notch-hardware.txt) identifies an Apple M3 Pro Mac15,6. Apple’s [model list](https://support.apple.com/en-ie/108052) and [technical specifications](https://support.apple.com/en-us/117736) identify the November 2023 14-inch MacBook Pro with a 14.2-inch panel, 3024 × 1964 physical pixels and a density of 254 pixels per inch.
 
-[Данные Mac](notch-hardware.txt) показывают Mac15,6 с Apple M3 Pro. По [списку моделей Apple](https://support.apple.com/en-ie/108052) это MacBook Pro 14″, ноябрь 2023 года. [Спецификация Apple](https://support.apple.com/en-us/117736) указывает экран 14,2″, 3024 × 1964 физических пикселя, 254 пикселя на дюйм.
+Apple describes the [camera housing](https://support.apple.com/en-us/102125) as part of the display bezel. Software can draw into the reserved region even though the housing obscures that image. A black background around it can blend into the bezel.
 
-[Apple описывает корпус камеры](https://support.apple.com/ru-ru/102125) как часть рамки дисплея. Он физически закрывает изображение. Программа может рисовать по координатам за корпусом, но пользователь там ничего не увидит. Чёрные пиксели экрана по краям могут визуально сливаться с корпусом.
+Apple’s published specifications do not give the exact cutout shape. The [14-inch dimensional drawing](https://developer.apple.com/download/files/accessories/dimensional-drawings/macbook-pro-14-inch.pdf) checked during this investigation listed 310.84 × 216.30 mm on sheet 3. This machine measures 312.6 × 221.2 mm. The drawing cannot settle the camera dimensions for this model.
 
-[Спецификация](https://support.apple.com/en-us/117736) не даёт размеров выреза. Проверен и [чертёж Apple для 14″](https://developer.apple.com/accessories/dimensional-drawings/) от 4 декабря 2026 года. На листе 3 [этого PDF](https://developer.apple.com/download/files/accessories/dimensional-drawings/macbook-pro-14-inch.pdf) габариты 310,84 × 216,30 мм. У Mac15,6 они составляют 312,6 × 221,2 мм. Размеры из этого чертежа для твоего Mac использовать нельзя. Точного контура со скруглениями для Mac15,6 в проверенных открытых данных не нашёл.
+## What the app can use
 
-## Границы, которыми может пользоваться приложение
+The [AppKit sample](notch-geometry.json) reports a scaled desktop of 1352 × 878 points and a backing buffer of 2704 × 1756 pixels. The visible top regions end at x = 593 and begin at x = 759. Their height and [top safe inset](https://developer.apple.com/documentation/appkit/nsscreen/safeareainsets) are 29 points.
 
-[Прямой замер AppKit и Core Graphics](notch-geometry.json) дал следующие результаты.
+Projecting the reservation onto the Core Graphics display dimensions gives an estimate of 37.0 × 6.5 mm. This estimate describes a reserved rectangle. It cannot reveal the curve of the housing.
 
-- Размер экрана в выбранном масштабе — 1352 × 878 точек. Буфер отрисовки — 2704 × 1756 пикселей. Множитель 2 относится к этому буферу. У матрицы другое разрешение.
-- Верхняя левая видимая область заканчивается на x = 593, правая начинается на x = 759. Их высота и верхний отступ [safeAreaInsets](https://developer.apple.com/documentation/appkit/nsscreen/safeareainsets) равны 29 точкам. Для размещения интерфейса центральную область шириной 759 − 593 = 166 точек и высотой 29 точек следует оставлять свободной.
-- Если перевести эту область в миллиметры по размеру дисплея Core Graphics, получится 301,235 × 166 / 1352 ≈ 37,0 мм в ширину и 195,625 × 29 / 878 ≈ 6,5 мм в высоту. Это оценка области, зарезервированной системой. По ней нельзя установить, где именно заканчивается физическая маска у каждого пикселя.
-- Верхняя граница [visibleFrame](https://developer.apple.com/documentation/appkit/nsscreen/visibleframe) измерена на 30 точках. Это реальное значение в текущем режиме. Для сравнения, NSStatusBar.system.thickness возвращает 22 точки. При смене масштаба, скрытии меню или переходе в полноэкранный режим границы надо запрашивать заново.
-
-## Как уместить индикацию
-
-Линия шириной 166 точек и толщиной 1 точка помещается между y = 29 и y = 30, ровно под областью камеры, выше окон. Это около 0,22 мм по высоте. Её читаемость вживую пока не проверялась. Для героя нужно свободное место сбоку в строке меню. Его нельзя показать поверх физического корпуса камеры.
-
-В [текущем коде Домового](notch-sdk.md) при наличии полосок фон доходит до y = 33. Зона клика тоже доходит до y = 33. Они заходят на рабочую область на 3 точки, хотя от границы камеры до низа фона 4 точки. Для размещения строго в пределах верхней строки потребуется уменьшить и фон, и линию, и область перехвата клика. Код и настройки оставлены без изменений.
+The [visible frame](https://developer.apple.com/documentation/appkit/nsscreen/visibleframe) starts 30 points below the top of the display in this mode. The original proposal was a line from y = 29 to 30, about 0.22 mm high. The [SDK investigation](notch-sdk.md) also identified three points of excess height in the old surface and click region. The [fit check](../GEOMETRY.md) records the correction.

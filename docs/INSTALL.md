@@ -1,10 +1,12 @@
-# Первая установка Домового на Mac
+# Install Domovoy on a Mac
 
-Эта инструкция рассчитана на агента в BB. Выполняй команды **на Mac, где запущен сервер BB и где должен появиться островок**. При удалённом доступе проверь, что терминал открыт на нужном компьютере. Обычная установка плагина сама по себе агента не запускает.
+[Home](../README.md) · [Using Domovoy](HAND.md) · [Display geometry](GEOMETRY.md)
 
-## 1. Найди источник и проверь совместимость
+Run the commands **on the Mac that hosts BB and will display Domovoy**. This matters when using BB Connect from another device. A person or a BB agent can follow this guide. Installing the plugin by itself starts no agent.
 
-Нужны Apple Silicon, macOS 14+, BB 0.52+ с командой `bb`, Node.js с npm и Xcode Command Line Tools со Swift 5.10+. Для скрипта проверки нужна поддержка `--experimental-strip-types`. Инструкция проверена с Node.js 22.15.1. Проверь окружение до установки.
+## 1. Check the Mac and the existing installation
+
+You need Apple silicon, macOS 14 or later, BB 0.52 or later with the `bb` CLI, Swift 5.10 or later from Xcode Command Line Tools, and Node.js with npm. The measurement script uses `--experimental-strip-types`. Node.js 22.15.1 is a tested version.
 
 ```sh
 uname -s
@@ -18,11 +20,13 @@ xcrun swiftc --version
 bb plugin list --json
 ```
 
-На другом хосте, на Intel или при неподдерживаемой версии остановись и назови причину. На Apple Silicon `hw.optional.arm64` равен 1. Если компилятор отсутствует, объясни владельцу, как установить Command Line Tools через `xcode-select --install`. Дождись завершения и проверь ещё раз.
+Expect Darwin and an ARM64 support flag of `1`. Stop if the host, architecture or tool versions are incompatible. For a missing compiler, the owner can run `xcode-select --install` and finish the macOS installer. Check the versions again afterward.
 
-В списке BB посмотри только `domovoy` и `island`. Если Домовой уже установлен, сверь `rootDir`, `source` и `enabled`. Сохрани настройки и источник. Для действующей установки достаточно замера и проверки из шагов 2 и 4. Не меняй путь, не включай отключённый плагин и не отключай другой островок без согласия владельца. Если `island` активен, сначала согласуй, как избежать наложения двух островков.
+Look for the `domovoy` and `island` entries. If Domovoy is installed, check its `source`, `rootDir` and `enabled` values. Preserve the owner’s settings and source. For an active installation, run the measurement and verification in steps 2 and 4. If the installed copy predates the check script, use a newer checkout for both checks without switching BB to it.
 
-Если репозиторий уже открыт, используй его корень. Когда в старой установке нет `check:mac`, выполняй обе проверки из новой копии без переключения источника BB, пропусти шаг 3. Для новой установки выбери постоянную папку. При настроенном доступе к GitHub подойдут следующие команды.
+Leave a disabled plugin disabled unless the owner asks to enable it. If the separate BB Island plugin is active, agree on which one to keep visible before proceeding. Both draw in the same space.
+
+Use an existing checkout if available. Otherwise clone the repository into a permanent directory. Access to the repository is required. Use your Git credentials through your normal credential manager.
 
 ```sh
 mkdir -p "$HOME/Projects"
@@ -30,29 +34,32 @@ git clone https://github.com/SergeiMisoian/domovoy.git "$HOME/Projects/domovoy"
 cd "$HOME/Projects/domovoy"
 ```
 
-BB будет запускать плагин из этой папки. Не используй временный каталог. Для приватного репозитория нужен доступ владельца или приглашённого участника. Не вставляй ключи в адрес.
+## 2. Measure the display before installing
 
-## 2. Измерь Mac до установки
-
-Оставь привычный масштаб, подключение мониторов и положение крышки. Выполни замер из корня проекта.
+Keep the usual monitor arrangement, lid position and display scaling. From the repository root, run the read-only check. This works before you install dependencies.
 
 ```sh
 npm run check:mac
 ```
 
-Скрипт работает до установки зависимостей. Он выводит модель Mac, чип, версии ПО и геометрию из `NSScreen`. Для этого не нужны скриншоты, серийный номер, доступ к переписке, разрешения на запись экрана или Универсальный доступ.
+It reports the model and chip, software versions, and one AppKit record for each display. It needs no screen capture, Accessibility permission, serial number or chat history.
 
-* `screens` перечисляет дисплеи. `selected` — индекс выбранного экрана с нуля. Первый экран несёт системную строку меню. Размеры `w` и `h` даны в точках (pt), `scale` — масштаб буфера. Не умножай координаты на него.
-* **`notch`**. Приоритет у встроенного дисплея с вырезом, даже если внешний назначен основным. `leftEnd` и `rightStart` — края области камеры от левого края этого экрана. Их разность даёт ширину, `safeTop` даёт высоту. Центр находится посередине между краями.
-* **`capsule`**. Если доступного встроенного выреза нет, в том числе при закрытой крышке, ожидай капсулу на экране со строкой меню. `measuredNotch`, `notch` и `lineHeight` будут равны `null`. Если дисплеев совсем нет, повтори проверку в активном графическом сеансе.
-* `measuredNotch` — замер области камеры. `notch` — размеры, которые ожидаются от Домового с учётом ограничений на ширину и высоту. Если они отличаются, укажи оба результата и проверь посадку с владельцем.
-* `visibleTop` — отступ рабочей области сверху. `lineHeight` у выреза показывает место для полосы тредов, от нуля до одной точки. При нуле линия скрывается, герой остаётся доступен. Не сдвигай полосу вниз поверх окон.
+| Field | How to interpret it |
+| --- | --- |
+| `screens`, `selected` | Zero-based display list and chosen index. The first display carries the system menu bar. |
+| `w`, `h`, `scale` | Size in points and backing scale. Keep the coordinates in points. |
+| `mode` | A built-in display with a camera cutout takes priority, even if another display is primary. With no usable cutout, expect a capsule on the primary display. |
+| `measuredNotch` | The difference between `rightStart` and `leftEnd`, and the height from `safeTop`. Their horizontal midpoint gives the center. |
+| `notch` | Expected dimensions after the helper applies safety bounds. If these differ from the measurements, report both and check the physical fit. |
+| `visibleTop`, `lineHeight` | Top margin of the usable desktop and space for the strip. A notch has room for zero to one point. At zero the strip hides and the character stays usable. |
 
-Коротко сообщи владельцу, какой дисплей, вырез и режим определились. Если результат неожиданен, проверь на нужном Mac состояние крышки, доступные дисплеи и режим показа строки меню. Системные настройки без просьбы оставь как есть.
+In capsule mode the two notch fields and the strip height are null. If no display appears, try again in a graphical login session on the target Mac. Check display availability, lid and menu bar settings if the result is unexpected. Leave system settings alone unless the owner requests a change.
 
-## 3. Установи из проверенной папки
+Tell the owner which display and mode the measurement predicts. Keep the automatic layout. Copying dimensions from another Mac can leave a strip over the top of a window.
 
-При первой установке по просьбе владельца выполни команды по очереди. Переходи дальше только после успеха предыдущей.
+## 3. Install from the measured checkout
+
+Run each command only if the previous one succeeded. Skip this step when verifying an existing installation.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
@@ -60,27 +67,37 @@ bb plugin build
 bb plugin install "$PWD"
 ```
 
-BB может запросить подтверждение установки. Если установка из этой папки уже согласована, а терминал не поддерживает диалог, используй `bb plugin install --yes "$PWD"`. При первом запуске BB собирает нативный помощник из исходников. [Расчёт геометрии](../native/Sources/Shell/ScreenGeometry.swift) использует фактические границы экрана. При смене дисплеев, масштаба и выходе из сна Домовой читает их заново. Не копируй размеры из [истории замеров](GEOMETRY.md), не правь исходники под один Mac и не запускай вторую копию приложения вручную.
+BB may prompt for installation. In a non-interactive terminal, if the owner already authorized this source, use `bb plugin install --yes "$PWD"`. Keep this directory in place. The plugin builds the native helper locally on first launch and supervises it. Manually launching a second copy can cause a lock conflict.
 
-## 4. Сверь с работающим Домовым
+To switch the interface to English, select **English** in Domovoy’s BB settings or run the following optional command.
 
-Проверь, что `bb plugin list --json` показывает ожидаемую папку и включённый `domovoy`. Следи за `bb domovoy status --json` раз в несколько секунд, пока `helper.phase` не станет `running` и `bridge.sockets` не станет 1. При ошибке или после трёх минут ожидания перейди к диагностике. Не повторяй установку вслепую.
+```sh
+bb plugin config domovoy set language en
+```
+
+## 4. Verify the running helper
+
+Check `bb plugin list --json` for the expected enabled source. Check `bb domovoy status --json` every few seconds until `helper.phase` is `running` and `bridge.sockets` is `1`. If an error appears or three minutes pass, inspect the first failure instead of repeating the installation.
 
 ```sh
 bb domovoy doctor
 npm run check:mac -- --verify
 ```
 
-Вторая команда заново измеряет экран и сравнивает результат с `bridge.hello.geometry`. Она проверяет подключение, версию контракта, сборку помощника, режим, размер, масштаб, вырез и `menuBar`. При скрытом меню проверяется расчётная высота. Она не даёт дополнительного места для линии. Успех требует кода выхода 0. Не публикуй полный статус, логи и пути пользователя.
+The second command measures the current screen again and compares it with the helper’s last connection report. Exit code zero confirms a connected helper, matching contract and build, correct display dimensions, scale, mode, camera reservation and menu bar height. An automatically hidden menu bar uses a fallback layout height. It grants no extra space for a strip.
 
-* **Ошибка сборки или связи.** Проверь первую ошибку в `doctor` и при необходимости `bb domovoy logs --build`. Проверь инструменты, источник и конфликт второго экземпляра. После исправления причины повтори проверку.
-* **Замеры расходятся.** Данные `hello` относятся к моменту подключения. После смены экрана интерфейс уже мог перестроиться. Дождись стабильной конфигурации, повтори замер. Если владелец разрешил перезапуск, выполни `bb domovoy restart`, дождись нового подключения и повтори обе проверки. При повторном расхождении передай только отличающиеся параметры и оставь настройку неподтверждённой.
-* **Горячая клавиша занята.** Предложи выбрать свободное сочетание в настройках Домового. По умолчанию используется Control + Option + K.
+| Symptom | What to check |
+| --- | --- |
+| Build or connection failure | Start with the first failing line in `doctor`. Check the toolchain, source and duplicate instances. Inspect `bb domovoy logs --build` if needed. |
+| Mismatched geometry | The last handshake may predate a display change. Wait for a stable display arrangement and measure again. If the owner authorized a restart, run `bb domovoy restart`, wait for the new connection and rerun both checks. Report any remaining mismatch. |
+| Hotkey unavailable | Another app may hold **Control + Option + K**. Choose a free shortcut in the plugin settings. |
 
-## 5. Проверь посадку вместе с владельцем
+Keep complete logs, status reports and local paths private. Share only the fields needed for diagnosis.
 
-Попроси навести курсор на героя и открыть панель кликом. На экране с вырезом герой и значок должны быть по сторонам камеры, а линия при наличии места должна оставаться над окнами. Без выреза проверь капсулу и открытие панели. Если нужен пример без реальных тредов, по просьбе пользователя включи `bb domovoy demo question` и после показа обязательно верни `bb domovoy demo off`.
+## 5. Confirm the physical fit
 
-В итоговом сообщении укажи модель и чип, выбранный экран в точках и масштаб, режим, размер выреза или отсутствие выреза, результат проверки связи и геометрии. Отдельно отметь, подтвердил ли владелец посадку. AppKit сообщает зарезервированную область, а точный физический контур камеры на скриншоте не виден.
+Have the owner hover over the character and click to open the panel. On a MacBook, check that both sides of the camera remain visible and the strip stays above app windows. On an external display, check that the capsule opens its panel. The [display guide](GEOMETRY.md) explains what software can measure.
 
-Разрешения для [захвата области](HAND.md) нужны только при использовании этой функции. Выбранные изображения и просьба попадут в BB и к провайдеру модели при запуске задачи. Для проверки островка отправлять задачу не требуется.
+Report the Mac model, chip, selected display in points, scale, mode, cutout dimensions where applicable, strip space and verification result. Record whether the owner confirmed the physical fit separately. AppKit describes the reserved area. A screenshot cannot show which pixels the camera actually obscures.
+
+The [area tool](HAND.md#permissions-and-data) has its own permissions. You can finish installation without sending a task or an image to a model.

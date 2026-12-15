@@ -13,15 +13,13 @@ Inputs: `../sdk.md`, `../island-study.md`, `../landscape.md`, `../../bb-inventor
 
 ---
 
-## Кратко (RU)
+## Concept summary
 
-- **Имя: «Тук» (Tuk).** «Тук-тук» значит две вещи сразу: стук сердца (экипаж жив и работает) и стук в дверь (агент просит вас). Плагин `bb-plugin-tuk`, CLI `bb tuk`, приложение `Tuk.app`. Сама поверхность в интерфейсе называется «чёлка».
-- **Главная идея.** Чёлка работает как кардиомонитор экипажа. Левое ухо показывает живую кардиограмму: каждый шаг любого агента даёт «удар». Правое ухо показывает счёт самого срочного класса. Когда агент ждёт вас, кривая делает двойной янтарный «тук-тук», и в тот же момент звучит такой же звук. Если агент молчит дольше порога, линия становится ровной, а строка получает статус «Молчит 7 мин».
-- **В каждой строке видно, что идёт прямо сейчас:** глагол по-русски («Правит tracker.ts», «Asana: ищет просроченные задачи», «Ждёт 3 дочерних»), шаг плана «4/6» с полоской, таймер хода, «рой» детей, % контекста (только когда он близок к пределу).
-- **«Рой».** Семья из 24 детей занимает одну строку, где каждый ребёнок — сегмент полоски в цвете своего состояния. Блокеры детей и внуков поднимаются наверх с «хлебными крошками». О завершении семья сообщает один раз, с одним «Итогом».
-- **Тост «Итог».** Вместо простого «готово» показывается результат: строка итога из последнего ответа и факты (время, файлы, дети). Кнопки: Открыть ↩, Ответить R, Готово D. Через 6 с тост «влетает» в правое ухо.
-- **Звук.** Всего три звука: «тук-тук» (нужно вам), «дзынь» (итог корня или семьи), «бум» (ход умер). Без звука, когда bb на переднем плане с этим тредом, в созвоне, при блокировке экрана и в режиме «Тишина».
-- **P0** можно собрать за одну длинную сессию силами 3–4 агентов. Голос пока не делаем, но в архитектуре уже есть канал HUD, шина намерений и единый AudioService.
+Tuk evokes both a heartbeat and a knock at the door. In this proposal each agent event advances a trace on the left. The right side counts the most urgent category. A waiting request creates two amber beats with a matching sound. A stalled thread shows a flat line and its idle time.
+
+Rows describe the current action, plan step, elapsed time, children and any approaching context limit. A family of up to 24 children shares one segmented strip. Child requests rise to the top with their path. Short sounds distinguish requests, results and failures.
+
+The original implementation plan split the first milestone across three or four contributors. It reserved a display channel and interfaces for a future voice feature.
 
 ---
 

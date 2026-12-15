@@ -1,5 +1,7 @@
 # Work packages (remaining)
 
+> **Engineering archive.** This file describes the initial development cycle. See [the documentation index](README.md) for current instructions.
+
 ## Common rules for every package
 
 PROJECT: «Домовой» (Domovoy) — a native macOS notch companion for the agentic IDE bb (/Applications/bb.app 0.52, plugin SDK @get-bb/plugin-sdk 0.6.255),

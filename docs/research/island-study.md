@@ -18,24 +18,13 @@ Nothing was installed, enabled, reloaded, messaged or restarted.
 
 ---
 
-## Кратко (RU)
+## What the review found
 
-- island — это плагин bb (TS) плюс нативное приложение на Swift (AppKit + SwiftUI). Приложение рисует «ушки»
-  по бокам чёлки: слева пиксельный зверёк, цвет которого показывает состояние, справа счётчик. При наведении
-  или по ⌥Space открывается панель со списком тредов. В ней можно ответить на запрос разрешения, на вопрос
-  или на ревью плана. Тосты и звуки сообщают о завершении и ошибках.
-- Связь: плагин отдаёт `GET /snapshot` (полный снимок), SSE `GET /events` (только номер ревизии), long-poll
-  `GET /wait` и `POST /actions/*`. Токен передаётся через stdin, соединение работает только по loopback.
-- Состояние выводится в плагине. Сначала опрос всех тредов раз в 15 с, затем события bb и дочитывание
-  таймлайна каждого видимого треда. «Тихое завершение» ждёт 2,5 с и проверяет, что у треда не осталось
-  workflow, фоновых задач, детей и очереди.
-- Обработчик на 74,2 с — это CLI-команда `bb island rebuild`. Она синхронно собирает Swift-приложение
-  (`swift build -c release` и codesign). Запуск в 14:34:29, бандл готов в 14:35:43.
-- Для Сергея главные минусы такие. Дочерние треды показываются отдельными строками и дублируются в
-  «subtasks» родителя. Проект не виден: в строке всегда показан провайдер. Интерфейс только на английском.
-  Нет пакетной уборки Done, поиска и клавиатурной сортировки. По умолчанию тред открывается при наведении.
-  При частых событиях дочитывание таймлайнов нагружает сервер. Панель попадает в запись и демонстрацию
-  экрана. Сборка требует Swift 6, а её логи не сохраняются: 278 МБ мусора, ошибки без текста.
+The older BB plugin combined a TypeScript service and a native AppKit and SwiftUI app. The compact view showed a pixel pet and a counter. Hover or Option + Space opened a list with controls for permissions, questions and plans. Toasts and sounds announced results and failures.
+
+The local connection used a token on standard input. The service offered a full snapshot, revision-only events over SSE, long polling and action endpoints. It polled threads at 15-second intervals, then used BB events and per-thread timeline reads. After 2.5 seconds it checked for remaining workflows, background tasks, children and queued work before marking completion.
+
+The observed 74.2-second handler ran a synchronous release build and signing step for `bb island rebuild`. Other issues included duplicate child rows, missing project labels, hover activation, limited search and keyboard controls, English-only copy, screen-sharing exposure and expensive reads under load. This review informed the independent design below.
 
 ---
 

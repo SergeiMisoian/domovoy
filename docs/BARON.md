@@ -1,136 +1,79 @@
-# Барон на поводке
+# Baron and the leash
 
-Рабочий сигнал Домового в компактном виде. Документ дополняет [SPEC §4.2](SPEC.md#42-ears-what-each-side-shows): он
-заменяет раскладку «слева вам, справа работа» и оставляет без изменений всё остальное (Кивок, Сигнал, Итог, Взгляд,
-Панель, Карточка, контракт `domovoy.v1`, настройки).
+[Current controls](PIXEL.md) · [Initial design](SPEC.md) · [Historical tests](ACCEPTANCE.md)
 
-Изменение целиком нативное. Плагин-сервер, контракт и фикстуры не менялись: помощник выводит всё из штатного снимка.
+**Archived design.** This revision introduced a dog to the left of the camera, a single count on the right and a thin strip below. It changed the native compact layout described in §4.2. The TypeScript plugin, `domovoy.v1`, fixtures, settings and expanded views stayed the same.
 
-## Что где
+The sample Mac had a 166 × 29 pt cutout, a 30 pt menu bar and 28 pt on each side. The strip spanned 154 pt. All numbers here describe that prototype.
 
-```
-[ Барон 28 ][ вырез 166 ][ знак и число 28 ]
-            └── поводок: 154 × 1–2 pt ──┘        (тестовый Mac: N 166 × 29, M 30)
-```
+## Reading the badge
 
-- **Левое ушко — Барон.** Он всегда слева. Поза — второй слой статуса. Клик по нему открывает общий список.
-- **Правое ушко — один знак и число.** Число всегда означает количество того, что назван знаком.
-- **Под вырезом — поводок.** Один штрих на каждую семью тредов в работе.
+The first matching row wins. The number counts only the category shown.
 
-## Знак и число
+| Condition | Symbol | Count and source |
+| --- | --- | --- |
+| Disconnected for over five seconds | Cross | No count when `Store.conn == .stale` |
+| Waiting for input | Oldest request’s question mark, raised hand, checklist or editor | All `requests`, matching `ears.left.needs` |
+| Root failure | Warning triangle | `counts.failed` |
+| Unread result | Checkmark | `counts.done` |
+| Active family | Progress ring, or hourglass if all have stalled | Working families from `ears.right` |
 
-Знак один. Побеждает первая подходящая строка.
+Each symbol has a distinct outline. Amber, mint, coral and white reinforce the meaning. The checkmark stays until the result is read. The decay setting still affects `ears.left.done`. Two digits widen both sides to 36 pt and `99+` widens them to 44 pt.
 
-| # | Условие | Знак | Число | Источник в снимке |
-|---|---|---|---|---|
-| 1 | связи нет дольше 5 с | `xmark` | нет | `Store.conn == .stale` |
-| 2 | есть ожидающие запросы | вид самого старого: `questionmark` · `hand.raised.fill` · `checklist` · `rectangle.and.pencil.and.ellipsis` | запросов | `requests` (то же число, что `ears.left.needs`) |
-| 3 | есть сбои корневых тредов | `exclamationmark.triangle.fill` | сбоев | `counts.failed` |
-| 4 | есть непрочитанные итоги | `checkmark` | итогов | `counts.done` |
-| 5 | есть работающие семьи | кольцо прогресса; `hourglass`, если все молчат | семей | `ears.right` |
+Quiet mode replaces the work ring with a moon. With `showWork = hover`, work alone leaves the notch clear until hover. On an external display the dog remains a hover target. Other signals appear immediately. The strip accepts clicks during the nod.
 
-- Вопрос, итог, сбой и потеря связи отличаются контуром знака. Цвет (янтарь, мята, коралл, белый) только дублирует.
-- **Итог виден до чтения.** Знак берёт `counts.done`, а не `ears.left.done`. Настройка `doneDecayMin` по-прежнему
-  определяет `ears.left.done` в снимке, но знак `✓ N` она больше не гасит.
-- Число, которому не хватает 28 pt, расширяет оба ушка: 36 pt для двузначного, 44 pt для `99+`.
-- Тишина: кольцо работы заменяет луна, остальные знаки и числа остаются.
-- При `showWork = hover` в покое знак работы и поводок скрыты. Если есть только работа, вырез остаётся
-  свободным до наведения, а на внешнем мониторе для наведения остаётся Барон. Запросы, сбои, итоги
-  и разрыв связи видны сразу. Во время кивка поводок с импульсом виден и принимает клики.
+## Poses and reactions
 
-## Барон
+| State | Pose |
+| --- | --- |
+| Idle or background work | Relaxed ears, looking forward |
+| Pinned work | Looking down at the segment |
+| Request | Head tilted 16° toward the badge |
+| Unread result | The ear next to the cutout rises |
+| Both request and result | Tilt with one raised ear |
+| Failure | Flattened ears, looking at the badge |
+| Disconnected | Turned away at 40% opacity |
+| Quiet and idle | Eyes closed |
 
-Позы различаются контуром, а не деталями морды. Проверять по листу `*-baron-poses.png` (силуэты 1× и 4×).
+An incoming request immediately changes the badge. The head turns once and a pulse travels from the relevant segment to the badge in 0.4 seconds. A new result produces two ear flicks and leaves one ear up. If both arrive together, the request takes priority and the ear rises without flicking.
 
-| Состояние | Поза |
-|---|---|
-| покой, работа в фоне | уши висят, смотрит прямо |
-| в работе закреплённый тред | уши висят, смотрит вниз на свой штрих |
-| запрос | голова наклонена к знаку (16°), смотрит на знак |
-| непрочитанный итог | одно ухо (со стороны выреза) поднято |
-| запрос и итог | голова наклонена, одно ухо поднято |
-| сбой | уши прижаты, смотрит на знак |
-| нет связи | отвернулся: затылок, 40 % |
-| Тишина, нечего сообщить | глаза закрыты |
+The first snapshot after connecting sets a baseline. Events received with a panel or card open do not replay when it closes. Nearby pointer movement shifts only the pupils, by up to 2.6% of the character’s size. Hovering directly over Baron produces a squint and smile. The existing `MouseRouter` supplies the samples.
 
-Движение запускают только события из снимка, каждое один раз (`Presenter.baronReaction`):
+Quiet, Reduce Motion, Low Power Mode, presentation mode and disconnection suppress movement. The badge, count, pose and segment weights remain legible.
 
-- **Появился запрос.** Знак появляется сразу. Голова один раз поворачивается к знаку, по поводку за 0,4 с пробегает
-  один импульс от штриха спросившего треда к знаку.
-- **Появился итог.** Два коротких движения ушами, затем одно ухо остаётся поднятым, пока итог не прочитан.
-- **Запрос и итог одновременно.** Реагирует только запрос. Ухо поднимается без взмахов.
-- Первый снимок после каждого подключения задаёт исходное состояние без реакции. События при открытой
-  панели или карточке не воспроизводятся повторно при её закрытии.
+## How the strip works
 
-Курсор:
+- Working families and families waiting for a reply each get a segment. With the strip visible the silhouette extends 3 pt below its resting height.
+- BB pins come first at the left. A 2 pt segment means the root has `thread.pinnedAt`, exposed as `Family.pinned`. Background segments are 1 pt.
+- Up to five segments fit. Above five, the first three pins at most remain distinct and a wider dotted segment combines the rest. The panel keeps the list.
+- A known total (`rollup.total > 0`) allows a bright completed portion and a dim remainder. Unknown totals use a steady dotted line. Waiting segments light up fully. A gap in the middle of one continuous line signals disconnection.
 
-- Рядом (в горячей зоне или в открытом «Взгляде») — двигаются только зрачки, не больше 2,6 % его размера. Для этого
-  используются те же отсчёты `MouseRouter`, что и для наведения: отдельных мониторов и таймеров нет.
-- На самом Бароне — он жмурится и улыбается. Уши и наклон курсор не меняет никогда, поэтому реакцию на наведение
-  нельзя принять за сигнал об итоге.
+BB’s server SDK 0.6.255 supplied a root pin but had no reliable source for the currently selected thread. Without a pin the dog looks forward and all lines have the background weight. The panel lists project and thread names with a pin icon where applicable. Keeping the panel open (`state.pinned`) is independent of pinning a thread in BB.
 
-Спокойный статический вид: при Тишине, Reduce Motion, Low Power, режиме показа и потере связи нет ни слежения
-зрачков, ни поворота, ни взмахов, ни импульса. Знак, число, поза и толщина штрихов остаются.
+## Opening a thread
 
-## Поводок
+| Target | Click | Command-click |
+| --- | --- | --- |
+| Left side | Open the full list | Open the top thread in BB |
+| Right side | Open a unique request, result or failure card. Focus a unique working row. Otherwise open the relevant list. | Open the unique target in BB |
+| Segment | Focus its row or open the list for grouped work | Open the individual thread in BB |
+| Camera region | Open the oldest request or the list | Preserve the original behavior |
 
-- Штрих получает каждая семья с `lane == working` и каждая семья, которая ждёт ответа на свой запрос.
-- **Толстый штрих (2 pt) — тред, закреплённый в bb.** Источник — `Family.pinned`, то есть `thread.pinnedAt` корневого
-  треда. Закреплённые идут первыми, вплотную к Барону. Закрепляют и открепляют тред в самом bb.
-- **Тонкий штрих (1 pt) — фоновая работа.**
-- Не больше пяти штрихов. Если семей больше, остаются до трёх закреплённых, остальное сворачивается в один
-  укрупнённый штрих из точек. Подробный список остаётся в панели.
-- **Прогресс рисуется только там, где известен объём подзадач** (`rollup.total > 0`): яркая часть — сделано, тусклая —
-  осталось. Если объём неизвестен, штрих — ровный неподвижный пунктир.
-- Штрих треда, который ждёт ответа, горит целиком.
-- Нет связи: вместо штрихов одна линия, разорванная посередине.
-- Пока поводок виден, силуэт ушек выше на 3 pt. Без работы он равен вырезу.
+Use the full count to establish uniqueness. A snapshot may hold just 60 active families. A badge with two results and only one visible row still opens the list. A waiting family selects its oldest request. When requests exist, grouped work opens the full list so that waiting threads stay reachable.
 
-### Откуда ID выбранного треда
+The hit target extends 7 pt above the bottom of the cutout and 4 pt below it. Hover brightens a segment and adds 0.5 pt of thickness. The peek highlights the row. Clicks navigate. Cards handle answers, approvals, read state and cancellation.
 
-Надёжного источника «какой тред сейчас открыт в bb» у плагина нет: серверный SDK 0.6.255 его не отдаёт. Поэтому
-контекст задаётся явным закреплением — закреплением треда в bb, которое плагин уже получает как `pinnedAt`.
-Если ничего не закреплено, компактный вид нейтрален: толстого штриха и взгляда вниз нет. Происхождение каждого
-события видно в раскрытии: строка называет тред и проект, у закреплённого стоит значок булавки.
+Control + Option + K remains available. VoiceOver exposes the list and a badge with every count, including the pin total before grouping.
 
-Закреплённый тред и закрепление панели — разные вещи. `state.pinned` («Не закрывать») на поводок не влияет.
+## Displays without a cutout
 
-## Клики
+The capsule shows Baron, the badge and a separate work count if the badge represents something else. A 2 pt underline indicates pinned work. Clicking the left edge opens the list. The rest activates the badge even with the peek open. VoiceOver provides both actions on a single button.
 
-| Зона | Клик | ⌘-клик |
-|---|---|---|
-| Барон (всё левое ушко) | общий список | верхний тред в bb |
-| Знак (всё правое ушко) | один запрос, итог или сбой — его карточка; один работающий тред — список на его строке; несколько — соответствующий список | единственный тред в bb |
-| Штрих поводка | список на строке этого треда; свёрнутый фон — список работы | тред в bb |
-| Вырез | как раньше: самый старый запрос или список | как раньше |
+## Scope and test archive
 
-- Единственность цели определяет полное число у знака. В снимке до 60 активных семей. Если при `✓ 2` в нём
-  только одна строка итога, оба клика открывают список. Из него можно показать все треды в bb.
-- Штрих семьи, которая только ждёт ответа, выделяет строку её самого старого запроса. Если есть запросы,
-  клик по свёрнутому фону открывает общий список, чтобы в нём были видны и ожидающие треды.
-- Зона штриха — от 7 pt выше нижнего края выреза до конца 4 pt кромки горячей зоны, то есть не меньше 11 pt высоты.
-  Линия в 1–2 pt нигде не является единственным способом попасть в тред.
-- Под курсором штрих толще на 0,5 pt и ярче. «Взгляд» всегда показывает строку этого треда и подсвечивает её.
-- Клик только открывает. Ответы, разрешения, отметка «прочитано» и остановка по-прежнему проходят через карточки
-  с их подтверждениями.
-- ⌃⌥K работает как раньше. У VoiceOver две кнопки: «Барон: открыть список тредов» и знак с полным перечнем
-  счётчиков («…; на поводке закреплено в bb: 1»). Закрепления считаются до сворачивания фона.
+This revision left pinning in BB. It had no current-thread marker, failure segment or separate sitting and lying poses. Only the head fit the available space.
 
-## Капсула
-
-На экране без выреза в капсуле стоят Барон, знак с числом и, если знак не про работу, счётчик работы за
-разделителем. Поводка нет: закреплённый тред в работе отмечает полоска 2 pt под счётчиком работы. Левый край
-капсулы открывает список, остальное — цель знака, в том числе при открытом «Взгляде». VoiceOver предлагает
-оба действия на одной кнопке.
-
-## Что не сделано
-
-- Закрепить тред из Домового нельзя: для этого нужна новая команда в контракте `domovoy.v1`.
-- Метки «сейчас открыт» в раскрытии нет по той же причине, что и источника выбранного треда.
-- Штрих сбоя («обрубок») не рисуется: поводок показывает только работу в полёте, о сбое говорит знак.
-- Позы «лежит» и «сидит» из исходной концепции не различаются: в ушке помещается только голова.
-
-## Проверка
+The original test setup at `81d7b99` used the following commands.
 
 ```sh
 native/build.sh --werror
@@ -139,6 +82,4 @@ APP=.build/Domovoy.app/Contents/MacOS/Domovoy
 "$APP" --render src/contract/fixtures/snapshot-busy.json /tmp/domovoy-baron --geometry thisMac,mbp14,external --modes baron
 ```
 
-Набор `baron` в самотесте проверяет знак и число, поводок, зоны и клики, позы и реакции, а также измеряет штрихи на
-PNG. Рендер `baron-*` содержит сценарий «закреплённая работа и фон → запрос → ответ → итог» по кадрам, вопрос
-вместе с итогом, раскрытие итога того же треда, потерю связи, Reduce Motion, Тишину, пять штрихов, свёрнутый фон, двузначное число и курсор.
+The suite checked badge priority, counts, geometry, clicks, poses, motion and rendered line widths. The pose sheet showed silhouettes at 1× and 4×. Frames covered a pinned thread from work through a question to the result, simultaneous events, disconnection, reduced motion, quiet mode, grouping, large counts and pointer movement.

@@ -1,33 +1,24 @@
-«Домовой» (Domovoy) brings bb threads and questions to the sides of the MacBook camera or a small capsule on a display without a notch.
+# Domovoy for BB
 
-[Первая установка с агентом и проверка экрана](docs/INSTALL.md)
+Keep track of BB agents from the MacBook notch or a small capsule on an external display.
 
-## What you get
+[First installation and display check](docs/INSTALL.md) · [24-second demo](docs/media/domovoy.mp4?raw=true)
 
-- The character and status icons show activity, questions, results and failures. The strip below the camera
-  lets you pick a thread. Hover over the character for a quick overview.
-- Answer questions, approve or deny requests (dangerous ones need a hold), review plans, reply, stop, retry, mark
-  read or archive (⌘Z undoes for 8 s) or open a thread in bb — from the notch, by key (works in the Russian layout)
-  or click.
-- Families instead of noise: a fan-out of 24 children is one row with a ladder; children never chime.
-- Тишина, presenting mode and a single «Пока вас не было» summary after you come back.
-- Subscription limits from provider-usage-local, when that plugin is installed.
-- Russian by default, English available; settings on bb's settings page.
-- Drag the character to an app to capture an element. Hold Shift to select a rectangle. Review the
-  screenshot and prompt, choose a thread or project and model, then start the task in bb.
+## Everyday controls
+
+- Hover for recent threads. Click a row to read final answers, send a follow-up or open the full thread in BB.
+- Press **Control + Option + K** for the oldest pending request. Answer a question, review a plan or inspect a permission request. Sensitive approvals require a hold.
+- Drag the character to capture an element. Hold **Shift** to draw an area. Review the image and prompt, choose a project or thread, and start a task.
+- Watch one strip segment per parent thread. A question from a child agent appears under its parent. You can stop, retry, mark read or archive from the panel.
+- Use Quiet to silence cues and Presenting to hide thread text. The optional `provider-usage-local` plugin supplies usage meters.
+- Choose English or Russian in the plugin settings. Russian is the initial language.
 
 ## How it works
 
-The plugin reads your threads through bb's own events and serves them to a small native app over an authenticated
-localhost connection (contract `domovoy.v1`). The app is built from source on your Mac the first time it starts
-(Xcode Command Line Tools are required) and stops when you disable the plugin.
+BB events keep the native Swift helper up to date over an authenticated local connection. The first launch builds the helper on your Mac with Xcode Command Line Tools. Disabling the plugin stops it.
 
-Checking the display uses AppKit without screen capture. The optional hand gesture can use macOS Accessibility
-to locate elements and Screen Recording to capture the selection. Starting a task sends the prompt and selected
-images to bb and the chosen model provider. See [the hand guide](docs/HAND.md) for privacy and limitations.
+AppKit can measure the display without capturing the screen. The optional [area tool](docs/HAND.md) uses Accessibility for element boundaries and Screen Recording for screenshots. Starting an area task sends the selected context to BB and your chosen model provider.
 
-## For agents
+## Diagnostics
 
-`bb domovoy status`, `snapshot`, `doctor` and `logs` show what the notch sees and why; `quiet` and `present` set the
-quiet and presenting states; `restart` and `rebuild` bounce the native app; `demo` plays a scripted scenario for
-visual checks without touching real threads.
+Start with `bb domovoy status` and `bb domovoy doctor`. The CLI also provides logs, an on-demand snapshot, quiet and presentation controls, restart, rebuild and scripted demo scenarios. Treat snapshots and logs as private.

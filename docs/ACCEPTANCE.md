@@ -1,103 +1,97 @@
-# Приёмка Домового
+# Verification and evidence
 
-Источник критериев — [SPEC §11](SPEC.md#114-p0-acceptance-criteria-each-needs-evidence-a-screenshot-a-screen-recording-a-log-or-a-test).
-Здесь «офлайн» означает проверку приложения на фикстуре либо сервера в SDK fake host. Это отдельный результат от проверки на экране и от приёмки пользователем.
+[Development](DEVELOPMENT.md) · [Check the fit on your Mac](INSTALL.md) · [Original criteria in §11](SPEC.md)
 
-## Воспроизведение
+The automated checks use synthetic threads. They can verify layout calculations, rendered frames and how the plugin responds to events. A physical display check and an owner’s acceptance are separate steps.
 
-Из корня на macOS с CLT и Node 22.15 выполните `scripts/acceptance.sh`. Скрипт проверяет TypeScript, тесты, обе сборки, Swift, контракт, записи сценариев и отдельную регрессию P0-14. Он не подключается к пользовательским тредам. Для отдельных запусков:
+## Repeat the offline checks
 
-- `scripts/contract-roundtrip.sh` проверяет совпадение исходных фикстур и манифеста с диском, декодирование и повторное кодирование в Swift и валидацию команд помощника в Zod.
-- `scripts/demo-record.sh` пишет снимки, последовательность сообщений и манифест в новый каталог. Можно ограничить сценарии, например `scripts/demo-record.sh day fan-out-6 toast-batch`. Swift сверяет индекс, количество и содержимое каждого кадра.
-- `node --experimental-strip-types --no-warnings scripts/check-batch.ts` проверяет переход к нулю активных семей.
-- `APP=.build/Domovoy.app/Contents/MacOS/Domovoy`. Запустите `"$APP" --selftest --json .build/acceptance/swift.json`. Имена секций приведены в таблице. Код выхода 0 требуется для каждого прогона.
-- Папка результатов — `.build/acceptance/`. Сокращение E/имя в таблице означает `test/e2e/имя.cases.ts` и `e2e/имя.json` в результатах. Общий вход — `test/e2e/acceptance.test.ts`. Сценарии идут последовательно в одном процессе. Данные SDK синтетические. Для loopback используется сокет на 127.0.0.1 и адаптер к WS fake host. Остальные сценарии проходят через API fake host с виртуальными часами.
-- PNG из `--render` проверяются рядом с [макетом](final-mockup.html). Для модели snapshot-busy проверены каталоги `/tmp/domovoy-wp5b-render` (компактный вид), `/tmp/domovoy-wp6c-render` и `/tmp/domovoy-wp6d-render` (панель и карточки). Это временные локальные файлы. В строках ниже указаны фрагменты имён.
+On macOS, install the [development dependencies](DEVELOPMENT.md) and run `scripts/acceptance.sh` from the repository root. It checks types, tests, both builds, native behavior, contract compatibility, recorded scenarios and the P0-14 batching regression. Each command should exit with code 0. Look in `.build/acceptance/` for local reports.
 
-### Прогон 12 декабря 2026 года
+| Run separately | What it checks |
+| --- | --- |
+| `scripts/contract-roundtrip.sh` | Match fixtures and the manifest on disk. Decode and encode the payloads in Swift, then validate helper commands with Zod. |
+| `scripts/demo-record.sh day fan-out-6 toast-batch` | Save snapshots, message history and a manifest into a fresh directory. Swift checks the index, frame count and contents. Omit the names for the full set. |
+| `node --experimental-strip-types --no-warnings scripts/check-batch.ts` | Verify the transition to zero active families. |
+| `.build/Domovoy.app/Contents/MacOS/Domovoy --selftest --json .build/acceptance/swift.json` | Save the native report after building the helper and creating the output directory. |
 
-На ветке `wp0-lead` прошли проверка типов, 344 теста npm, сборка bb и сборка 83 файлов Swift с оптимизацией и `--werror`. В нативном самотесте прошла 1 291 проверка в 36 секциях. Для контракта дополнительно прошли 93 проверки Swift и 7 проверок Node. Записи 15 сценариев содержат 248 кадров. Декодер прошёл 399 проверок в 46 секциях. В E/demo максимальный снимок занял 18 230 байт. Медиана патча за сценарий day составила 2 121 байт, максимум по всем сценариям составил 16 709 байт. Лимит 4 КБ относится к типичному патчу.
+[The acceptance runner](../test/e2e/acceptance.test.ts) executes the cases in one process, in order. A reference like E/load means `test/e2e/load.cases.ts` and the report `e2e/load.json` under the results directory. The loopback case uses a real socket on 127.0.0.1 with a simulated WebSocket host. Other cases use a simulated SDK and a virtual clock.
 
-E/load выполнил 1 800 чтений за 600 с при пике 6/с. Обходы зафиксированы на 0, 300 и 600 с. E/meters для 84%, 85%, 94%, 95% получил отсутствие линии, янтарную, янтарную и коралловую линии. После удаления вычисления хеша из обработчика E/cli команда rebuild заняла 1 мс. В начале проверки на перегруженной машине два замера дали 1 039 и 1 117 мс.
+## On a Mac
 
-### «Барон на поводке» — 12 декабря 2026 года
+1. Check `bb domovoy status --json` and `bb domovoy doctor`. Wait for the connection. Check the selected display and compare the strip with the physical camera cutout.
+2. For tests that answer questions, approve requests or change threads, switch to a demo scenario. Check the scenario name, new helper PID and bridge connection before interacting. Keep real requests out of the test.
+3. Finish with `bb domovoy demo off` and check `bb domovoy doctor` again. Keep tokens, headers, private thread content and other windows out of reports.
 
-Офлайн-прогон [BR-01…BR-05](BARON.md) от `81d7b99`. Прошли `tsc --noEmit`, 344 из 344 тестов npm с
-`DOMOVOY_CHECK_FIXTURES=1` и сборка bb. Swift с `--werror` собрал 87 файлов без предупреждений. Самотест прошёл
-1 863 проверки в 42 секциях, включая 483 проверки набора `baron`. Обмен по контракту прошёл 93 проверки Swift
-и 7 Node. Для 15 демосценариев записано 248 кадров, декодер прошёл 399 проверок. P0-14 дал одно уведомление
-для трёх итогов.
+For S0.4, `bb plugin token domovoy | node scripts/live-bridge.mjs --probe` passes the token through standard input. The optional `--reload` mode restarts the plugin. It measures the new snapshot, exit of the old process and handshake of the replacement. A custom port goes last.
 
-Получено 182 PNG для `thisMac`, `mbp14` и `external`, включая лист поз. Просмотрены работа, вопрос, ответ,
-итог того же треда, вопрос вместе с итогом, отключение, Reduce Motion и подсветка штриха. На модели выреза
-166 × 29 pt при E = 28 ширина составила 222 pt. Движение проверено покадрово, клики и VoiceOver — в самотестах.
-Живую проверку этой версии и установку не проводили.
+If the helper is visible to the capture system, `scripts/live-shots.sh alert 0.3` captures the upper center after a short delay. Use `node scripts/measure-band.mjs "$png" --scale 2 --max 222 --json` with the scale and width for the test display. Those numbers describe one Mac. A transparent frame cannot establish physical fit. Use [offscreen rendering](DEVELOPMENT.md) to inspect the design separately.
 
-### Границы живых проверок
+## Historical results · December 12, 2026
 
-В bb 0.52.0 установлен локальный Домовой. Island выключен. Основной режим использовался для наблюдения за подпиской, лимитами и количеством тредов. Действия проверены в установленной панели с изолированным тестовым SDK. Для ввода использованы физические коды CGEvent, для чтения интерфейса и нажатий кнопки использован Accessibility. При смене источника помощник перезапускается, чтобы не сохранять предыдущие уведомления и ввод. Перед действиями дождитесь нового PID и соединения с мостом.
+The following observations describe the original P0 run. Use fresh reports for the current version. The [original dated record](https://github.com/SergeiMisoian/domovoy/blob/cc403cad9e8f5eba7e289ddeb59e39dcfaae0e74/docs/ACCEPTANCE.md) retains the log names and full observations.
 
-На этом Mac окно с `sharingType = .none` не попало в захват. Контрольное цветное окно с тем же свойством дало прозрачный кадр. Защиту помощника не отключали. Указанные PNG получены через `--render`, их нельзя считать фотографиями физического выреза. Дерево Accessibility подтверждает текст и фокус, но не расположение каждого пикселя. Проверка звука ограничена тестами и событиями.
+### Offline runs
 
-Локальные журналы живых прогонов находятся в `.build/acceptance/live/`. В хранилище исходного треда bb сохранены копии свидетельств в `domovoy/live`, отчёты в `domovoy/checks` и синтетические PNG в `domovoy/screens`. В таблице разделены аппаратные проверки и результаты автоматических тестов.
+- **Initial build.** Type checking, 344 npm tests and the BB build passed. Swift compiled 83 files with optimization and warnings as errors. The native suite passed 1,291 checks in 36 sections. Contract tests passed 93 Swift and 7 Node checks. The decoder passed 399 checks in 46 sections across 248 frames from 15 scenarios.
+- **Payload size.** The largest snapshot was 18,230 bytes. The median patch for `day` was 2,121 bytes. The largest patch across all scenarios was 16,709 bytes. The 4 KB budget described a typical patch.
+- **Load and limits.** E/load made 1,800 reads in 600 simulated seconds, peaking at six per second. Sweeps occurred at 0, 300 and 600 seconds. E/meters showed no line at 84%, amber at 85% and 94%, then coral at 95%. E/cli rebuild took 1 ms after moving hashing out of the handler. Earlier measurements on a busy machine were 1,039 and 1,117 ms.
+- **[Baron](BARON.md) at `81d7b99`.** All 344 npm tests passed with fixture checking, along with type checking and the BB build. Swift compiled 87 files without warnings. The native suite passed 1,863 checks in 42 sections, including 483 for Baron. Contract and recorded scenario totals matched the previous run. P0-14 produced one notification for three results.
+- **Baron visuals.** The run generated 182 PNGs for `thisMac`, `mbp14` and `external`. Review covered the poses, request and response, simultaneous result, disconnection, reduced motion and hover highlight. A 166 × 29 pt notch with 28 pt sides produced a 222 pt width. Reviewers inspected motion frame by frame. Input and accessibility checks were automated. This revision had no live installation test.
 
-## На Mac
+### Live scope
 
-Сначала проверьте `bb domovoy status --json` и `bb domovoy doctor`. Дождитесь соединения. Для каждого теста с действиями используйте только изолированный SDK деморежима, проверьте его имя через `bb domovoy status`. Не проверяйте команды на настоящих запросах. Завершайте через `bb domovoy demo off`. Не публикуйте токен, заголовки, содержимое реальных тредов и снимки чужих окон.
+BB 0.52.0 ran locally with the previous companion disabled. Live observation covered subscriptions, limits and counts. Action tests used the installed panel with an isolated test SDK, CGEvent hardware key codes and macOS Accessibility (AX). Changing the data source restarted the helper.
 
-Для S0.4 сначала выполните `bb plugin token domovoy | node scripts/live-bridge.mjs --probe`. Вариант `--reload` действительно перезагружает Домового. Он измеряет от закрытия WS до нового снимка тестового клиента, исчезновения старого PID и hello нового процесса. Порт при необходимости указывается последним аргументом. Токен передаётся по трубе, в отчёт не попадает.
-
-Если система позволяет получить изображение помощника, снимайте верхнюю центральную область командой `scripts/live-shots.sh alert 0.3` (имя и задержка в секундах). Поддерживаются dormant, ears, nod, capsule, alert, toast, digest, peek, panel, card. Требуется уже выданный доступ к записи экрана. Проверьте PNG глазами, затем `node scripts/measure-band.mjs "$png" --scale 2 --max 222 --json`. Для экрана подставьте отношение ширины PNG к ширине области в точках, для другого E измените предел на N.w + 2E. Скрипт учитывает сглаживание. На тёмном фоне сверяйте границу вручную. Не считать пустой снимок доказательством.
+On this machine the helper and a control window with `sharingType = .none` were absent from the capture. Rendered PNGs show the simulated layout. AX can establish labels and focus. Sound evidence came from events and tests. Local live logs went to `.build/acceptance/live/`.
 
 ### Slice 0
 
-| ID | Проверка | Результат |
-|---|---|---|
-| S0.1 | Снять дельту событий thread:changed, statusChange и eventTypes за минуту при 5–10 активных тредах. Сверить с lifecycle. | Частично. В основном режиме `bb.sdk.subscribe` доставил 38 событий за 60,3 с. `eventTypes` +38, `statusChange` +0, повторного обхода не было. Был один активный тред. Для 5–10 нет живого замера. В демо видны обе разновидности. |
-| S0.2 | Из другого приложения открыть ⌃⌥K на RU и KA, проверить физические коды, «привет», вставку, I-beam после повторного показа и frontmost. | Частично. На RU и Georgian-QWERTY проходят физические коды. На RU AX показал «привет», Finder остался активным. Проверка не затрагивала буфер обмена. Вставка и вид курсора после повторного показа открыты. |
-| S0.3 | Из неактивирующей панели 10 раз открыть bb и измерить до frontmost. Предел 400 мс каждый раз. | Пройдено в установленном помощнике. Из Finder выполнены 10 нажатий AXPress по кнопке. До `dev.bb.desktop` прошло 23–28 мс, 10 из 10 в пределах 400 мс. Переход на тред заменён демовызовом. |
-| S0.4 | GET без заголовка → 401. Наблюдать WS при `bb plugin reload domovoy` → 1012, новый hello и snapshot за 2 с. | Пройдено. HTTP 401 без токена, WS 1012. В четырёх прогонах до нового снимка 64–278 мс, до подключения помощника 378–1128 мс. `reload1.log`…`reload4.log`. |
-| S0.5 | Проверить наличие bounds слоя 25 и активного окна без записи экрана. | Частично. Увидели границы 12 объектов слоя 25 и активного окна с уже выданным доступом к записи экрана. Без него не проверяли. |
-| S0.6 | На тестовом плане каждого провайдера отказать с причиной. Проверить порядок deny, threads.send(auto) и факт queue или steer. | Частично. В `plan` (Codex) и `plan-claude` поле приняло «привет», затем `resolve/deny`, `send/auto`, `lastDelivery/queued`. Это ответ тестового SDK. Рабочим агентам ничего не отправляли, фактическое поведение провайдеров остаётся открытым. `final-live.log`. |
-| S0.7 | Сопоставить радиус и кивок 4–8 pt с аппаратным вырезом на снимке Tahoe. | Самотест четырёх геометрий и просмотр рендеров. Радиус и амплитуду на физическом вырезе по записи не измеряли. |
+| ID | Observed | Remaining limits |
+| --- | --- | --- |
+| S0.1 | 38 subscription changes over 60.3 seconds | One active thread. The five to ten thread target remains open. |
+| S0.2 | Physical keys worked with Russian and Georgian layouts. Finder retained focus. | Paste and cursor restoration after reopening needed follow-up. |
+| S0.3 | AXPress brought BB forward from Finder in 10 of 10 trials, taking 23–28 ms within a 400 ms budget. | Opening the target thread used the test host. |
+| S0.4 | Missing token returned 401. Reload closed the socket with 1012. A new snapshot took 64–278 ms and the helper took 378–1,128 ms. | Times describe that Mac. |
+| S0.5 | Layer 25 contained 12 objects. | Screen recording access was already granted. Behavior without access was unverified. |
+| S0.6 | Deny followed by send in auto mode queued the comment in simulated Codex and Claude plans. | No real messages went out. |
+| S0.7 | Four geometry renders were inspected. | Physical corner radii and the nod still needed a visual check. |
 
-### P0
+### P0 checks
 
-| ID | Офлайн и доказательство | Живой шаг и результат |
-|---|---|---|
-| P0-01 | shell.presenter, shell.mouse проверяют покой | На финальной сборке за 60 с непрерывного покоя CPU 0,005%, RSS 42,7 МиБ, `mouseMonitors=off`. Во время предыдущего замера панель дважды вернулась в покой. Этот прогон вышел за пределы, CPU 0,748%, RSS 59,1 МиБ. Причина переходов не установлена. Сохранены `dormant-final.log`, `dormant-events.log` и `dormant-retest.log`. |
-| P0-02 | P0-02 ears, shell.geometry, PNG ears-E36 и ears-E44 | Самотест и рендер подтверждают геометрию. В `fanout-24` за 60 с все шесть замеров AX дали одинаковые границы и надпись «в работе 10 тредов». Проверка каждого пикселя по записи остаётся открытой. |
-| P0-03 | P0-03 neck rule и shell.shape прошли. thisMac-alert-question-child-q_judge при 2× даёт 222,5 / 221 / 221 pt с учётом сглаживания | Встроенный дисплей 166×29, M=30, E=28. Панель не попала в захват. Физический зазор до значков не измерен. |
-| P0-04 | shell.presenter, client.audio, E/transients. PNG alert-question | На демовопросе ⌃⌥K и 1 дали один `resolve/answer`. Finder остался активным. Исправлен повторный запуск с тем же ID. Физический звук, кивок и ответ в рабочем треде не проверены. |
-| P0-05 | keys и deck проверяют коды и безопасный Enter | На RU и KA проверены физические коды. Enter на опасной команде не дал разрешения. Полный перебор клавиш на обеих раскладках есть только в тестах кодов. |
-| P0-06 | E/actions и deck, PNG card-approval-command-dangerForcePush | В `approval-danger` Enter и короткое y оставили 3 запроса. Удержание 720 мс разрешило один, затем n отклонило второй. `approval.log`, `danger-hold.log`. |
-| P0-07 | E/actions проверяет обе ветви, PNG card-plan | В `plan` на KA клавиша y дала `allow_once`. На RU с ⇧N поле содержало «привет», затем `resolve/deny`, `send/auto`. `approval.log`, `repeat.log`. Реальная доставка провайдерам открыта. |
-| P0-08 | shell.presenter и store | После таймаута AX продолжил показывать ожидающий запрос. ⌃⌥K и 1 доставили ответ, `final-live.log`. Клик по чужому окну проверялся только тестом маршрутизации. |
-| P0-09 | E/families проверяет шесть сегментов, внука, тихий сбой и один итог | В `fan-out-6` вспомогательная панель показала одну работающую семью и вопрос внука с путём. `long.log`. Живую семью агентов и звук не проверяли. |
-| P0-10 | E/families проверяет ≤10 строк и отсутствие дублей | В `fanout-24` AX показал «В работе, 10». `panel-checks.log`. Состав и уникальность строк дополнительно проверены в E/families. |
-| P0-11 | shell.mouse, shell.presenter и PNG thisMac-peek | При наведении AX показал «Взгляд», Finder оставался активным. В `meters` нет вызовов открытия или чтения. `final-live.log`. `lastReadAt` рабочего треда не проверялся. |
-| P0-12 | client.intents, keys | На `o` bb стал активным за 21 мс. AXPress на кнопке сработал 10 из 10. `active2.log`, `click10.log`. ⌘-клик по потомку и принудительный отказ активации остаются открыты. |
-| P0-13 | E/now проверяет Asana, Slack, 2 с, молчание и песочные часы | Виртуальные часы E/now доведены до 9 мин молчания. Полную выдержку `stallMinutes` на экране не проводили. |
-| P0-14 | E/transients и scripts/check-batch.ts проверяют полное окно 20 с, в том числе при уходе последней работающей семьи | В `toast-batch` показан один итог «Готово: 3», затем счётчик 3. `panel-checks.log`. Регрессия последней семьи устранена. Звук проверен программно. |
-| P0-15 | E/transients проверяет окно чтения 1,2 с и тишину при активном bb | Тесты E/transients и client.audio. Настоящие треды не помечались прочитанными. |
-| P0-16 | E/transients проверяет ≥60 с, два запроса и три итога. PNG digest | Исправлен преждевременный выход из имитации отсутствия при получении фокуса. В повторном трёхминутном прогоне один сигнал. AX показал «Пока вас не было», 2 запроса и 3 завершения. `away-retest.log`. Экран Mac не блокировался. |
-| P0-17 | E/transients проверяет тишину и возврат | В `quiet` AX показал срок тишины и счётчик. После отмены один дайджест. `long.log`. Срок до утра проверен в CLI-тесте. |
-| P0-18 | client.store, deck, PNG presenting-peek и presenting-panel | В `presenting` AX показал «Скрыто» вместо команды, путь без заголовков и «Тред · fix». Проверки E/cli покрывают смену режима тишины и изоляцию при сбое. |
-| P0-19 | E/actions, P0-19 unsend и client.intents проверяют каскад, 8/2/1,5 с | В `toast-batch` e и ⌘Z дали по три вызова `markRead` и `markUnread`. В `meters` ⇧E и ⌘Z дали `archive` и `unarchive`. В `fanout-24` r открыл ввод, ⌘Z в течение 2 с отменил отправку. `undo-live.log`, `final-live.log`, `keys2.log`. На демовопросе 1, ⌘Z, затем ещё раз 1 привели ровно к одному ответу, `final-live.log`. |
-| P0-20 | client.intents и deck проверяют подтверждение остановки | В `meters` одиночное нажатие вызвало «Остановить? Нажмите ⌘. ещё раз». После паузы и двойного нажатия ровно один `threads.stop`. `keys2.log`. |
-| P0-21 | strings, tokens, P0 copy, client.copy и client.format. Проверены RU/EN, размеры и контраст | Просмотрены RU и EN для панели, плана и сигнала. В английском тестовом снимке содержимое тредов и макет строки macOS остались русскими. Исправлены счётчики CLI и повтор `high` в демо. |
-| P0-22 | E/cli и test/server/{cli,helper,service}.test.ts | CLI вернул путь к журналу за 278 мс. Оптимизированная сборка заняла 53 754 мс, один каталог `50a94ffb4b658ceb`, временных нет. Лимит возвращён к 180 с. Отсутствие CLT моделировалось без удаления инструментов. В статистике bb максимум 359 мс, ошибок 0 за 1 392 вызова в `final-state.log`. |
-| P0-23 | E/demo, contract, fixtures, emit и test/server/helper.test.ts для 65 | Живой hello `domovoy.v1`. Изолированный процесс на ошибочном контракте вернул 65. `wrong-contract.log`. Пересборка и предупреждение doctor проверены в тестах. Самотест установленного бинарника прошёл все 1 291 проверку. |
-| P0-24 | E/load, 10 виртуальных минут, ≤8/с, запрет timeline и headState, обход ≥5 мин | В работе был один реальный тред. Нагрузочный критерий подтверждён только E/load. |
-| P0-25 | hotkey и test/server/plugin.test.ts, зарезервированная комбинация | ⌃⌥K зарегистрирована и работает при активном Finder. Занятая комбинация проверена тестом doctor. Настройки на Mac не меняли. |
-| P0-26 | E/loopback, E/connection, client.bridge, PNG offline-panel | Проверен `reload` с помощником. WS 1012, новый снимок 174 мс, помощник 786 мс. Повтора не наблюдалось. Отключение на 5 с проверено тестом. |
-| P0-27 | E/meters проверяет источник, отсутствие force, границы 85/95 и отсутствие плагина | В `meters` AX показал Codex 91% за неделю со сбросом 17 декабря и 40% за 5 ч. В основном снимке были метры Codex и Claude Code. `keys2.log`, `final-live.log`, `primary-counts.json`. |
-| P0-28 | E/meters проверяет счётчики неактивности | При сверке `bb thread list` и снимка модели совпали 319 живых и 110 старше 14 дней. Содержимое тредов в отчёт не записывалось. |
-| P0-29 | shell.presenter, client.copy, PNG a11y-contrast-panel | В дереве AX подтверждены русские подписи ушей с числами. VoiceOver не запускался. Системные параметры движения и контраста не меняли. |
-| P0-30 | shell.geometry, PNG external-capsule, external-peek, external-panel и external-card | Проверены рендеры внешнего экрана. Проверка на физическом экране без выреза не проводилась. |
-| P0-31 | E/connection и test/server/service.test.ts, завершение по stdin и снятие сервиса | На reload старый PID 50502 исчез за 170 мс. При остановке помощник отметил закрытие stdin. Потеря родителя компилятора проверена отдельным процессом. Рабочий сервер не завершали аварийно. |
-| P0-32 | E/actions и deck проверяют гонку, текст и отсутствие второго resolve | В `fan-out-6` после ответа в имитации bb повторного `resolve` не было, карточка закрылась. `long.log`. Строка об уже решённом запросе проверена тестом. |
+| ID | Evidence and limits |
+| --- | --- |
+| P0-01 | Dormant for 60 seconds with monitors off, the helper used 0.005% CPU and 42.7 MiB. An earlier 0.748% and 59.1 MiB sample remained unexplained. |
+| P0-02 | Six AX samples showed stable counters during the 24-child scenario. |
+| P0-03 | Rendered widths at the menu band were 222.5, 221 and 221 pt with a 166 × 29 pt notch, 30 pt menu bar and 28 pt sides. The physical gap remained unverified. |
+| P0-04 | The shortcut and key 1 resolved a request once while Finder retained focus. Actual sound remained unverified. |
+| P0-05 | Return did not grant permission on either Russian or Georgian layouts. |
+| P0-06 | A short Y press had no effect on a dangerous approval. A 720 ms hold resolved it once. N denied the next request. |
+| P0-07 | A simulated plan accepted one approval and a denial with revision. |
+| P0-08 | A timeout kept the request pending. |
+| P0-09 | Six children occupied one family. A grandchild request kept its breadcrumb. |
+| P0-10 | The 24-child scenario had ten active children. Duplicate suppression was checked offline. |
+| P0-11 | Hovering in the test host left read state unchanged. |
+| P0-12 | O brought BB forward in 21 ms. Command-click on a child remained unverified. |
+| P0-13 | E/now showed a nine-minute stall on the virtual clock. |
+| P0-14 | Three results produced one toast within the 20-second window. |
+| P0-15 | The 1.2-second read delay was tested on the virtual clock. |
+| P0-16 | Three minutes away produced one digest with two requests and three results. A physical screen lock was untested. |
+| P0-17 | Quiet mode showed the deadline and count. Resuming produced a single digest. The morning deadline was checked in the CLI. |
+| P0-18 | Presentation mode concealed commands, titles and paths in AX. |
+| P0-19 | Mark read and undo affected three results. Tests covered undo windows of eight seconds for archive, two for a reply and 1.5 for an answer. |
+| P0-20 | One Command + period showed a prompt. A subsequent double press stopped the thread once. |
+| P0-21 | Tests covered English and Russian copy, sizing and contrast. The English sample contained some Russian thread data. |
+| P0-22 | The log path returned in 278 ms. An optimized build took 53.754 seconds. All 1,392 CLI calls completed without error. |
+| P0-23 | The live handshake used `domovoy.v1`. An incompatible contract exited with code 65 in isolation. |
+| P0-24 | E/load produced the load figures above. Only one real thread was active. |
+| P0-25 | Control + Option + K worked over Finder. A simulated doctor check covered a conflicting shortcut. |
+| P0-26 | A reload returned the new snapshot in 174 ms and the new helper in 786 ms. Tests covered a five-second disconnection. |
+| P0-27 | E/meters covered the 85% and 95% thresholds and a missing plugin. AX showed sample limits. Both providers appeared in the main snapshot. |
+| P0-28 | CLI and model counts agreed on 319 live threads, including 110 older than 14 days. Reports excluded thread contents. |
+| P0-29 | AX exposed spoken labels and counts. VoiceOver and system motion and contrast settings were untested on the device. |
+| P0-30 | Offscreen previews covered capsule, peek, panel and card. No physical external display was tested. |
+| P0-31 | The old process disappeared in 170 ms on reload. Standard input closed. A separate process tested parent loss. The live daemon kept running. |
+| P0-32 | A competing answer in simulated BB closed the card without a duplicate resolution. A test covered the already-resolved notice. |
 
-В конце прогона `demo off`, `doctor` подтвердил один помощник и одно соединение с `domovoy.v1`. Раскладка русская, на переднем плане bb. Настройки уведомлений bb не менялись. Возможен повтор уведомлений от bb. Для отката выполните `bb plugin uninstall domovoy && bb plugin enable island`.
-
-Приёмка пользователем не зафиксирована. Непроверенные условия не считаются пройденными.
+At the end of the run, demo mode was off and the doctor reported one helper and one connection using `domovoy.v1`. BB notification preferences were unchanged, so duplicate notifications remained possible. Owner acceptance was still outstanding.

@@ -1,32 +1,40 @@
-# Домовой в строке меню
+# Fitting the MacBook camera
 
-Для установки на другом Mac начни с [замера своего экрана](INSTALL.md). Ниже приведён пример одной конфигурации.
+[Home](../README.md) · [Measure your Mac](INSTALL.md) · [Signals](PIXEL.md)
 
-12 декабря 2026 года Сергей утвердил [кадр без выступа](geometry/bottom-fit.png) на MacBook Pro 14″ M3 Pro (Mac15,6). Красным выделены только боковые участки для проверки. У работающего Домового фон чёрный. В свёрнутом виде герой, линия, подсветка внимания и окно клика заканчиваются над рабочей областью. «Взгляд», карточки и панель при открытии используют пространство ниже.
+Domovoy reads the display at runtime. The figures below document one MacBook Pro. Use the [first-install check](INSTALL.md#2-measure-the-display-before-installing) to get the values for your own setup.
 
-![Контрольная разметка с красными краями и белой линией](geometry/bottom-fit.png)
+## How the layout adapts
 
-## Границы на этом Mac
+[ScreenGeometry.swift](../native/Sources/Shell/ScreenGeometry.swift) uses the end of `auxiliaryTopLeftArea` and the start of `auxiliaryTopRightArea` to find the horizontal camera reservation. Its height comes from `safeAreaInsets.top`. The distance from the top of the display to the usable desktop is `frame.maxY - visibleFrame.maxY`.
 
-Точки отсчитаны от левого верхнего угла экрана вправо и вниз. Правая и нижняя границы в диапазон не входят.
+The helper prefers the built-in display with a usable camera reservation. It measures again when displays, scale or sleep state change. With no qualifying cutout, it uses the primary display.
 
-| Элемент | x, pt | y, pt | Размер, pt |
+![The compact capsule on an external display](media/capsule.png)
+
+The thread line gets at most one point between the bottom of the reservation and the first row of usable desktop space. If the margin disappears, the line and segment hit targets hide. The character still opens the panel. A fallback menu height for auto-hide never creates extra room. When a line fits, the hit area extends upward to 11 points along its length. Alerts and jumps remain inside the compact bounds.
+
+## Worked example
+
+The 14-inch M3 Pro MacBook Pro used for the December 2026 fit check reported a desktop of 1352 × 878 points at 2×. Coordinates below start at the upper-left corner. Right and bottom bounds are exclusive.
+
+| Element | Horizontal range in pt | Vertical range in pt | Size in pt |
 | --- | --- | --- | --- |
-| Зарезервировано под камеру | 593…759 | 0…29 | 166 × 29 |
-| Линия тредов | 593…778 | 29…30 | 185 × 1 |
-| Левая площадка с героем | 565…593 | 0…30 | 28 × 30 |
-| Правая площадка | 759…787 | 0…30 | 28 × 30 |
-| Корпус без верхних скруглений и зона клика | 565…787 | 0…30 | 222 × 30 |
+| Camera reservation | 593–759 | 0–29 | 166 × 29 |
+| Current strip | 593–778 | 29–30 | 185 × 1 |
+| Character side | 565–593 | 0–30 | 28 × 30 |
+| Status side | 759–787 | 0–30 | 28 × 30 |
+| Compact body and click target, excluding upper curves | 565–787 | 0–30 | 222 × 30 |
 
-[Замер AppKit](geometry/notch-geometry.json) сделан в режиме 1352 × 878 pt. Буфер снимка при 2× имеет размер 2704 × 1756 px. На контрольном кадре выше линия шириной 166 pt занимает 332 × 2 px. В новой разметке она доходит до начала правого скругления и занимает 370 × 2 px. Из 28 pt правой площадки добавлены 19 pt, оставшиеся 9 pt приходятся на радиус угла. Разрешение самой матрицы — 3024 × 1964 px. Снимок показывает изображение до физического перекрытия камерой. Уточнить по нему радиусы маски и количество видимых чёрных пикселей нельзя. Подробности и ссылки Apple в [исследовании](geometry/notch-research.md) и [разборе SDK](geometry/notch-sdk.md).
+![Calibration image with temporary red side areas and the original one-point line](geometry/bottom-fit.png)
 
-## Как пересчитать
+The calibration image used red sides to check alignment. The production surface is black. The initial 166-point line occupied 332 × 2 backing pixels. The current strip extends 19 points into the right side, stopping at the 9-point corner radius. That makes it 370 × 2 backing pixels.
 
-[ScreenGeometry.swift](../native/Sources/Shell/ScreenGeometry.swift) берёт левую и правую границы из `auxiliaryTopLeftArea.maxX` и `auxiliaryTopRightArea.minX`, высоту выреза из `safeAreaInsets.top`. Начало обычных окон — разность `frame.maxY − visibleFrame.maxY`. При смене режима нужны свежие значения NSScreen. Числа из таблицы служат эталоном для теста `thisMac`.
+The [recorded measurement](geometry/notch-geometry.json) separates the 2704 × 1756 backing buffer from the physical panel. A screenshot captures the image before the camera housing obscures pixels. It cannot establish the exact physical corner radii. Check the actual display with the owner.
 
-Под вырезом используем до одной свободной точки. Если её совсем нет, например при автоскрытии меню, линия и выбор отрезка скрыты. Герой по-прежнему открывает панель. При наличии линии зона выбора расширяется вверх до 11 pt по всей её длине, включая правый конец. Прыжок происходит внутри левой площадки. При сигнале подсветка меняется внутри корпуса без сдвига низа. На мониторе без выреза остаётся отдельная капсула.
+## Verify a change
 
-[Проверка двух кадров](geometry/bottom-check.json) показывает, почему одной тонкой полосы мало. На [промежуточном снимке](geometry/bottom-excess.png) под ней оставались 3 pt фона. При проверке новой версии сравниваем и цветные отрезки, и первые строки рабочей области с чистым фоном, и границы окна клика через Core Graphics. Команды для повторной проверки из корня проекта доступны ниже.
+The [earlier build](geometry/bottom-excess.png) left three points of background below the line. The [comparison](geometry/bottom-check.json) shows why the strip alone is insufficient. Inspect the first rows of the desktop against a clean background and check the click window bounds too.
 
 ```sh
 native/build.sh --werror
@@ -34,8 +42,4 @@ native/build.sh --werror
 .build/Domovoy.app/Contents/MacOS/Domovoy --render src/contract/fixtures/snapshot-busy.json .build/geometry --geometry all --modes pixel,nod
 ```
 
-## История и продолжение
-
-Проект BB — Setup → Домовой, локальная ветка `feat/domovoy-pixel-thread-strips`. Основа `6d733dd`, индикаторы и демо `8d526c0`, герой по присланному изображению и повторные прыжки `6683a1d`. Решения по статусам, приоритетам и наведению собраны в [PIXEL.md](PIXEL.md). Сохраняем контракт `domovoy.v1`. Исторические материалы о предыдущих вариантах не задают размер свёрнутой шторки.
-
-Исходный тред BB — `thr_ff9xvxarac`. Проверки и журналы лежат в его хранилище в папке `setup-domovoy`. Для отдельного старого плагина сохранена [справка о BB Island](ISLAND-ARCHIVE.md).
+See the [hardware research](geometry/notch-research.md), [SDK notes](geometry/notch-sdk.md) and [earlier BB Island plugin](ISLAND-ARCHIVE.md) for historical context.

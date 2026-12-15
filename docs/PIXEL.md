@@ -1,67 +1,73 @@
-# Домовой · Искра
+# Read the notch
 
-Эта локальная версия заменяет компактный вид из [BARON.md](BARON.md). Источники данных остаются прежними. См. [контракт](../src/contract/v1.ts), [классификацию](../src/model/classify.ts) и [сборку снимка](../src/model/view.ts).
+[Home](../README.md) · [Screen selection](HAND.md) · [Display fit](GEOMETRY.md)
 
-## Смена персонажа
+Hover over the character to see what your BB agents are doing. Click a row to open a short conversation. The compact strip keeps a stable place for each parent thread, even when several child agents are running.
 
-Нажмите правой кнопкой по островку или откройте «⋯» в панели. В меню «Персонаж» выберите Марио или Венома. Галочка отмечает текущий выбор. Он сохраняется на этом Mac и действует сразу, в том числе в капсуле. По умолчанию выбран Марио. Смена персонажа не меняет треды, их порядок, зоны клика и настройки сигналов.
+![A hover preview with three active threads](media/peek.png)
 
-У Венома слева от камеры видно лицо, справа — общий знак. В покое глаза прищурены. Работу показывают три серебряных клыка, вопрос — жёлтое щупальце в форме вопросительного знака, сбой — красный шип. При новом результате Веном облизывается, по линии пробегает блик и появляется зелёная галочка. При нескольких сигналах действует приоритет из PX-03. Результат, полученный во время вопроса или сбоя, не запускает облизывание после их закрытия.
+## Read a signal
 
-Вопрос напоминает о себе каждые четыре секунды, сбой — каждые семь. При потере связи остаются тусклые глаза и пунктирный контур. В капсуле лицо находится в центре, знак справа отсутствует. При уменьшении движения видны конечные позы, при повышенном контрасте блики отключены. Для [выделения](HAND.md) Веном использует язык.
+A segment represents one root thread and its children. Segment order follows thread IDs. Changing a tab, pinning a row or receiving an update leaves the order alone. When a family has several signals, the highest priority wins.
 
-Для проверки обоих персонажей используйте `--render src/contract/fixtures/snapshot-busy.json .build/venom --character venom --geometry all --modes pixel,offline` или `--character mario`. Тесты `--selftest --only character,pixel,hand` работают с отдельными настройками.
+| Priority | Color | Meaning | What to do |
+| --- | --- | --- | --- |
+| 1 | Yellow | A pending request, including a question from a child | Open the oldest request in that family |
+| 2 | Red | A failure reported for the family | Read the error and decide whether to retry |
+| 3 | Green | An unread result | Review the final answer |
+| 4 | Ice silver | Running, queued or waiting | Hover for details |
 
-## PX-01. Марио
+A past failure in a child’s history does not turn its parent red. The initial result window is 30 minutes. A visible result can remain until read or until its state changes, while it is still in the snapshot. The helper sees up to 60 active families and up to 500 pending requests. Requests can surface outside the first 60 families. Aggregate counts cannot reconstruct missing thread IDs.
 
-В SwiftUI нарисованы две пиксельные позы Марио по присланному изображению. В покое он смотрит прямо, в прыжке поднимает кулак и выносит вперёд ногу. Сетка 23 × 20 точек помещается в неподвижную область наведения. При вырезе он занимает левую площадку шириной 28 pt. В режиме капсулы он стоит посередине, ниже строки меню. При отсутствии работы у героя нет линии. В покое без данных настройка «при наведении» оставляет вырез свободным. Когда есть активные треды, эта версия всегда показывает всю линию.
+The right side shows the highest-priority status across the threads. A question mark bounces, an error sign shakes twice, a check draws once and three silver dots pulse in sequence. The strip uses equal-width segments. The shimmer shows activity, never a percentage. With a stale connection the character dims, the outline becomes dashed and the strip disappears.
 
-## PX-02 и PX-03. Полосы
+## Clicks and shortcuts
 
-Единица отображения — корневой тред BB со своими агентами. У каждого корня один отрезок. Список отсортирован по ID. Ни закрепление, ни порядок строк в панели, ни цвет не меняют расположение. Линия начинается под левым краем выреза и продолжается вправо до скругления корпуса. Она занимает до 1 pt свободной высоты. Когда места по высоте нет, она скрывается. См. [геометрию и эталонный снимок](GEOMETRY.md). В капсуле линия тянется между скруглениями. Зазор 2 pt уменьшается до пикселя буфера отрисовки при большом числе тредов. За пределом разрешения экрана сохраняются дробные доли и выбор из списка.
+| Action | Result |
+| --- | --- |
+| Hover over the character or strip | Show the quick preview and status labels |
+| Click the character | Open the panel |
+| Click a segment | Select its row |
+| ⌘-click a segment | Open the matching BB thread, including the author of a child question |
+| Click a preview row | Read recent messages and final answers in place |
+| ⌘-click a preview row | Open the full thread in BB |
+| Control + Option + K | Open the oldest pending request or the panel |
+| Drag the character | [Capture an element or area](HAND.md) |
+| ⌥-click the character | Reopen the latest area task |
 
-Если у корня несколько сигналов, действует первый подходящий пункт.
+When the strip is visible, an 11-point band makes the one-point line easier to hit. Highlighting stays in place as the pointer enters the list. Questions and failures take precedence. Active work stays ordered by start time.
 
-- Жёлтый означает ожидающий запрос. Все виды requests учитываются, включая поднятые дочерние и запросы вне первых 60 семей. Ведёт к самому старому запросу этого корня.
-- Красный означает сбой семьи по классификации сервера. Ошибки из истории дочерних запусков в members и rollup не создают сигналов.
-- Зелёный означает непрочитанный результат в done. При первом появлении допускаются итоги моложе 30 минут. Это стандартный интервал сервера. Настроенный doneDecayMin отсутствует в HelperSettings. Уже показанный итог остаётся до чтения или смены состояния, пока он есть в снимке.
-- Ледяное серебро означает работу, включая очередь и ожидание. За две секунды цвет плавно переходит от `#B8E7FF` к белому `#FFFFFF`, за следующие две возвращается обратно. Все рабочие отрезки меняют цвет синхронно и остаются непрозрачными. При отключённой анимации сохраняется `#B8E7FF`. Долю выполнения линия не кодирует.
+![Full panel with waiting, working and completed threads](media/threads.png)
 
-Для полосок у выреза и в капсуле используется неоновая палитра Display P3 из [Tokens.Pixel](../native/Sources/Design/Tokens.swift). На экране sRGB жёлтый близок к `#FFF700`, красный к `#FF574D`, зелёный к `#00FF5D`. Полоски рисуются без размытия, чтобы зазоры оставались видны даже при большом числе тредов.
+## Choose a character
 
-Сервер отдаёт до 60 активных семей и отдельно до 500 ожидающих запросов. Из сводных чисел нельзя восстановить недостающие ID. При устаревшем подключении виден приглушённый герой с пунктирным контуром шторки, без полос.
+Right-click the notch or open **⋯** in the panel. Select **Character** and choose **Mario** or **Venom**. The check marks the current choice. It takes effect immediately and stays on this Mac. Both choices share the same data, click targets and signal settings.
 
-## PX-04. Движение Марио
+- **Mario** is the default. The sprite jumps every 560 ms while a question or failure needs attention. A new unread result triggers a single 480 ms jump. A glove follows the pointer during selection.
+- **Venom** uses narrowed eyes at rest, silver fangs for activity, a yellow question mark for input and a red spike for failure. A new result triggers a quick lick, a glint and a check. During selection the tongue follows the pointer. A solid frame identifies a precise target and a dashed frame identifies a window.
 
-Пока виден хотя бы один жёлтый запрос или красный сбой, герой повторяет прыжок каждые 560 мс. Это относится также к первому снимку и к поднятым дочерним запросам. Одновременные события, повторные обновления и смена жёлтого на красный сохраняют ритм. После закрытия последнего запроса или сбоя цикл прекращается. Новый зелёный итог вызывает один прыжок длительностью 480 мс. Итоги, пришедшие во время прыжков, учитываются сразу и не воспроизводятся позже.
+New results during a higher-priority alert do not queue an extra animation. On a display without a camera cutout the character sits in the middle of a capsule. Its strip carries the signals without a separate right-side badge.
 
-В режиме «Только вопросы» цикл включают вопросы и планы. При выключенных сигналах герой стоит. Тишина, сон, режим показа, потеря связи, экономия энергии, Reduce Motion, открытые карточки и панель приостанавливают анимацию. После паузы цикл возобновляется, если запрос или сбой остаётся активным. Клавиши, проверка намерений и подтверждения остаются в штатной панели.
+![Capsule preview on a display without a camera cutout](media/capsule.png)
 
-### Индикатор справа
+## Reduce interruptions
 
-Справа от камеры виден один знак для всех тредов. Приоритет идёт сверху вниз. Когда статус исчезает, его место занимает следующий активный знак.
+**Quiet** suppresses sounds, nods, alerts and toasts while status continues to update. **Presenting** also hides thread text. Use **Reduce Motion** for steady indicators. Increased contrast uses system symbols where needed. Open cards, sleep, power saving and disconnection can pause motion.
 
-1. Жёлтое облачко с вопросом подпрыгивает на 4 pt каждые 1,5 секунды, пока запрос ждёт ответа.
-2. Красный треугольник с восклицательным знаком при появлении дважды качается в стороны и замирает.
-3. Зелёная галочка прорисовывается слева направо за 350 мс и остаётся, пока есть непрочитанный результат.
-4. Работа обозначена тремя серебристыми точками. Каждая занимает 4 × 4 pt, промежуток между ними 3 pt. Раз в 1,8 секунды по ним слева направо проходит волна яркости.
+The [pixel tokens](../native/Sources/Design/Tokens.swift) define the palette. Working segments move together between ice blue `#B8E7FF` and white over four seconds. On sRGB displays the other colors are close to `#FFF700`, `#FF574D` and `#00FF5D`. The strip uses sharp gaps to keep neighbors distinct.
 
-Повторные обновления того же статуса сохраняют фазу движения. Для вопроса, сбоя и результата действуют те же настройки сигналов, что и для героя. При отключённом движении знаки видны целиком, точки светятся ровно. Когда активных сигналов нет или связь устарела, площадка пуста.
+## Preview with fictional data
 
-Вопрос, треугольник и галочка сохраняют исходные пиксельные рисунки. Ширина и высота каждого знака уменьшены до 75% без сглаживания. Облачко с вопросом занимает 15 pt по ширине, как герой в покое. Площадки по обе стороны камеры остаются шириной 28 pt. Размер корпуса, линия и зоны клика сохраняются. На внешнем экране без выреза капсула остаётся прежней.
+With Domovoy running, `bb domovoy demo question` temporarily displays a sample question. Use `bb domovoy demo off` to return to live data. Demo choices do not resolve real requests.
 
-## Открытая шторка
+For a standalone preview, run `scripts/pixel-preview.sh` and open `.build/PixelPreview.app`. Its transport is a dry run. For offscreen checks, build the helper and run the following from the repository root.
 
-В панели промежуток между вкладками и поиском подстраивается под их ширину.
+```sh
+native/build.sh --werror
+APP=.build/Domovoy.app/Contents/MacOS/Domovoy
+"$APP" --selftest --only pixel
+"$APP" --render src/contract/fixtures/snapshot-busy.json .build/pixel --geometry all --modes pixel
+"$APP" --render src/contract/fixtures/snapshot-busy.json .build/alternate --character venom --geometry all --modes pixel
+```
 
-В строках «Взгляда» и панели пиксельный блок с вопросом, треугольник с восклицательным знаком и галочка обозначают вопрос, сбой и готовый результат. Они сохраняют цвета из §7.3 базовой спецификации. Для разрешений, планов, форм и фактического прогресса сохранены прежние символы. У выбранной вкладки синий фон со ступенчатыми углами. В режиме «Увеличить контрастность» остаются системные значки и прежняя подсветка без декоративной графики.
-
-## PX-05. Управление и проверка
-
-Наведите на героя или нижний край. У выреза полоса реагирует в области высотой 11 pt. «Взгляд» показывает название и статус словами. Подсветка сохраняется, пока курсор переходит в список. Клик по герою открывает панель, клик по полосе выбирает строку, ⌘-клик по полосе ведёт в соответствующий тред. Для дочернего вопроса это тред автора вопроса.
-
-Соберите демо командой `scripts/pixel-preview.sh` и откройте `.build/PixelPreview.app`. Кнопка «Вопрос» оставляет сцену с повторными прыжками, «Исправили» показывает устранение сбоя. Пробел приостанавливает смену сцен. Доступны реальный масштаб и капсула. Демо использует данные из тестовой фикстуры, локально имитирует переход и принимает команды через DryRunTransport. Доступа к рабочему мосту нет.
-
-Для проверки запустите `native/build.sh --werror` и `.build/Domovoy.app/Contents/MacOS/Domovoy --selftest --only pixel`. Кадры всех геометрий выдаёт режим `--render` из [README](../README.md).
-
-Проверку переписки запускает [scripts/conversation-layout.sh](../scripts/conversation-layout.sh) на Mac. Она открывает карточки за пределами экрана с обоими персонажами, подаёт сообщения разной длины с задержкой и проверяет переход к концу, прокрутку и закрытие по Esc. Для теста используются только локальные примеры.
+The [conversation layout check](../scripts/conversation-layout.sh) covers both characters with delayed messages of different lengths. For implementation details, see the [wire contract](../src/contract/v1.ts) and [thread classification](../src/model/classify.ts).

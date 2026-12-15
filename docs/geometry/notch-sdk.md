@@ -1,21 +1,21 @@
-# Граница чёлки и шторки
+# AppKit and the camera boundary
 
-> Архив замеров до исправления, версия `6683a1d`. [Утверждённая геометрия и текущее поведение](../GEOMETRY.md).
+This is a historical check of revision `6683a1d` using macOS SDK 26.5. See [display fit](../GEOMETRY.md) for the current layout.
 
-Проверка по Apple macOS SDK 26.5 и Домовому `6683a1d`. Входные данные для Mac15,6 — 1352 × 878 pt, масштаб 2×, матрица 3024 × 1964. Все вертикальные координаты отсчитаны от верха экрана вниз.
+The Mac15,6 test setup used 1352 × 878 points, a 2× backing scale and a 3024 × 1964 physical panel. Vertical measurements run down from the top edge.
 
-## Что сообщает Apple
+## Available information
 
-В `AppKit.framework/Headers/NSScreen.h`, строки 54–65, Apple определяет `safeAreaInsets` как отступы из-за перекрытия экрана. `auxiliaryTopLeftArea` и `auxiliaryTopRightArea` задают дополнительные видимые прямоугольники по сторонам. По этим полям Домовой получает центральную область 166 × 29 pt. Точный контур маски и размеры модуля в миллиметрах из них не следуют.
+In `AppKit.framework/Headers/NSScreen.h`, lines 54–65 of that SDK, `safeAreaInsets` describes the occluded margins. The two auxiliary top areas describe visible rectangles on each side. Together they identify a 166 × 29 point camera reservation. Its exact shape and physical dimensions remain unknown.
 
-Масштаб 2× относится к буферу отрисовки. Для всего экрана это 2704 × 1756 отсчётов, для области чёлки 332 × 58. Их нельзя выдавать за физические размеры на матрице. См. также `CoreGraphics.framework/Headers/CGDirectDisplay.h`, строки 164–172 и 222–230, о точках и пикселях режима.
+The backing buffer is 2704 × 1756 samples. The reserved region occupies 332 × 58 samples. See `CoreGraphics.framework/Headers/CGDirectDisplay.h`, lines 164–172 and 222–230, for display points and pixels.
 
-## Что помещается
+## Available space
 
-Если `frame.maxY − visibleFrame.maxY` действительно равно 30 pt, между границей безопасной области на 29 pt и рабочей областью на 30 pt остаётся 1 pt. Здесь по геометрии AppKit помещается линия 166 × 1 pt прямо под камерой. При автоскрытии меню нужно перепроверять фактическую разницу. При нуле Домовой подставляет 30 pt сам (`native/Sources/Shell/ScreenGeometry.swift`, строки 85–105). Видимость тонкой линии на матрице требует проверки на самом экране. Герой высотой 20 pt с прыжком помещается сбоку в строке меню при свободном месте. В закрытой камерой области его не будет видно.
+The measured top margin was 30 points. Subtracting the 29-point reservation leaves room for a one-point strip. When the menu bar is hidden, measure the actual margin again. A 20-point character fits beside the camera with room for its jump.
 
-## Что рисует текущая версия
+## Historical defect
 
-В свёрнутом режиме с тредами фон по бокам расширен на 28 pt с каждой стороны, ширина корпуса 222 pt без верхних скруглений. Нижняя граница фона на 33 pt заходит на рабочую область на 3 pt. Линия шириной 204 pt занимает 29,5–32,5 pt. Зона клика отдельно охватывает 222 × 33 pt. Чтобы освободить рабочую область, придётся ограничить и фон, и зону клика наряду с линией.
+With active threads, the older version added 28 points on each side of the camera, giving the body a width of 222 points. The surface and click window reached 33 points down, three points into the desktop. The 204-point strip spanned y = 29.5 to 32.5. The correction needed to cover the background, the line and the hit window together.
 
-Исходники в `native/Sources` — `Design/Tokens.swift` (328, 366, 382–387), `Shell/ScreenGeometry.swift` (155–164), `Shell/HotZoneWindow.swift` (8–16), `Shell/NotchShape.swift` (93–99), `Views/Compact/EarsView.swift` (12–34), `ThreadLine.swift` (19) и `PixelHero.swift` (89–105). Расчёт по коду, без изменений и натурной проверки.
+This finding came from inspecting the original design tokens, screen geometry, hot zones, notch shape and compact views. The physical check came later.

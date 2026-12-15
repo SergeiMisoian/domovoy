@@ -1,66 +1,23 @@
-# Задача: доделать «Домового» (bb-плагин в чёлке MacBook)
+# Original engineering handoff
 
-Ты продолжаешь работу, которую начал другой агент (у него кончились лимиты). Общайся со мной по-русски, коротко.
+[Current installation](INSTALL.md) · [Build and test](DEVELOPMENT.md) · [Verification](ACCEPTANCE.md)
 
-## Что это
-«Домовой» (Domovoy) — новый спутник bb в вырезе экрана MacBook. Он заменяет сторонний плагин `island`.
-Состоит из двух частей: TypeScript-сервер на bb plugin SDK и нативное Swift-приложение (AppKit + SwiftUI) для выреза.
-Код и дизайн island не копировать.
+**Historical record.** This was the plan for completing the first Mac version. Its branches and installation sequence describe that development session. Use the current guides for a new installation.
 
-- Репозиторий: `/Users/work/.agents/plugins/bb-plugin-domovoy`, локальный git, ветка **`wp0-lead`**.
-- Спецификация — главный источник: `docs/SPEC.md`, макет `docs/final-mockup.html`.
-- Решения и отчёт базы: `docs/DECISIONS.md`, `docs/WP0-REPORT.md`.
-- Исследования: `docs/research/` (`sdk.md` — проверенная карта SDK).
-- Состояние и история пауз: `docs/HANDOFF.md`.
-- Подробные задания каждого пакета и общие правила: **`docs/WORK-PACKAGES.md`** — прочитай целиком.
+Domovoy was designed as an independent BB companion with a TypeScript server and a native AppKit and SwiftUI helper. The project took its own approach to the camera cutout and retained a reversible migration path from the previous plugin.
 
-## Что уже сделано (закоммичено в `wp0-lead`, сборка зелёная)
-- WP-0: контракт `domovoy.v1`, фикстуры, токены, структура, швы.
-- WP-1: модель плагина.
-- WP-2: сервер плагина.
+## Starting point
 
-## Что сделать — строго по одному пакету, в этом порядке
-1. **WP-4 native-client+models.** Частичная непроверенная работа лежит в ветке `wip-wp4`; посмотри
-   `git diff wp0-lead wip-wp4` и переиспользуй хорошее.
-2. **WP-3 native-window-shell.**
-3. **WP-5 views-compact.**
-4. **WP-6 views-deck+cards.**
-5. **WP-7 tests/QA.**
+The original `wp0-lead` branch had the contract, fixtures, design tokens, interface boundaries, plugin model and server (WP-0 through WP-2). The [specification](SPEC.md), [static mockup](final-mockup.html), [decisions](DECISIONS.md), [base report](WP0-REPORT.md), [SDK research](research/sdk.md) and [pause record](HANDOFF.md) supplied the design and engineering context.
 
-Для части пакетов есть ещё наработки прерванного параллельного прогона: ветка `wip-parallel-2`,
-`git diff wp0-lead wip-parallel-2 -- <пути пакета>`. Переиспользуй выборочно, ветку целиком не вливай.
+## Work order
 
-## Правила
-- Работай только в файлах текущего пакета (владение — в `docs/WORK-PACKAGES.md`).
-- **Пакет готов** только когда выполнены все шесть условий:
-  - `npx tsc --noEmit` без ошибок;
-  - `npm test` зелёный;
-  - `bb plugin build` проходит;
-  - `native/build.sh` собирается;
-  - `.build/Domovoy.app/Contents/MacOS/Domovoy --selftest` PASS;
-  - для UI — PNG из `--render` просмотрены глазами.
-- **После каждого пакета** — коммит своих файлов:
-  `git add <пути пакета> && git commit -m "WP-n: …"`.
-  Если работа идёт долго, коммить и промежуточные зелёные состояния, чтобы прогресс не терялся.
-- **До шага 6 нельзя:** устанавливать, включать, выключать и перезагружать bb-плагины, менять настройки bb,
-  запускать помощник в живом режиме. До этого — только `--selftest`, `--render` и тесты.
-- После каждого пакета коротко отчитайся мне: что сделано, как проверено, что открыто.
+The [work packages](WORK-PACKAGES.md) divided file ownership. The intended order was WP-4 for native client and models, WP-3 for the window shell, WP-5 for compact views, WP-6 for the deck and cards, then WP-7 for integration tests and QA. The unfinished `wip-wp4` and `wip-parallel-2` branches contained candidate changes to review individually.
 
-## Шаг 6, после WP-7: установка и живая проверка
-1. Предупреди меня одной строкой. Затем:
-   ```
-   bb plugin disable island
-   bb plugin install --yes /Users/work/.agents/plugins/bb-plugin-domovoy
-   ```
-   island выключается обратимо: `bb plugin enable island`.
-2. Пройди живые проверки Slice 0 из `docs/SPEC.md` §11.1:
-   - `bb.sdk.subscribe` внутри плагина;
-   - клавиатура в неактивирующей панели, включая русскую раскладку;
-   - вывод bb на передний план;
-   - токен и переподключение после `bb plugin reload`;
-   - отправка сообщения после deny.
-3. Пройди `docs/ACCEPTANCE.md` (P0-01…P0-32) и исправь найденное. Каждое исправление — отдельный коммит.
-4. Итоговый отчёт мне:
-   - что работает, с доказательствами;
-   - что не прошло;
-   - как откатиться: `bb plugin uninstall domovoy && bb plugin enable island`.
+The completion checks for each package were TypeScript validation, npm tests, BB plugin build, native build, native self-tests and, for UI changes, visual inspection of rendered PNGs. Each package had its own commit and a short report covering results and open items. Initial development used offline modes only.
+
+## First integration
+
+The original plan called for a notice before switching companions, a reversible disable of the other plugin and a local install. Live validation covered SDK event delivery, Russian keyboard input in a nonactivating panel, foreground activation, token handling and reconnection after reload, and comment routing after denial. The [acceptance log](ACCEPTANCE.md) covers the seven experiments and P0-01 through P0-32.
+
+The final report was to distinguish verified behavior from open checks and describe rollback. The [original handoff](https://github.com/SergeiMisoian/domovoy/blob/cc403cad9e8f5eba7e289ddeb59e39dcfaae0e74/docs/CODEX-HANDOFF.md) preserves the initial branch and machine-specific instructions.

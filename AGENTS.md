@@ -1,9 +1,9 @@
-# Домовой · первая установка
+# Domovoy · first installation
 
-При просьбе установить Домового или адаптировать его к другому Mac начни с [docs/INSTALL.md](docs/INSTALL.md).
-На целевом Mac выполни `npm run check:mac` до установки, затем `npm run check:mac -- --verify` после подключения.
-Проверь выбранный дисплей, режим, размеры в точках, масштаб и место для линии. Сохрани автоматический пересчёт
-через AppKit. Замеры из старых инструкций и тестов относятся к конкретным экранам.
+When asked to install Domovoy or adapt it to another Mac, start with [docs/INSTALL.md](docs/INSTALL.md).
+On the target Mac, run `npm run check:mac` before installation and `npm run check:mac -- --verify` after connection.
+Check the selected display, mode, dimensions in points, scale and available space for the thread strip.
+Preserve automatic AppKit measurements. Values in earlier notes and tests describe specific displays.
 
-Для проверки без установки используй только команды чтения. Учитывай уже установленный источник и выбор пользователя.
-Сообщи, что подтверждено программно и что осталось сверить с физическим вырезом.
+For a check without installation, use read-only commands. Respect the installed source and the owner’s choices.
+Report what the software verified and what still needs to be checked against the physical camera housing.

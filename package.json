@@ -2,6 +2,7 @@
   "name": "bb-plugin-domovoy",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "keywords": [
     "bb-plugin"
@@ -12,7 +13,7 @@
   },
   "bb": {
     "name": "Домовой [Experimental]",
-    "description": "Тихий домовой в чёлке: запросы агентов, работа и итоги bb — ответ одной клавишей.",
+    "description": "Track BB threads, answer questions and turn a screen selection into a task from your MacBook notch.",
     "branding": {
       "icon": "./assets/icon.svg"
     },
