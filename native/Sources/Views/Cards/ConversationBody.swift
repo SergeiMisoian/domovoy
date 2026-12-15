@@ -42,7 +42,10 @@ struct ConversationBody: View {
                 ScrollViewReader { proxy in
                     controls(proxy)
                     ScrollView(.vertical) {
-                        LazyVStack(spacing: Layout.messageGap) {
+                        // A late page can make a bottom-anchored lazy stack alternate height
+                        // estimates forever on macOS. Measure the loaded messages exactly.
+                        // Earlier pages are still fetched only on request.
+                        VStack(spacing: Layout.messageGap) {
                             if let older = history.older {
                                 link("chat.earlier") { query = Query(cursor: older) }
                                     .disabled(loading)
